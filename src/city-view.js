@@ -6,6 +6,9 @@ import {LightRig,makeSky,common,surfaceFiles,fetchMaps} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {SurfaceImages,handheld} from './surface-images.js'
 import {ondaData} from './onda.js'
+import {loadCockpit} from './cockpit.js'
+import {Rainfall} from './weather.js'
+import {heading} from './route.js'
 import {vehicleData,Motor,lineup} from './motor.js'
 import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
@@ -15,8 +18,10 @@ const V=T.Vector3
 const views=[
   {z:5.39,y:2.067,tilt:.147,fov:49.4},
   {z:7.8,y:3.34,tilt:.204,fov:54},
-  {z:-2.34,y:.76,tilt:.038,fov:65}
+  {z:-2.34,y:.76,tilt:.038,fov:65},
+  {z:0,y:0,tilt:0,fov:64,cabin:true}
 ]
+export const cameraNames=['Chase','Wide','Bumper','Cockpit']
 const grid=/*glsl*/`
 const float PITCH=${PITCH.toFixed(3)},ROAD=${ROAD.toFixed(3)},BLOCK=${BLOCK.toFixed(3)},WALK=${WALK.toFixed(3)},HALF=${HALF.toFixed(3)};
 `
@@ -191,6 +196,8 @@ export class CityView{
     this.r.setClearColor(0x89949e)
     this.scene=new T.Scene()
     this.camera=new T.PerspectiveCamera(51,1.77,.2,4200)
+    for(let i=1;i<10;i++)this.camera.layers.enable(i)
+    this.trafficCars=[]
     this.camIndex=0
     this.scale=1
     this.data={}
@@ -223,8 +230,15 @@ export class CityView{
     this.cubeTarget=new T.WebGLCubeRenderTarget(128,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
     this.cubeCam=new T.CubeCamera(.5,1600,this.cubeTarget)
     u.probe.value=this.cubeTarget.texture
-    this.mirror=new T.WebGLRenderTarget(4,4)
+    // Puddle mirror and cabin, as on the mountain road.
+    this.mirror=new T.WebGLRenderTarget(touch?480:720,touch?270:405,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
     u.mirrorMap.value=this.mirror.texture
+    this.mirrorCam=new T.PerspectiveCamera()
+    for(let i=1;i<9;i++)this.mirrorCam.layers.enable(i)
+    this.cockpit=await loadCockpit(u)
+    this.cockpit.root.visible=false
+    this.scene.add(this.cockpit.root)
+    this.rain=new Rainfall(this.scene,u)
     this.shadowSize=touch?1536:2048
     this.shadowTex=shadowTarget(this.shadowSize)
     this.shadowCam=new T.OrthographicCamera(-95,95,95,-95,1,520)
@@ -244,7 +258,7 @@ export class CityView{
     this.scene.add(world)
     // Streets drawn by the mountain road's own asphalt shader, then the
     // quay wall down to the lake.
-    this.scene.add(this.streets())
+    this.scene.add(this.streetMesh=this.streets())
     const e=HALF
     const quay=boxes([
       {x0:-e,x1:e,z0:-e-.6,z1:-e,y0:-LIFT-1,y1:.02,t:[.62,.58,.52,0]},{x0:-e,x1:e,z0:e,z1:e+.6,y0:-LIFT-1,y1:.02,t:[.62,.58,.52,0]},
@@ -341,7 +355,7 @@ export class CityView{
     if(this.car)this.car.removeFromParent()
     const car=this.car=new Motor(this.data[id],this.u,common,tint,this.data[0])
     if(design)car.setDesign(design)
-    this.world.add(car)
+    this.scene.add(car)
     this.cubeDirty=true
   }
   resize(scale=1){
@@ -352,8 +366,9 @@ export class CityView{
     this.camera.aspect=w/Math.max(1,h)
     this.camera.updateProjectionMatrix()
   }
-  setWeather(wet){
-    this.rig.weather=wet?1:3
+  setWeather(level){
+    // Dry, after rain, raining: the mountain road's own weather modes.
+    this.rig.weather=[3,1,2][level]??3
     this.cubeDirty=true
   }
   setStyle(index){
@@ -398,7 +413,7 @@ export class CityView{
   }
   reflections(){
     const u=this.u,cube=this.cubeCam
-    cube.position.copy(this.car.position).add(this.world.position);cube.position.y+=1.2
+    cube.position.copy(this.car.position);cube.position.y+=1.2
     u.passId.value=2
     this.car.visible=false
     // Never sample the probe while drawing into it.
@@ -424,10 +439,11 @@ export class CityView{
     u.signalPhase.value=(time/44)%1
     u.brakePower.value=s.brakeLight??0
     const car=this.car
-    car.position.set(s.x,s.y,s.z)
+    car.position.set(s.x,LIFT+s.y,s.z)
     car.rotation.y=-s.yaw
     car.pose(s.rearWheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,s.brakeLight??s.brake??0,u.lampsOn.value,s.reverseLight,s.frontWheel,s.ride)
     this.parked(city,s)
+    this.traffic(city)
     // Chase camera trailing the body's direction of travel.
     const view=views[this.camIndex]
     const look=(input?.look||0)*1.35+(input?.back?Math.PI:0)
@@ -443,15 +459,63 @@ export class CityView{
     cam.position.set(base.x-fx*view.z,base.y+view.y+(s.heave||0),base.z-fz*view.z)
     const aim=new V(base.x+fx*20,base.y+view.y-20*Math.tan(view.tilt),base.z+fz*20)
     cam.lookAt(aim)
+    cam.near=view.cabin?.077:.2
     cam.updateMatrixWorld()
+    car.visible=!view.cabin
+    this.cockpit.root.visible=!!view.cabin
+    this.scene.updateMatrixWorld()
+    if(view.cabin)this.cockpit.update(s,cam,car,null,(input?.look||0)*.9+(input?.back?Math.PI:0))
     u.eyePos.value.copy(cam.position)
     u.playerPos.value.copy(base)
     u.playerDir.value.set(Math.sin(s.yaw),0,-Math.cos(s.yaw))
     this.scene.updateMatrixWorld()
     this.shadow(s)
     if(this.frame%2===0||this.cubeDirty)this.reflections()
+    if(u.damp.value>.05&&this.frame%2===0)this.puddles()
+    if(view.cabin){
+      this.cockpit.reflect(this.r,this.scene,s,car)
+      this.cockpit.sunMap.update(this.r,this.shadowSize,false,false,Math.abs(s.vel)>1)
+    }
+    // Rain streaks are oriented in road terms; city yaw is absolute.
+    this.rain.update(Object.create(s,{yaw:{value:s.yaw-heading(s.d)}}),cam,this.canvas.height)
+    this.r.setRenderTarget(null)
     this.r.render(this.scene,cam)
   }
   cycleCamera(){this.camIndex=(this.camIndex+1)%views.length;return this.camIndex}
+  // The street plane is mirrored about y = LIFT for wet asphalt.
+  puddles(){
+    const u=this.u,cam=this.camera,c=this.mirrorCam
+    c.position.copy(cam.position);c.position.y=2*LIFT-cam.position.y
+    const dir=cam.getWorldDirection(new V());dir.y=-dir.y
+    c.up.set(0,1,0).applyQuaternion(cam.quaternion);c.up.y=-c.up.y
+    c.lookAt(dir.add(c.position))
+    c.fov=cam.fov+4;c.aspect=cam.aspect;c.near=.2;c.far=cam.far
+    c.updateProjectionMatrix();c.updateMatrixWorld()
+    u.mirrorVP.value.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
+    u.passId.value=1
+    // The streets sample this texture, so they sit out their own reflection.
+    this.streetMesh.visible=false
+    this.r.setRenderTarget(this.mirror)
+    this.r.render(this.scene,c)
+    this.r.setRenderTarget(null)
+    this.streetMesh.visible=true
+    u.passId.value=0
+  }
+  traffic(city){
+    const cars=city.traffic?.cars
+    if(!cars)return
+    while(this.trafficCars.length<cars.length){
+      const t=cars[this.trafficCars.length]
+      const car=new Motor(this.lite[t.id],this.u,common,t.tint)
+      this.trafficCars.push(car)
+      this.world.add(car)
+    }
+    cars.forEach((t,i)=>{
+      const car=this.trafficCars[i]
+      car.position.set(t.x,0,t.z)
+      car.rotation.y=-t.yaw
+      car.pose(t.wheel,t.steer*.1,0,0,0,t.brake,this.u.lampsOn.value)
+    })
+  }
 }
 export {lineup}

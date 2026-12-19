@@ -151,7 +151,8 @@ export function collide(city,x,z,r,out={}){
       test(cx,cz,dx/d,dz/d,r-d)
     }
   }
-  for(const p of city.parkedNear??[]){
+  // Parked cars near the player, then the moving traffic.
+  for(const list of [city.parkedNear??[],city.movers??[]])for(const p of list){
     for(const o of [-1.3,1.3]){
       const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o
       const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)

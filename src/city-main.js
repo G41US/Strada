@@ -9,7 +9,8 @@ import {clamp} from './route.js'
 import {icon} from './icons.js'
 import {buildCity,districtAt,BLOCKS,BLOCK,blockMin,HALF,SPAN} from './city-map.js'
 import {CityDrive} from './city-drive.js'
-import {CityView} from './city-view.js'
+import {CityView,cameraNames} from './city-view.js'
+import {CityTraffic} from './city-traffic.js'
 
 const $=id=>document.getElementById(id)
 const roadKey='strada-passo-sera-1',cityKey='strada-porto-sera-1'
@@ -92,11 +93,13 @@ class PortoSera{
     try{
       this.view.resize()
       await this.view.prepare(this.city,f=>{bar.style.transform='scaleX('+f.toFixed(3)+')'})
+      this.city.traffic=new CityTraffic(this.view.touch?18:36)
+      this.city.movers=this.city.traffic.cars
       msg.textContent='Preparing the garage'
       await this.applyCar()
       this.view.setStyle(this.prefs.sky)
       this.applyWeather()
-      this.view.camIndex=Math.min(this.prefs.camera,2)
+      this.view.camIndex=Math.min(this.prefs.camera,cameraNames.length-1)
       this.applyPrefs()
     }catch(e){
       console.error(e)
@@ -117,7 +120,13 @@ class PortoSera{
       acc+=dt;frames++
       if(acc>.5){this.fps=frames/acc;acc=frames=0}
       const v=this.input.read()
-      if(!this.paused)this.state.tick(v,dt)
+      if(!this.paused){
+        this.city.traffic.update(dt,now/1000,this.state)
+        this.state.tick(v,dt)
+        this.city.traffic.rules(this.state,now/1000,m=>this.hud.toast(m,1.6))
+      }
+      const climate=this.view.rig.local
+      this.state.wetness=climate.wetness;this.state.rain=climate.rain
       this.audio.update(this.state)
       this.hud.update(this.state,now,this.fps)
       this.view.render(this.state,this.paused?null:v,this.city,now/1000,dt)
@@ -131,15 +140,13 @@ class PortoSera{
     await this.view.setCar(id,p.paints[id],p.designs[id])
   }
   applyWeather(){
-    const wet=this.prefs.wet
-    this.view.setWeather(wet)
-    this.state.wetness=wet?.7:0
+    this.view.setWeather(this.prefs.wet)
   }
   applyPrefs(){
     const p=this.prefs
     this.state.assist=p.assist?'sport':'tour'
     this.state.manual=!!p.gearbox
-    this.hud.updatePrefs({...p,camera:0})
+    this.hud.updatePrefs({...p,camera:this.view.camIndex===3?4:0})
     this.audio.apply?.()
   }
   save(){
@@ -161,7 +168,7 @@ class PortoSera{
     if(name==='hud')this.hud.root.hidden=!this.hud.root.hidden
     if(name==='recover')s.recover()
     if(name==='upshift'||name==='downshift')s.paddle(name==='upshift'?1:-1)
-    if(name==='camera'){p.camera=this.view.cycleCamera();this.save()}
+    if(name==='camera'){p.camera=this.view.cycleCamera();this.applyPrefs();this.save()}
     if(name==='next'){p.muted=false;this.audio.switchTrack((p.track+1)%tracks.length);this.applyPrefs()}
     if(name==='full')document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.().catch(()=>{})
     if(name==='pilot')this.hud.toast('Cruise is off in the city')
@@ -185,8 +192,8 @@ class PortoSera{
       row('car','Car',car.name)+
       row('paint','Paint',colours[typeof p.paints[p.car]==='number'?p.paints[p.car]:0]?.[0]??'Custom')+
       row('sky','Time of day',p.sky?'Sunset':'Afternoon')+
-      row('wet','Road',p.wet?'Wet':'Dry')+
-      row('camera','Camera',['Chase','Wide','Bumper'][this.view.camIndex])+
+      row('wet','Weather',['Dry','Wet road','Rain'][p.wet]??'Dry')+
+      row('camera','Camera',cameraNames[this.view.camIndex])+
       row('assist','Assist',p.assist?'Sport':'Tour')+
       row('sound','Sound',p.muted?'Off':'On')+
       row('recover','Reset car','R')+
@@ -204,8 +211,8 @@ class PortoSera{
       this.view.car.setPaint(p.paints[p.car])
     }
     if(id==='sky'){p.sky=p.sky?0:1;this.view.setStyle(p.sky)}
-    if(id==='wet'){p.wet=p.wet?0:1;this.applyWeather()}
-    if(id==='camera')p.camera=this.view.cycleCamera()
+    if(id==='wet'){p.wet=(p.wet+1)%3;this.applyWeather()}
+    if(id==='camera'){p.camera=this.view.cycleCamera();this.applyPrefs()}
     if(id==='assist'){p.assist=p.assist?0:1;this.applyPrefs()}
     if(id==='sound'){p.muted=!p.muted;this.applyPrefs()}
     if(id==='recover'){this.state.recover();return this.pause(false)}
