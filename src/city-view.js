@@ -10,6 +10,7 @@ import {loadCockpit} from './cockpit.js'
 import {Rainfall} from './weather.js'
 import {heading} from './route.js'
 import {vehicleData,Motor,lineup} from './motor.js'
+import {fetchFleet} from './fleet.js'
 import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
 // The streets stand on a quay above the lake that the sky shader draws.
@@ -215,11 +216,11 @@ export class CityView{
       fetchMaps(surfaceFiles,notify,images),
       ondaData().then(t=>{notify();return t}),
       vehicleData(0).then(v=>{notify();return v}),
-      ...[3,4,5].map(id=>vehicleData(id,true).then(v=>{notify();return v}))
+      fetchFleet(vehicleData).then(v=>{notify();return v})
     ])
     maps.onda={value:wind}
     this.data[0]=cars[0]
-    this.lite=cars.slice(1)
+    this.lite=cars[1]
     const rig=this.rig=new LightRig(maps)
     const u=this.u=rig.u
     u.sight.value=1700
@@ -311,8 +312,8 @@ export class CityView{
     }
     world.add(new T.Mesh(merge(parts),this.material(plain)))
     // Pooled parked cars for the nearest kerbs.
-    for(let i=0;i<(this.touch?18:34);i++){
-      const id=i%3,car=new Motor(this.lite[id],this.u,common,0)
+    for(let i=0;i<(this.touch?18:36);i++){
+      const id=i%6,car=new Motor(this.lite[id],this.u,common,0)
       car.visible=false
       car.pose(0,0,0,0,0,0,0)
       this.parkedCars.push(car)
@@ -380,10 +381,10 @@ export class CityView{
   parked(city,s){
     if(this.frame%20)return
     const near=city.parked.map(p=>[p,(p.x-s.x)**2+(p.z-s.z)**2]).filter(a=>a[1]<160*160).sort((a,b)=>a[1]-b[1])
-    const pools=[[],[],[]]
-    for(const [p] of near)pools[p.id-3].push(p)
+    const pools=[[],[],[],[],[],[]]
+    for(const [p] of near)pools[p.id].push(p)
     this.parkedCars.forEach((car,i)=>{
-      const p=pools[i%3][Math.floor(i/3)]
+      const p=pools[i%6][Math.floor(i/6)]
       car.visible=!!p
       if(!p)return
       if(car.userData.p!==p){car.userData.p=p;car.setPaint(p.tint)}

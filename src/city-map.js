@@ -95,7 +95,7 @@ export function buildCity(seed=77){
       for(let t=12;t<len-12;t+=6.4){
         if(rnd()<.62)continue
         // Kerbside on the shoulder, 1.15 m off the kerb.
-        parked.push({x:e.ax+tx*t+e.nx*1.15,z:e.az+tz*t+e.nz*1.15,yaw:Math.atan2(tx,-tz)+(rnd()<.5?0:Math.PI),id:3+((rnd()*3)|0),tint:(rnd()*8)|0})
+        parked.push({x:e.ax+tx*t+e.nx*1.15,z:e.az+tz*t+e.nz*1.15,yaw:Math.atan2(tx,-tz)+(rnd()<.5?0:Math.PI),id:fleetId(rnd),tint:(rnd()*8)|0})
       }
     }
   }
@@ -107,6 +107,8 @@ function addBuilding(block,list,b){
   list.push(b);block.items.push(b)
 }
 
+// The mountain road's mix: Verona lites 0-2 about 30%, Viaggio 3-5 otherwise.
+export const fleetId=rnd=>rnd()<.3?(rnd()*3)|0:3+((rnd()*3)|0)
 export const blockIndex=v=>Math.floor((v+HALF-ROAD)/PITCH)
 export function blockAt(city,x,z){
   const i=blockIndex(x),j=blockIndex(z)

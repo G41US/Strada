@@ -2,7 +2,7 @@
 // the right, turning at junctions and stopping for the signals. Signal
 // timing matches the lenses drawn in city-view.js (44 s cycle).
 import {random} from './route.js'
-import {BLOCKS,ROAD,PITCH,HALF,line} from './city-map.js'
+import {BLOCKS,ROAD,PITCH,HALF,line,fleetId} from './city-map.js'
 
 const LANE=1.95,H=ROAD/2,STOP=5.4,CYCLE=44
 const {abs,atan2,cos,hypot,max,min,sin,round,floor}=Math
@@ -27,7 +27,7 @@ export class CityTraffic{
     const axis=r()<.5?0:1,dir=r()<.5?1:-1
     const li=floor(r()*(BLOCKS+1)),seg=floor(r()*BLOCKS)
     const s=line(seg)+H+10+r()*(PITCH-ROAD-20)
-    const car={id:k%3,tint:floor(r()*8),axis,dir,li,s,speed:6+r()*6,vmax:10+r()*4,turn:null,x:0,z:0,yaw:0,wheel:0,steer:0,brake:0}
+    const car={id:fleetId(r),tint:floor(r()*8),axis,dir,li,s,speed:6+r()*6,vmax:10+r()*4,turn:null,x:0,z:0,yaw:0,wheel:0,steer:0,brake:0}
     this.place(car)
     return car
   }
