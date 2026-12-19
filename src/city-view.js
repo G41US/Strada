@@ -8,6 +8,8 @@ import {SurfaceImages,handheld} from './surface-images.js'
 import {ondaData} from './onda.js'
 import {loadCockpit} from './cockpit.js'
 import {Rainfall} from './weather.js'
+import {Optics} from './optics.js'
+import {loadCityKit} from './city-kit.js'
 import {heading} from './route.js'
 import {vehicleData,Motor,lineup} from './motor.js'
 import {fetchFleet} from './fleet.js'
@@ -75,53 +77,6 @@ void main(){
     albedo=mix(vec3(.4,.39,.37),vec3(.62,.6,.56)*(.88+.24*stone),joint);
   }
   vec3 c=lit(albedo,N,P,.04);
-  gl_FragColor=vec4(aerial(c,P),1.);
-}`
-const facade=/*glsl*/`
-uniform float lift;
-varying float vTop;
-void main(){
-  vec3 n=normalize(N);
-  vec3 col=vTone.rgb;float style=vTone.w;
-  float y=P.y-lift;
-  vec3 c;
-  if(n.y>.5){
-    float g=texture2D(chip,P.xz*.35).r;
-    c=lit(vec3(.36,.35,.33)*(.85+.3*g),n,P,.02);
-  }else{
-    vec2 t=vec2(-n.z,n.x);
-    float h=dot(P.xz,t);
-    float shop=4.6,storey=style>2.5?3.6:3.3;
-    float bay=style>2.5?1.8:style>1.5?3.2:2.7;
-    float cell=floor((y-shop)/storey);
-    vec2 f=vec2(fract(h/bay),fract((y-shop)/storey));
-    float glass=0.;
-    if(y<shop){
-      // Shopfronts and doors at street level.
-      float s=fract(h/4.2);
-      glass=step(.08,s)*step(s,.92)*step(.35,y)*step(y,3.7);
-    }else if(y<vTop-1.){
-      if(style<.5)glass=step(.3,f.x)*step(f.x,.7)*step(.2,f.y)*step(f.y,.78);
-      else if(style<1.5)glass=step(.18,f.x)*step(f.x,.82)*step(.22,f.y)*step(f.y,.8);
-      else if(style<2.5)glass=step(.32,f.y)*step(f.y,.82)*step(.04,f.x);
-      else glass=step(.03,f.x)*step(.04,f.y);
-    }
-    float id=hash21(vec2(floor(h/bay),cell)+floor(P.xz*.02));
-    vec3 wall=col*(.9+.12*texture2D(slate,vec2(h,y)*.11).r);
-    // Shutters beside the classic windows, a cornice at the top.
-    if(style<.5&&y>shop&&glass<.5&&(abs(f.x-.22)<.07||abs(f.x-.78)<.07)&&f.y>.2&&f.y<.78)wall=mix(vec3(.16,.3,.2),vec3(.42,.3,.2),step(.6,id));
-    if(y>vTop-1.)wall*=1.18;
-    if(y<.35)wall*=.7;
-    vec3 v=normalize(cameraPosition-P);
-    if(glass>.5){
-      vec3 env=textureCube(probe,reflect(-v,n)).rgb;
-      float fres=.08+.6*pow(1.-max(0.,dot(v,n)),4.);
-      vec3 room=vec3(.05,.055,.06)+vec3(.95,.74,.46)*step(.7,id)*lampsOn*.7;
-      if(y<shop)room+=vec3(.16,.14,.1)*(.6+.4*lampsOn);
-      c=mix(room,env,fres+(style>2.5?.45:.12));
-      c=mix(c,lit(vec3(.2),n,P,.6),.25);
-    }else c=lit(wall,n,P,.03);
-  }
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
 const plain=/*glsl*/`
@@ -193,7 +148,7 @@ function shadowTarget(size){
 export class CityView{
   constructor(canvas){
     this.canvas=canvas
-    this.r=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false,stencil:false})
+    this.r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false,stencil:false})
     this.r.setClearColor(0x89949e)
     this.scene=new T.Scene()
     this.camera=new T.PerspectiveCamera(51,1.77,.2,4200)
@@ -247,6 +202,14 @@ export class CityView{
     u.shadeDepth.value=u.shadeLast.value=this.shadowTex.depthTexture
     u.shadePixel.value=1/this.shadowSize
     this.build(city)
+    // Houses, palazzi, towers, lamps, cypresses and drains from the village kit.
+    this.kit=await loadCityKit(u,images,city,this.r)
+    this.world.add(this.kit.root)
+    // The mountain road's film pass: exposure, glare, haze and TAA.
+    const depth=new T.DepthTexture(2,2,T.UnsignedIntType)
+    this.mainTarget=new T.WebGLRenderTarget(2,2,{depthTexture:depth,depthBuffer:true,generateMipmaps:false,minFilter:T.LinearFilter})
+    this.optics=new Optics(this.mainTarget,u)
+    this.resize(this.scale)
     notify()
   }
   material(body,extra=''){
@@ -267,41 +230,7 @@ export class CityView{
     world.add(new T.Mesh(quay,this.material(plain)))
     const kinds={park:1,plaza:2}
     world.add(new T.Mesh(boxes(city.blocks.map(b=>({x0:b.x0,x1:b.x1,z0:b.z0,z1:b.z1,y1:CURB,t:[0,0,0,kinds[b.kind]??0]}))),this.material(pavement)))
-    // Buildings plus rooftop plant on the taller ones.
-    const list=city.buildings.map(b=>({x0:b.x0,x1:b.x1,z0:b.z0,z1:b.z1,y0:CURB,y1:b.h,t:b.col}))
-    let seed=1
-    const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647
-    for(const b of city.buildings){
-      if(b.h<30)continue
-      const w=b.x1-b.x0,d=b.z1-b.z0
-      for(let k=0;k<3;k++){
-        const cx=b.x0+w*(.25+.5*rnd()),cz=b.z0+d*(.25+.5*rnd()),s=1.5+rnd()*3
-        list.push({x0:cx-s,x1:cx+s,z0:cz-s,z1:cz+s,y0:b.h,y1:b.h+1.5+rnd()*3,t:[.55,.56,.57,4],h:b.h+9})
-      }
-    }
-    const facades=this.material(facade,['attribute float top;varying float vTop;','vTop=top;'])
-    world.add(new T.Mesh(boxes(list),facades))
-    // Trees, lamps and signals as instanced primitives.
-    const trunk=toned(new T.CylinderGeometry(.13,.19,3.2,6).translate(0,1.6,0),[.3,.24,.18,0])
-    const crown=toned(new T.IcosahedronGeometry(2.1,1).scale(1,1.15,1).translate(0,4.6,0),[.36,.48,.22,2])
-    const tree=merge([trunk,crown])
-    const trees=new T.InstancedMesh(tree,this.material(plain),city.trees.length)
     const m=new T.Matrix4(),q=new T.Quaternion(),sc=new V(),p=new V(),up=new V(0,1,0)
-    city.trees.forEach((t,i)=>{
-      q.setFromAxisAngle(up,t.x*7.1)
-      trees.setMatrixAt(i,m.compose(p.set(t.x,CURB,t.z),q,sc.setScalar(t.s*(t.park?1.25:1))))
-    })
-    world.add(trees)
-    const pole=toned(new T.CylinderGeometry(.07,.1,7.4,6).translate(0,3.7,0),[.2,.22,.23,0])
-    const arm=toned(new T.BoxGeometry(.08,.08,1.7).translate(0,7.3,.8),[.2,.22,.23,0])
-    const head=toned(new T.BoxGeometry(.34,.14,.7).translate(0,7.22,1.55),[.18,.19,.2,0])
-    const lens=toned(new T.BoxGeometry(.28,.04,.6).translate(0,7.14,1.55),[0,0,0,1])
-    const lamps=new T.InstancedMesh(merge([pole,arm,head,lens]),this.material(plain),city.lamps.length)
-    city.lamps.forEach((l,i)=>{
-      q.setFromAxisAngle(up,Math.atan2(l.nx,l.nz))
-      lamps.setMatrixAt(i,m.compose(p.set(l.x,CURB,l.z),q,sc.setScalar(1)))
-    })
-    world.add(lamps)
     const parts=[]
     for(const s of city.signals)for(const [cx,cz,axis] of [[1,1,0],[-1,-1,0],[1,-1,1],[-1,1,1]]){
       const x=s.x+cx*(ROAD/2+.8),z=s.z+cz*(ROAD/2+.8)
@@ -361,9 +290,12 @@ export class CityView{
   }
   resize(scale=1){
     const w=this.canvas.clientWidth,h=this.canvas.clientHeight
+    this.scale=scale
     const ratio=Math.min(devicePixelRatio||1,this.touch?1.5:2)*scale
-    this.r.setPixelRatio(ratio)
-    this.r.setSize(w,h,false)
+    const pw=Math.max(2,Math.round(w*ratio)),ph=Math.max(2,Math.round(h*ratio))
+    this.r.setPixelRatio(1)
+    this.r.setSize(pw,ph,false)
+    if(this.optics){this.mainTarget.setSize(pw,ph);this.optics.resize(pw,ph,1,pw,ph)}
     this.camera.aspect=w/Math.max(1,h)
     this.camera.updateProjectionMatrix()
   }
@@ -444,6 +376,7 @@ export class CityView{
     car.rotation.y=-s.yaw
     car.pose(s.rearWheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,s.brakeLight??s.brake??0,u.lampsOn.value,s.reverseLight,s.frontWheel,s.ride)
     this.parked(city,s)
+    this.kit?.update(s.x,s.z)
     this.traffic(city)
     // Chase camera trailing the body's direction of travel.
     const view=views[this.camIndex]
@@ -479,8 +412,10 @@ export class CityView{
     }
     // Rain streaks are oriented in road terms; city yaw is absolute.
     this.rain.update(Object.create(s,{yaw:{value:s.yaw-heading(s.d)}}),cam,this.canvas.height)
-    this.r.setRenderTarget(null)
+    this.optics.expose(cam,car,time,false,false,true)
+    this.r.setRenderTarget(this.mainTarget)
     this.r.render(this.scene,cam)
+    this.optics.finish(this.r)
   }
   cycleCamera(){this.camIndex=(this.camIndex+1)%views.length;return this.camIndex}
   // The street plane is mirrored about y = LIFT for wet asphalt.

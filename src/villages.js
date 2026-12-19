@@ -11,9 +11,9 @@ const V=T.Vector3, cm=(r,g=r,b=r)=>[r,g,b]
 const STONE=1, LIMESTONE=2, COBBLES=3, IRON=7, PLATFORM=57
 const lightStone=cm(.922,.928,.935), mortar=cm(.74,.736,.716), coal=cm(.115,.11,.103)
 const uvScale=512, rgbaScale=220
-const MAP_W=2048, MAP_H=4096, PAVING_Y=2224
+export const MAP_W=2048, MAP_H=4096, PAVING_Y=2224
 
-function villageSurface(u,atlas,shelter){
+export function villageSurface(u,atlas,shelter){
   atlas.anisotropy=4
   atlas.name='Case di lago'
   return new T.ShaderMaterial({
@@ -126,7 +126,7 @@ function villageSurface(u,atlas,shelter){
 
 // SER1 is written from Blender's evaluated triangle, vertex, and UV data.
 // Position and UV are signed 16-bit fixed point, normals signed 8-bit.
-async function unpack(buffer){
+export async function unpack(buffer){
   const dv=new DataView(buffer),decode=new TextDecoder()
   if(decode.decode(new Uint8Array(buffer,0,4))!=='SER1')throw new Error('Unsupported village model data')
   const kit=new Map(),num=dv.getUint32(4,true)
@@ -169,7 +169,7 @@ async function unpack(buffer){
 
 // All dimensions are local to the front entrance of the Blender object.
 // The lateral axis follows the street, depth goes into the building.
-const widths={
+export const widths={
   Luna:12.15,Fiori:8.73,Albergo:16.7,Stella:11.15,Belvedere:14.12,Cicli:9.38,Sole:11.35,
   Gelato:10.61,Pane:8.91,Castello:10.28,Rocca:14.07,Libri:12.35,Alba:13.49,Rosa:9.56,
   Pineta:10.45,SanLuca:9.5,Bottega:10.28,DuePini:13.42
@@ -196,7 +196,7 @@ const pavement=l=>.124+clamp((Math.abs(l)-4.616)*.037,0,.202)
 const tintOptions=[cm(1),cm(.923,.976,.998),cm(.998,.912,.832),cm(.846,.861,.875),cm(1.034,.976,.963),cm(.961,.914,.889)]
 const sideHeading=(d,side)=>heading(d)+side*Math.PI*.5
 
-class StreetBlock {
+export class StreetBlock {
   constructor(start,end){
     this.start=start;this.end=end
     this.center=roadPoint((start+end)*.5)
@@ -220,7 +220,8 @@ class StreetBlock {
     // Only the active approaches need curb and paving vertices. Keep the
     // full-route CPU data to plot transforms, lamp positions and cable runs.
     const deck={start:this.start,end:this.end,faces:surfaces,surface:this.surface}
-    for(const side of [-1,1])yield* paving(deck,side,this)
+    // Porto Sera blocks bring their own kerbs and paving faces.
+    if(!this.flat)for(const side of [-1,1])yield* paving(deck,side,this)
     const parts=[]
     for(const obj of this.items){
       if(!near&&closeOnly.has(obj.id))continue

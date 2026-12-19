@@ -2,6 +2,7 @@
 // -Z north (the physics forward axis at zero yaw). Everything here is
 // deterministic, so the scene, collision and minimap always agree.
 import {random} from './route.js'
+import {widths} from './villages.js'
 
 // Streets use the mountain road's own cross-section: two 3.9 m lanes and
 // a shoulder each side for kerbside parking.
@@ -45,8 +46,9 @@ export function buildCity(seed=77){
       const count=kind==='park'?34:10
       for(let k=0;k<count;k++)trees.push({x:ix0+4+rnd()*(inner-8),z:iz0+4+rnd()*(inner-8),s:.8+rnd()*.6,park:true})
       if(kind==='plaza'){
-        // A low civic hall on the plaza's north edge.
-        addBuilding(b,buildings,{x0:ix0+14,z0:iz0+2,x1:ix0+inner-14,z1:iz0+22,h:16,col:[.9,.86,.78,1],roof:1})
+        // Footprints of the village chapel and bell tower (city-kit.js).
+        const cx=x0+BLOCK/2,cz=z0+BLOCK/2
+        b.items.push({x0:cx-14,x1:cx-2,z0:cz-32,z1:cz-17.4,house:true},{x0:cx+7.8,x1:cx+12.2,z0:cz-22.6,z1:cz-17.4,house:true})
       }
       continue
     }
@@ -63,6 +65,7 @@ export function buildCity(seed=77){
       }
       continue
     }
+    if(kind==='low'){villageRow(b,rnd);continue}
     for(let k=0;k<n;k++){
       const a=ix0+k*step,cut=rnd()<.2?2.5:0
       // North and south frontages.
@@ -100,11 +103,56 @@ export function buildCity(seed=77){
     }
   }
   for(let i=1;i<BLOCKS;i++)for(let j=1;j<BLOCKS;j++)signals.push({x:line(i),z:line(j)})
-  return {blocks,buildings,trees,lamps,parked,signals}
+  // Street drains in the gutter beside every kerb.
+  const drains=[]
+  for(const b of blocks)for(const [ax,az,bx,bz,nx,nz] of [[b.x0,b.z0,b.x1,b.z0,0,-1],[b.x0,b.z1,b.x1,b.z1,0,1],[b.x0,b.z0,b.x0,b.z1,-1,0],[b.x1,b.z0,b.x1,b.z1,1,0]]){
+    const len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len
+    for(let t=9+rnd()*6;t<len-6;t+=19+rnd()*6)drains.push({x:ax+tx*t+nx*.42,z:az+tz*t+nz*.42,nx,nz})
+  }
+  return {blocks,buildings,trees,lamps,parked,signals,drains}
 }
 function addBuilding(block,list,b){
   b.x0=Math.min(b.x0,b.x1-2);b.z0=Math.min(b.z0,b.z1-2)
+  b.kind=block.kind
   list.push(b);block.items.push(b)
+}
+// The mountain villages' own houses, facades on the pavement line and
+// facing the street, in rows along all four sides of the block.
+const villa=['Luna','Fiori','Stella','Belvedere','Cicli','Sole','Gelato','Pane','Castello','Libri','Alba','Rosa','Pineta','SanLuca','Bottega','DuePini','Albergo']
+export const houseTones=[[1,1,1],[.923,.976,.998],[.998,.912,.832],[.846,.861,.875],[1.034,.976,.963],[.961,.914,.889]]
+const DEPTH=9.2
+function villageRow(b,rnd){
+  b.houses=[]
+  const ix0=b.x0+WALK,iz0=b.z0+WALK,ix1=b.x1-WALK,iz1=b.z1-WALK
+  const sides=[
+    // origin, along (right as seen from the street), outward normal, span
+    {ox:ix0,oz:iz1,ax:1,az:0,nx:0,nz:1,len:ix1-ix0},
+    {ox:ix1,oz:iz0,ax:-1,az:0,nx:0,nz:-1,len:ix1-ix0},
+    {ox:ix0,oz:iz0+DEPTH,ax:0,az:1,nx:-1,nz:0,len:iz1-iz0-2*DEPTH},
+    {ox:ix1,oz:iz1-DEPTH,ax:0,az:-1,nx:1,nz:0,len:iz1-iz0-2*DEPTH}]
+  for(const e of sides){
+    // Pick the row first, then share the leftover length out as alleys.
+    const row=[]
+    let used=.8
+    while(true){
+      const name=villa[(rnd()*villa.length)|0],sx=.95+rnd()*.08,w=widths[name]*sx
+      if(used+w+.15*row.length>e.len)break
+      row.push([name,sx,w]);used+=w
+    }
+    const gap=row.length>1?(e.len-used)/(row.length-1):0
+    let t=.4
+    for(const [name,sx,w] of row){
+      const c=t+w/2,x=e.ox+e.ax*c,z=e.oz+e.az*c
+      const h={id:name,x,z,nx:e.nx,nz:e.nz,sx,sy:.95+rnd()*.12,sz:.95+rnd()*.14,tone:houseTones[(rnd()*houseTones.length)|0]}
+      b.houses.push(h)
+      // Collision footprint from the facade (plus porch) back into the block.
+      const fx=x+e.ax*w/2,fz=z+e.az*w/2,gx=x-e.ax*w/2,gz=z-e.az*w/2
+      const bx=-e.nx*DEPTH,bz=-e.nz*DEPTH,px=e.nx*.6,pz=e.nz*.6
+      const xs=[fx+px,gx+px,fx+bx,gx+bx],zs=[fz+pz,gz+pz,fz+bz,gz+bz]
+      b.items.push({x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs),house:true})
+      t+=w+gap
+    }
+  }
 }
 
 // The mountain road's mix: Verona lites 0-2 about 30%, Viaggio 3-5 otherwise.
