@@ -18,6 +18,8 @@ const c=Math.cos(-HEADING),s=Math.sin(-HEADING)
 // three.js rotation about +Y by a: x' = x c + z s, z' = -x s + z c.
 const ox=join.x-(LINK_X*c+LINK_Z*s),oz=join.z-(-LINK_X*s+LINK_Z*c)
 
+// Shader clip for the original world: (origin x, z, cos, sin) and half size.
+export const clipFrame=[ox,oz,c,s]
 export function placeCity(root){
   root.position.set(ox,BASE,oz)
   root.rotation.set(0,-HEADING,0)

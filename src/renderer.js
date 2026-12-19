@@ -57,7 +57,8 @@ import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix}
 import {buildCity} from './city-map.js'
 import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
-import {GATE,BASE,HEADING,placeCity,toWorld,toLocal,inCity} from './city-link.js'
+import {GATE,BASE,HEADING,placeCity,toWorld,toLocal,inCity,clipFrame} from './city-link.js'
+import {HALF} from './city-map.js'
 import {flatGround} from './crash-road.js'
 
 const V=T.Vector3, M=T.Matrix4
@@ -221,10 +222,42 @@ export class Renderer {
     this.cityYaw=0
     this.data[0]=data
     await this.changeCar(0)
+    this.clipCity()
     this.setupPost()
     this.resize()
     this.stream(0,true)
     notify()
+  }
+  // The original terrain, rocks, plants and road stop at Porto Sera's
+  // footprint: each of their shaders discards fragments inside it.
+  clipCity(){
+    const keep=new Set([this.city.root,this.city.streetMesh,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
+    const clip={cityClip:{value:new T.Vector4(...clipFrame)},cityHalf:{value:HALF+1.5}}
+    const done=new WeakSet(),main=/void\s+main\s*\(\s*\)\s*\{/
+    const patch=m=>{
+      if(!m?.isShaderMaterial||done.has(m)||!main.test(m.vertexShader)||!main.test(m.fragmentShader))return
+      done.add(m)
+      Object.assign(m.uniforms,clip)
+      m.vertexShader='varying vec3 cityW;\n'+m.vertexShader.replace(main,`void main(){
+        #ifdef USE_INSTANCING
+        cityW=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+        #else
+        cityW=(modelMatrix*vec4(position,1.)).xyz;
+        #endif
+        `)
+      m.fragmentShader='varying vec3 cityW;\nuniform vec4 cityClip;\nuniform float cityHalf;\n'+m.fragmentShader.replace(main,`void main(){
+        {vec2 q=cityW.xz-cityClip.xy;
+        if(max(abs(q.x*cityClip.z-q.y*cityClip.w),abs(q.x*cityClip.w+q.y*cityClip.z))<cityHalf)discard;}
+        `)
+      m.needsUpdate=true
+    }
+    const walk=o=>{
+      if(keep.has(o)||o.data?.body)return
+      for(const m of [].concat(o.material??[]))patch(m)
+      for(const c of o.children)walk(c)
+    }
+    walk(this.scene)
+    for(const m of Object.values(this.materials))patch(m)
   }
   model(id){
     if(this.data[id])return Promise.resolve(this.data[id])
@@ -346,9 +379,7 @@ export class Renderer {
   visible(d,back,ahead){
     for(const [i,g] of this.chunks){
       const offset=i*CHUNK-d
-      // At the gate the coast road gives way to Porto Sera's eastern avenue;
-      // beyond it the original road carries on along the hillside.
-      g.visible=offset<ahead&&offset+CHUNK> -back&&!(this.city&&i*CHUNK===GATE)
+      g.visible=offset<ahead&&offset+CHUNK> -back
       const {panel,farCount,works,worksCount,bankDepth}=g.userData
       if(bankDepth)bankDepth.visible=g.visible&&offset>=-223&&offset<203
       const far=offset>71*this.view.verge||offset< -153*this.view.verge
