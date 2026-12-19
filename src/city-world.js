@@ -1,0 +1,256 @@
+// Porto Sera's scenery for any renderer that owns a LightRig: streets in
+// the mountain road's asphalt, pavements, quay walls, signals, the village
+// kit buildings, parked cars and moving traffic. Everything sits in root,
+// a frame placed by the caller (beside Punta Stella in the full game).
+import * as T from 'three'
+import {common} from './light.js'
+import {worldVertex,varying,glint,roadFrag} from './surface.js'
+import {loadCityKit} from './city-kit.js'
+import {Motor} from './motor.js'
+import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
+
+const V=T.Vector3
+const grid=/*glsl*/`
+const float PITCH=${PITCH.toFixed(3)},ROAD=${ROAD.toFixed(3)},BLOCK=${BLOCK.toFixed(3)},WALK=${WALK.toFixed(3)},HALF=${HALF.toFixed(3)};
+`
+const vertex=/*glsl*/`
+attribute vec4 tone;
+varying vec3 P,N,L;
+varying vec4 vTone;
+void main(){
+  L=position;
+  #ifdef USE_INSTANCING
+  mat4 m=modelMatrix*instanceMatrix;
+  #else
+  mat4 m=modelMatrix;
+  #endif
+  vec4 w=m*vec4(position,1.);
+  P=w.xyz;N=normalize(mat3(m)*normal);vTone=tone;
+  gl_Position=projectionMatrix*viewMatrix*w;
+}`
+const shade=/*glsl*/`
+uniform sampler2D chip,slate,groves;
+uniform samplerCube probe;
+uniform float lampsOn,signalPhase;
+varying vec3 P,N,L;
+varying vec4 vTone;
+vec3 lit(vec3 albedo,vec3 n,vec3 p,float gloss){
+  float sh=surfaceLight(p,n);
+  vec3 c=albedo*(keyLight*max(0.,dot(n,sun))*sh+ambientLight(n,p));
+  vec3 v=normalize(cameraPosition-p);
+  vec3 h=normalize(v+sun);
+  c+=keyLight*sh*gloss*pow(max(0.,dot(n,h)),48.)*.35;
+  return c;
+}
+`
+const pavement=/*glsl*/`
+void main(){
+  vec2 q=mod(L.xz+HALF-ROAD,PITCH);
+  float edge=min(min(q.x,BLOCK-q.x),min(q.y,BLOCK-q.y));
+  float kind=vTone.w;
+  vec3 albedo;
+  if(N.y<.5){albedo=vec3(.66,.64,.6);}
+  else if(edge<.32){albedo=vec3(.72,.7,.66)*(.9+.1*texture2D(slate,P.xz*.3).r);}
+  else if(kind>.5&&kind<1.5&&edge>WALK){
+    // Park lawn.
+    vec4 g=texture2D(groves,P.xz*.06);
+    albedo=vec3(.27,.36,.15)*(.8+.4*g.g);
+  }else{
+    float s=kind>1.5?1.6:.5;
+    vec2 t=fract(P.xz/s);
+    float joint=step(.06,t.x)*step(.06,t.y);
+    float stone=texture2D(slate,floor(P.xz/s)*.13).r;
+    albedo=mix(vec3(.4,.39,.37),vec3(.62,.6,.56)*(.88+.24*stone),joint);
+  }
+  vec3 c=lit(albedo,N,P,.04);
+  gl_FragColor=vec4(aerial(c,P),1.);
+}`
+const plain=/*glsl*/`
+void main(){
+  vec3 n=normalize(N);
+  vec3 c;
+  // tone.w: 0 painted metal, 1 lamp lens, 2 foliage, 3 signal lens.
+  if(vTone.w>2.5){
+    float axis=vTone.r;
+    float go=step(.5,fract(signalPhase+axis*.5));
+    vec3 lens=vTone.g<.5?vec3(1.,.18,.1):vTone.g<1.5?vec3(1.,.72,.1):vec3(.2,1.,.45);
+    float on=vTone.g<.5?1.-go:vTone.g>1.5?go:0.;
+    c=lens*(.08+on*1.6);
+  }else if(vTone.w>1.5){
+    float g=texture2D(groves,P.xz*.4+P.y*.3).g;
+    c=lit(vTone.rgb*(.7+.5*g),n,P,.0);
+  }else if(vTone.w>.5)c=vec3(1.,.86,.6)*(.25+1.4*lampsOn);
+  else c=lit(vTone.rgb,n,P,.3);
+  gl_FragColor=vec4(aerial(c,P),1.);
+}`
+
+function boxes(list){
+  // Five faces per box (no floor); attributes: position, normal, tone, top.
+  const pos=[],nor=[],tone=[],top=[]
+  const quad=(a,b,c,d,n,t,h)=>{
+    for(const p of [a,b,c,a,c,d]){pos.push(...p);nor.push(...n);tone.push(...t);top.push(h)}
+  }
+  for(const {x0,y0=0,z0,x1,y1,z1,t,h=y1} of list){
+    quad([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],[0,1,0],t,h)
+    quad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1],t,h)
+    quad([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1],t,h)
+    quad([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0],t,h)
+    quad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0],t,h)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('normal',new T.Float32BufferAttribute(nor,3))
+  g.setAttribute('tone',new T.Float32BufferAttribute(tone,4))
+  g.setAttribute('top',new T.Float32BufferAttribute(top,1))
+  return g
+}
+// Re-express a primitive with the tone attribute used by the shaders.
+function toned(g,t){
+  g=g.index?g.toNonIndexed():g
+  const n=g.attributes.position.count,a=new Float32Array(n*4)
+  for(let i=0;i<n;i++)a.set(t,i*4)
+  g.setAttribute('tone',new T.BufferAttribute(a,4))
+  return g
+}
+function merge(parts){
+  const pos=[],nor=[],tone=[]
+  for(const g of parts){
+    pos.push(...g.attributes.position.array);nor.push(...g.attributes.normal.array);tone.push(...g.attributes.tone.array)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('normal',new T.Float32BufferAttribute(nor,3))
+  g.setAttribute('tone',new T.Float32BufferAttribute(tone,4))
+  return g
+}
+
+export class CityWorld{
+  // base: height of the streets above the lake, for the quay walls.
+  constructor(u,lite,base){
+    this.u=u;this.lite=lite;this.base=base
+    this.root=new T.Group()
+    this.root.name='Porto Sera'
+    this.parkedCars=[];this.trafficCars=[]
+    this.frame=0
+    u.signalPhase??={value:0}
+    u.lift??={value:0}
+  }
+  async load(city,images,renderer,touch){
+    this.touch=touch
+    this.city=city
+    this.build(city)
+    this.kit=await loadCityKit(this.u,images,city,renderer)
+    this.root.add(this.kit.root)
+  }
+  material(body){
+    return new T.ShaderMaterial({uniforms:this.u,vertexShader:vertex,fragmentShader:common+grid+shade+body})
+  }
+  build(city){
+    const world=this.root
+    // Streets drawn by the mountain road's own asphalt shader, then the
+    // quay wall down to the lake.
+    this.streetMesh=this.streets()
+    const e=HALF
+    const quay=boxes([
+      {x0:-e,x1:e,z0:-e-.6,z1:-e,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},{x0:-e,x1:e-ROAD,z0:e,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},
+      {x0:-e-.6,x1:-e,z0:-e-.6,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},{x0:e,x1:e+.6,z0:-e-.6,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]}])
+    world.add(new T.Mesh(quay,this.material(plain)))
+    const kinds={park:1,plaza:2}
+    world.add(new T.Mesh(boxes(city.blocks.map(b=>({x0:b.x0,x1:b.x1,z0:b.z0,z1:b.z1,y1:CURB,t:[0,0,0,kinds[b.kind]??0]}))),this.material(pavement)))
+    const m=new T.Matrix4(),q=new T.Quaternion(),sc=new V(),p=new V(),up=new V(0,1,0)
+    const parts=[]
+    for(const s of city.signals)for(const [cx,cz,axis] of [[1,1,0],[-1,-1,0],[1,-1,1],[-1,1,1]]){
+      const x=s.x+cx*(ROAD/2+.8),z=s.z+cz*(ROAD/2+.8)
+      const face=axis?[cx>0?-1:1,0]:[0,cz>0?-1:1]
+      parts.push(toned(new T.CylinderGeometry(.08,.08,3.6,6).translate(x,CURB+1.8,z),[.16,.17,.17,0]))
+      parts.push(toned(new T.BoxGeometry(.36,1.06,.36).translate(x,CURB+3.95,z),[.12,.13,.13,0]))
+      for(let k=0;k<3;k++)parts.push(toned(new T.BoxGeometry(.22,.22,.22).translate(x+face[0]*.1,CURB+4.27-k*.32,z+face[1]*.1),[axis,k,0,3]))
+    }
+    world.add(new T.Mesh(merge(parts),this.material(plain)))
+    // Pooled parked cars for the nearest kerbs.
+    for(let i=0;i<(this.touch?18:36);i++){
+      const id=i%6,car=new Motor(this.lite[id],this.u,common,0)
+      car.visible=false
+      car.pose(0,0,0,0,0,0,0)
+      this.parkedCars.push(car)
+      world.add(car)
+    }
+  }
+  streets(){
+    // Road vertices are world positions. uv: (across, along) in metres as
+    // on the mountain road; tone: (0, kind, -distance along the segment).
+    const pos=[],uv=[],tone=[],y=0
+    const quad=(p,c,t)=>{for(const i of [0,1,2,0,2,3]){pos.push(...p[i]);uv.push(...c[i]);tone.push(...t[i])}}
+    const h=ROAD/2,o=HALF
+    for(let i=0;i<=BLOCKS;i++)for(let j=0;j<=BLOCKS;j++){
+      const x=line(i),z=line(j)
+      quad([[x-h,y,z+h],[x+h,y,z+h],[x+h,y,z-h],[x-h,y,z-h]],[[x-h+o,z+h+o],[x+h+o,z+h+o],[x+h+o,z-h+o],[x-h+o,z-h+o]],[[0,-1,0],[0,-1,0],[0,-1,0],[0,-1,0]])
+      if(j<BLOCKS){
+        // North-south segment: across = x offset, along = z.
+        const a=blockMin(j),b=a+BLOCK
+        quad([[x-h,y,b],[x+h,y,b],[x+h,y,a],[x-h,y,a]],[[-h,b+o],[h,b+o],[h,a+o],[-h,a+o]],[[0,0,-BLOCK],[0,0,-BLOCK],[0,0,0],[0,0,0]])
+      }
+      if(i<BLOCKS){
+        // East-west segment: across = z offset, along = x.
+        const a=blockMin(i),b=a+BLOCK
+        quad([[a,y,z+h],[b,y,z+h],[b,y,z-h],[a,y,z-h]],[[h,a+o],[h,b+o],[-h,b+o],[-h,a+o]],[[0,-.25,0],[0,-.25,-BLOCK],[0,-.25,-BLOCK],[0,-.25,0]])
+      }
+    }
+    // The road shader reads world positions directly: bake the city frame in.
+    this.root.updateMatrixWorld(true)
+    const m=this.root.matrixWorld,v=new V()
+    for(let k=0;k<pos.length;k+=3){v.set(pos[k],pos[k+1],pos[k+2]).applyMatrix4(m);pos[k]=v.x;pos[k+1]=v.y;pos[k+2]=v.z}
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+    g.setAttribute('normal',new T.Float32BufferAttribute(new Array(pos.length).fill(0).map((_,k)=>k%3===1?1:0),3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    g.setAttribute('tone',new T.Float32BufferAttribute(tone,3))
+    const asphalt=new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+roadFrag,uniforms:this.u,
+      defines:{CITY:1,CITY_BLOCK:BLOCK.toFixed(2)}})
+    const mesh=new T.Mesh(g,asphalt)
+    mesh.frustumCulled=false
+    return mesh
+  }
+  parked(city,s){
+    this.frame++
+    if(this.frame%20!==1)return
+    const near=city.parked.map(p=>[p,(p.x-s.x)**2+(p.z-s.z)**2]).filter(a=>a[1]<160*160).sort((a,b)=>a[1]-b[1])
+    const pools=[[],[],[],[],[],[]]
+    for(const [p] of near)pools[p.id].push(p)
+    this.parkedCars.forEach((car,i)=>{
+      const p=pools[i%6][Math.floor(i/6)]
+      car.visible=!!p
+      if(!p)return
+      if(car.userData.p!==p){car.userData.p=p;car.setPaint(p.tint)}
+      car.position.set(p.x,0,p.z)
+      car.rotation.y=-p.yaw
+    })
+  }
+  traffic(city){
+    const cars=city.traffic?.cars
+    if(!cars)return
+    while(this.trafficCars.length<cars.length){
+      const t=cars[this.trafficCars.length]
+      const car=new Motor(this.lite[t.id],this.u,common,t.tint)
+      this.trafficCars.push(car)
+      this.root.add(car)
+    }
+    cars.forEach((t,i)=>{
+      const car=this.trafficCars[i]
+      car.position.set(t.x,0,t.z)
+      car.rotation.y=-t.yaw
+      car.pose(t.wheel,t.steer*.1,0,0,0,t.brake,this.u.lampsOn.value)
+    })
+  }
+  // s: city-local position of the player.
+  update(s,time){
+    const city=this.city
+    this.u.signalPhase.value=(time/44)%1
+    this.parked(city,s)
+    this.kit.update(s.x,s.z)
+    this.traffic(city)
+  }
+  // Car-pose helpers shared by both renderers (city-local to world).
+  toWorld(x,y,z,target=new V()){return target.set(x,y,z).applyMatrix4(this.root.matrixWorld)}
+  get heading(){return this.root.rotation.y}
+}

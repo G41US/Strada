@@ -214,7 +214,10 @@ export function stepChassis(s,input,dt){
   const rFeed=preview*u*feed/max(.82,1-s.l*preview)
   const straighten=clamp(speed*.53,.06,pilot?3.92:2.89)
   const headingError=clamp(course,-.47,.47)
-  const aimAssist=reverse||flat?0:(rFeed-straighten*headingError)
+  // City streets run on a grid: Tour gently squares the car to the nearest
+  // street axis, the way it follows the mountain road's own heading.
+  const grid=course-Math.round(course/(Math.PI/2))*(Math.PI/2)
+  const aimAssist=reverse?0:flat?(tour&&abs(grid)<.32?-straighten*.6*grid:0):(rFeed-straighten*headingError)
   const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist
   const target=clamp(demand,-inputMax*1.215,inputMax*1.215)
   const low=1-smooth(3,10,speed)
@@ -314,7 +317,7 @@ export function stepChassis(s,input,dt){
   const forward=s.vel*c-s.sideVel*sn,right=s.vel*sn+s.sideVel*c
   s.lat=forward*sy+right*cy
   const progress=(forward*cy-right*sy)/(1-s.l*k)
-  s.d=flat?s.d+progress*dt:clamp(s.d+progress*dt,0,LENGTH)
+  s.d=flat?s.d+progress*dt:clamp(s.d+progress*dt,0,s.limit??LENGTH)
   s.l+=s.lat*dt
   if(s.d===0&&s.vel<0)s.vel=0
   s.yaw+=.5*(r+s.rot)*dt-(flat?0:heading(s.d)-rRoad)

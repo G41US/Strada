@@ -19,6 +19,7 @@ import {HUD} from './hud.js'
 import {Menu} from './menu.js'
 import {Duo} from './duo.js'
 import {AudioDirector,tracks} from './audio.js'
+import {districtAt} from './city-map.js'
 
 const params=new URLSearchParams(location.search)
 const staging=params.get('test')==='1'
@@ -95,8 +96,12 @@ export class Strada {
     if(this.prefs.car)await this.select(this.prefs.car)
     else this.applyDesign()
     this.applyPrefs()
+    this.state.cityMap=game.cityMap
+    this.cityHud()
     this.state.reset()
     this.journey.begin(this.state)
+    // city.html opens on the coast road just before Porto Sera.
+    if(params.has('city'))this.state.reset(23990)
     report(.55,'Preparing the light')
     await Promise.all([sample,warmDevice(game,(v,stage)=>report(.55+.4*v,stage),this.prefs.camera===4)])
     report(.97,'Ready at Lago di Sera')
@@ -147,6 +152,17 @@ export class Strada {
       loader.hidden=true
       this.invalidate()
     })
+  }
+  // Inside Porto Sera the route ribbon names the district instead.
+  cityHud(){
+    const hud=this.hud,update=hud.update.bind(hud),$=id=>document.getElementById(id)
+    hud.update=(s,now,fps)=>{
+      update(s,now,fps)
+      hud.root.classList.toggle('inCity',!!s.city)
+      if(!s.city)return
+      const set=(id,v)=>{const el=$(id);if(el.textContent!==v)el.textContent=v}
+      set('place',districtAt(s.x,s.z));set('next','Porto Sera');set('remain','Free roam')
+    }
   }
   installStudio(){
     const g=this.game,s=this.state
@@ -336,11 +352,16 @@ export class Strada {
   }
   event(type,data){
     const {state:s,hud,game:g}=this
+    if(type==='city'){
+      hud.toast(data?'Welcome to Porto Sera':'Passo Sera',2.4)
+      g.force=true
+      return
+    }
     this.audio.cue(type,data)
     if(type==='blowout')this.input.feedback.blowout()
     if(type==='impact'){
       hud.expire(Infinity)
-      if(data.critical)s.incident=captureImpact(s,data,!s.pair&&this.prefs.cinematic&&!this.reducedMotion.matches)
+      if(data.critical&&!s.city)s.incident=captureImpact(s,data,!s.pair&&this.prefs.cinematic&&!this.reducedMotion.matches)
       this.input.feedback.impact(data)
       g.crashes.impact(data)
       g.cockpit.impact?.(data)
@@ -424,10 +445,16 @@ export class Strada {
         if(s.racing)this.trial.tick(s)
         if(s.wrecked&&s.wreckTime>wreckDuration)s.recover()
       }
+      const traffic=g.cityMap?.traffic
+      if(traffic){
+        // One clock for the signals drawn by the renderer and the traffic.
+        traffic.update(clamp(seconds,0,.1),now/1000,s.city?s:null)
+        if(s.city)traffic.rules(s,now/1000,m=>this.hud.toast(m,1.6))
+      }
       this.journey.checkpoint(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)
-      const active=!!s.pair||s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started
+      const active=!!s.pair||!!s.city||s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started
       if(!active&&!this.dirty&&now-this.lastDraw<65)return
       if(!this.pacer.present(now,frameRates[this.prefs.frameLimit],this.dirty||s.finished))return
       if(active)this.measure(now,(now-this.lastDraw)*.001)

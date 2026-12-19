@@ -217,4 +217,5 @@ export function collide(city,x,z,r,out={}){
 export function nearParked(city,x,z,reach=40){
   city.parkedNear=city.parked.filter(p=>Math.abs(p.x-x)<reach&&Math.abs(p.z-z)<reach)
 }
+export const ENTRY={x:HALF-ROAD/2+1.95,z:HALF}
 export const spawn={x:line(4)+1.95,z:line(6)-20,yaw:0}

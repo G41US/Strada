@@ -54,6 +54,11 @@ import {loadFunivia} from './funivia.js'
 import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
+import {buildCity} from './city-map.js'
+import {CityWorld} from './city-world.js'
+import {CityTraffic} from './city-traffic.js'
+import {GATE,BASE,HEADING,placeCity,toWorld,toLocal,inCity} from './city-link.js'
+import {flatGround} from './crash-road.js'
 
 const V=T.Vector3, M=T.Matrix4
 const defaultViews=[
@@ -203,6 +208,17 @@ export class Renderer {
     this.u.probe.value=this.cubeTarget.texture
     this.cubeCam.layers.enable(1)
     this.cubeCam.layers.enable(3)
+    // Porto Sera beyond Punta Stella, lit and filmed by this renderer.
+    this.cityMap=buildCity()
+    const city=this.city=new CityWorld(this.u,lite,BASE)
+    placeCity(city.root)
+    await city.load(this.cityMap,images,this.r,this.handheld)
+    city.streetMesh.layers.set(1)
+    this.scene.add(city.root,city.streetMesh)
+    this.cityMap.traffic=new CityTraffic(this.handheld?26:48)
+    this.cityMap.movers=this.cityMap.traffic.cars
+    this.nature.exclude=(x,z)=>inCity(x,z,8)
+    this.cityYaw=0
     this.data[0]=data
     await this.changeCar(0)
     this.setupPost()
@@ -330,7 +346,9 @@ export class Renderer {
   visible(d,back,ahead){
     for(const [i,g] of this.chunks){
       const offset=i*CHUNK-d
-      g.visible=offset<ahead&&offset+CHUNK> -back
+      // At the gate the coast road gives way to Porto Sera's eastern avenue;
+      // beyond it the original road carries on along the hillside.
+      g.visible=offset<ahead&&offset+CHUNK> -back&&!(this.city&&i*CHUNK===GATE)
       const {panel,farCount,works,worksCount,bankDepth}=g.userData
       if(bankDepth)bankDepth.visible=g.visible&&offset>=-223&&offset<203
       const far=offset>71*this.view.verge||offset< -153*this.view.verge
@@ -351,9 +369,15 @@ export class Renderer {
   }
   updateCar(s,shutter=false){
     const {d,l,vel}=s
-    const a=heading(d)+(s.yaw||0)
-    this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
-    this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
+    const a=s.city?HEADING+s.yaw:heading(d)+(s.yaw||0)
+    if(s.city){
+      const [x,z]=toWorld(s.x,s.z)
+      this.car.position.set(x,BASE+s.y+.009,z)
+      this.car.rotation.set(0,-a,0,'YXZ')
+    }else{
+      this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
+      this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
+    }
     const brake=s.brakeLight??s.brake??0,light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895)
     this.car.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
     setCoat(this.car.params,s)
@@ -369,7 +393,7 @@ export class Renderer {
     const u=this.u
     u.playerPos.value.copy(this.car.position);u.playerDir.value.set(Math.sin(a),0,-Math.cos(a))
     u.brakePower.value=brake;u.lampsOn.value=light
-    u.forest.value=blend(d,forests,76)
+    u.forest.value=s.city?0:blend(d,forests,76)
   }
   // A second driver has the same bodywork and deformation mesh as the
   // local car. Both can select the same model: their paint, wheel frames,
@@ -461,7 +485,26 @@ export class Renderer {
       orbitCamera(cam,s,this.car.position,orbit)
     }else if(glance&&!driving){
       this.look.position(cam,s,this.car.position,this.camIndex)
+    }else if(s.city){
+      // Free roam: trail the body's own heading, as on a straight road.
+      const look=this.camIndex>=2
+      const travel=HEADING+s.yaw+(Math.abs(vel)>2?(s.slide||0)*.6:0)
+      let turn=travel-this.cityYaw
+      turn=Math.atan2(Math.sin(turn),Math.cos(turn))
+      const dt=clamp((s.time??0)-(this.cityTime??0),0,.1)
+      this.cityTime=s.time
+      this.cityYaw+=turn*Math.min(1,dt*(look?30:5.5))
+      const rot=look?travel:this.cityYaw
+      const z=v.z+(look?0:(relAspect-1)*1.13+speed*.28)
+      const y=v.y+(!look?(relAspect-1)*.52:0)
+      cam.position.copy(this.car.position)
+      cam.position.x-=Math.sin(rot)*z
+      cam.position.z+=Math.cos(rot)*z
+      cam.position.y+=y+(s.shake||0)
+      cam.fov=v.fov+(relAspect-1)*(look?8:14)+speed*6
+      cam.rotation.set(-v.tilt+(s.pitch||0)*.32,-rot,(s.camRoll||0),'YXZ')
     }else{
+      if(this.cityYaw!==undefined)this.cityYaw=heading(d)+(s.yaw||0)
       const look=this.camIndex>=2
       const lead=heading(d+12+speed*8)-a
       const rot=a+(s.camYaw??s.yaw??0)*(look?.87:.42)
@@ -485,7 +528,8 @@ export class Renderer {
     const u=this.u,c=this.shadowCamera
     this.shadowTex=plan.target
     if(plan.first){
-      const center=roadPoint(plan.anchor+28,0,3.8)
+      const ahead=new V(Math.sin(-this.car.rotation.y),0,-Math.cos(-this.car.rotation.y))
+      const center=this.cityActive?this.car.position.clone().addScaledVector(ahead,28).setY(BASE+3.8):roadPoint(plan.anchor+28,0,3.8)
       const dir=u.sun.value.clone()
       dir.y=mix(.537,.354,u.dusk.value)
       c.position.copy(center).addScaledVector(dir,116)
@@ -498,7 +542,7 @@ export class Renderer {
     this.sky.visible=false
     u.clock.value=plan.phase
     this.r.setRenderTarget(this.shadowTex)
-    this.visible(plan.anchor,77,162)
+    this.visible(this.cityActive?GATE:plan.anchor,77,162)
     c.layers.set(0)
     this.r.render(this.scene,c)
     c.layers.set(3)
@@ -512,13 +556,13 @@ export class Renderer {
     this.sky.visible=true
     if(plan.complete(u))this.lightMark=plan.anchor
   }
-  reflections(d){
+  reflections(d,mark=d){
     this.u.passId.value=2
     this.visible(d,106,144)
     const cube=this.cubeCam
     cube.position.copy(this.car.position);cube.position.y+=1.224
     this.nature.selectPass(2)
-    if(this.force||Math.abs(this.probeMark-d)>10){
+    if(this.force||Math.abs(this.probeMark-mark)>10){
       cube.update(this.r,this.scene)
       this.nextFace=0
     }else{
@@ -528,15 +572,15 @@ export class Renderer {
       this.r.render(this.scene,cube.children[k])
       this.nextFace=(this.nextFace+1)%8
     }
-    this.probeMark=d
+    this.probeMark=mark
     this.u.passId.value=0
   }
   mirror(d){
     const u=this.u,cam=this.camera,c=this.mirrorCamera
     const dir=new V(Math.sin(heading(d)),0,-Math.cos(heading(d)))
     const lateral=new V(-dir.z,0,dir.x)
-    const normal=new V(0,1,0).addScaledVector(dir,-grade(d)).addScaledVector(lateral,-bank(d)).normalize()
-    const plane=roadPoint(d)
+    const normal=this.cityActive?new V(0,1,0):new V(0,1,0).addScaledVector(dir,-grade(d)).addScaledVector(lateral,-bank(d)).normalize()
+    const plane=this.cityActive?new V(0,BASE,0):roadPoint(d)
     const h=cam.position.clone().sub(plane).dot(normal)
     c.position.copy(cam.position).addScaledVector(normal,-2*h)
     c.up.set(0,1,0).applyQuaternion(cam.quaternion).reflect(normal)
@@ -592,10 +636,19 @@ export class Renderer {
     this.lens.set(this.camera,this.car,orbit,this.cockpit)
     this.updateTraffic(s,orbit,shutter)
     this.rival.update(s,orbit,this.look.rear)
-    this.precipitation.update(s,this.camera,this.mainTarget.height)
-    this.leaves.update(s,this.camera.position)
-    this.trails.update(s,this.car,this.trafficPool)
-    this.crashes.update(s,this.car,this.trafficLookup)
+    // Rain streaks are oriented in road terms; city yaw is absolute.
+    this.precipitation.update(s.city?Object.create(s,{yaw:{value:HEADING+s.yaw-heading(d)}}):s,this.camera,this.mainTarget.height)
+    if(!s.city){
+      this.leaves.update(s,this.camera.position)
+      this.trails.update(s,this.car,this.trafficPool)
+    }
+    if(this.city){
+      flatGround(s.city?BASE:null)
+      const p=this.car.position,[x,z]=s.city?[s.x,s.z]:toLocal(p.x,p.z)
+      this.city.update({x,z},performance.now()/1000)
+    }
+    this.cityActive=!!s.city
+    this.crashes.update(s,this.car,s.city?t=>this.city.trafficCars[this.cityMap.traffic.cars.indexOf(t)]:this.trafficLookup)
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
@@ -609,8 +662,10 @@ export class Renderer {
     this.sprigs.update(this.nature,around,this.force)
     this.understory.update(this.nature,around,this.force,this.camera)
     this.riva.update(this.nature,around,this.force,this.camera)
-    const request=this.sunCache.begin(d,this.lightMark,this.scale,this.u.clock.value,this.force,still||!!orbit)
-    this.sunCache.advance(this.u,d,this.u.clock.value,!!request)
+    // City distances come from the odometer: d stays at the gate inside.
+    const mark=s.city?GATE+500+s.odometer:d
+    const request=this.sunCache.begin(mark,this.lightMark,this.scale,this.u.clock.value,this.force,still||!!orbit)
+    this.sunCache.advance(this.u,mark,this.u.clock.value,!!request)
     if(request)this.shadow(request)
     this.basin.update(this.r,this.camera,this.force||this.prevView!==this.camIndex,!!orbit,this.view)
     // Puddles keep their world-space projection between refreshes.
@@ -620,16 +675,16 @@ export class Renderer {
     const skip=this.scale<.932&&!reframe&&!orbit&&time>0
     const moving=this.adaptive&&skip&&this.scale<.842&&this.interleave!==false
     const schedule=reflectionSchedule(this.frame,skip,moving,!!request,
-      Math.abs(this.mirrorMark-d),Math.abs(s.yaw-this.mirrorYaw),Math.abs(this.probeMark-d),
+      Math.abs(this.mirrorMark-mark),Math.abs(s.yaw-this.mirrorYaw),Math.abs(this.probeMark-mark),
       this.frame-this.roadFrame,this.frame-this.paintFrame)
     if(this.force||schedule&2){
-      this.reflections(d)
+      this.reflections(d,mark)
       this.paintFrame=this.frame
     }
     if(reframe||(schedule&1)&&this.u.damp.value>.001){
       this.roadFrame=this.frame
       this.mirror(d)
-      this.mirrorMark=d
+      this.mirrorMark=mark
       this.mirrorYaw=s.yaw
     }
     this.hadOrbit=!!orbit

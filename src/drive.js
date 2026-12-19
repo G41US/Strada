@@ -8,6 +8,8 @@ import {setup,resetChassis,setRatio,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact,mechanicalDamage,WRECK_DELTA_V} from './contact.js'
 import {resetTraffic,updateTraffic,cruiseControls} from './traffic.js'
 import {scoreRace} from './race.js'
+import {cityTick,enterCity,cityRecover} from './city-drive.js'
+import {GATE} from './city-link.js'
 
 const {abs,ceil,cos,exp,max,min,sin}=Math
 export const TICK=1/120
@@ -70,7 +72,7 @@ export class Drive {
     const d=mode==='race'?0:clamp(distance,0,LENGTH)
     this.hitHistory.clear()
     this.rails=new RailHistory()
-    Object.assign(this,{mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
+    Object.assign(this,{city:null,flat:false,mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
       started:false,finished:false,sector:stageAt(d),entry:d,passes:0,
       sectorTimes:[],sectorPeaks:[],legPeak:0,lastGate:0,autopilot:false,valid:d===0,prevHeading:heading(d)})
     if(this.weather!=null)climate(this,this.weather,d)
@@ -84,8 +86,11 @@ export class Drive {
   get kmh(){return abs(this.vel)*3.6}
   get timing(){return this.runTime+this.penalty}
   get racing(){return this.mode==='trial'}
+  // Free drive continues past the finish into Porto Sera once it is loaded.
+  get openRoad(){return !!this.cityMap&&this.mode==='drive'&&!this.pair}
   get competing(){return this.mode==='race'}
   recover(){
+    if(this.city)return cityRecover(this)
     if(this.finished)return
     this.hitHistory.clear()
     this.pair?.resetCar()
@@ -120,6 +125,7 @@ export class Drive {
     this.event('recover',{penalty})
   }
   toggleCruise(){
+    if(this.city)return false
     if(this.racing||this.competing||this.finished||this.wrecked)return false
     this.autopilot=!this.autopilot
     this.passing=null
@@ -203,6 +209,13 @@ export class Drive {
   }
   tick(control=emptyInput,dt=TICK){
     if(this.finished||dt<=0||!Number.isFinite(dt))return
+    if(this.city){
+      cityTick(this,control,dt,TICK)
+      if(this.weather!=null)climate(this,this.weather,this.d)
+      stepCoat(this,dt)
+      return
+    }
+    this.limit=this.openRoad?GATE+1:LENGTH
     if(dt>TICK+1e-10){
       const count=ceil(dt/TICK-1e-10)
       for(let i=0;i<count&&!this.finished;i++)this.tick(control,dt/count)
@@ -255,7 +268,8 @@ export class Drive {
     this.peak=max(this.peak,this.kmh)
     this.legPeak=max(this.legPeak,this.kmh)
     this.prevHeading=heading(this.d)
-    if(!this.wrecked&&this.d>=min(LENGTH,(this.sector+1)*STAGE)){
+    if(this.openRoad&&!this.wrecked&&this.d>=GATE)enterCity(this,this.cityMap)
+    else if(!this.wrecked&&!(this.openRoad&&this.d>=LENGTH)&&this.d>=min(LENGTH,(this.sector+1)*STAGE)){
       const split=this.timing-this.lastGate
       this.sectorTimes.push(split)
       this.sectorPeaks.push(this.legPeak)

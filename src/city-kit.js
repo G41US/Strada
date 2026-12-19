@@ -7,7 +7,7 @@ import {StreetBlock,unpack,villageSurface,MAP_W,MAP_H} from './villages.js'
 import {binary} from './asset.js'
 import {materialImage} from './surface-images.js'
 import {random} from './route.js'
-import {WALK,CURB} from './city-map.js'
+import {WALK,CURB,HALF,BLOCKS,line} from './city-map.js'
 
 const V=T.Vector3
 // Atlas tiles (villages.webp, 8 x 8): see the slot numbers in villages.js.
@@ -209,6 +209,9 @@ function furnish(blocks,city,blockAt){
     const a=t.x*3.7+t.z,s=t.s*(t.park?1.15:1)
     place(block,'cypress',t.x,0,t.z,Math.sin(a),Math.cos(a),[.86+.25*Math.abs(Math.sin(a*3)),.95,.9],s,s,s)
   }
+  // The village gateway arch over the avenue where the coast road arrives.
+  const gate=blockAt(line(BLOCKS)-10,HALF-20)
+  if(gate)place(gate,'Porta',line(BLOCKS),-CURB+.12,HALF-1.2,0,1)
   for(const d of city.drains){
     const block=blockAt(d.x-d.nx*1,d.z-d.nz*1);if(!block)continue
     place(block,'drain',d.x,-CURB+.004,d.z,d.nx,d.nz)

@@ -1,0 +1,40 @@
+// Where Porto Sera joins the mountain road. Beyond the Punta Stella
+// belvedere the coast road runs straight into the city's eastern avenue;
+// at GATE the car leaves the road coordinates for the city plane.
+import {roadPoint,heading} from './route.js'
+import {HALF,BLOCKS,line} from './city-map.js'
+
+// A chunk boundary (80 m) so the road mesh can stop cleanly at the gate.
+export const GATE=24080
+// The grid follows the coast past the cape, clear of the hillside; the
+// road meets the eastern avenue with a gentle 14 degree bend to the right.
+export const HEADING=.03
+const join=roadPoint(GATE)
+export const BASE=join.y
+// Road centre at GATE meets the eastern avenue just inside the city's
+// south edge, clear of the harbour wall that closes the grid behind it.
+const LINK_X=line(BLOCKS),LINK_Z=HALF-2.4
+const c=Math.cos(-HEADING),s=Math.sin(-HEADING)
+// three.js rotation about +Y by a: x' = x c + z s, z' = -x s + z c.
+const ox=join.x-(LINK_X*c+LINK_Z*s),oz=join.z-(-LINK_X*s+LINK_Z*c)
+
+export function placeCity(root){
+  root.position.set(ox,BASE,oz)
+  root.rotation.set(0,-HEADING,0)
+  root.updateMatrixWorld(true)
+}
+export function toWorld(x,z){return [ox+x*c+z*s,oz-x*s+z*c]}
+export function toLocal(wx,wz){
+  const dx=wx-ox,dz=wz-oz
+  return [dx*c-dz*s,dx*s+dz*c]
+}
+// True inside the city's footprint (plus margin), in world coordinates.
+export function inCity(wx,wz,margin=0){
+  const [x,z]=toLocal(wx,wz),e=HALF+margin
+  return x>-e&&x<e&&z>-e&&z<e
+}
+export function fromRoad(d,l,yaw){
+  const p=roadPoint(d,l)
+  const [x,z]=toLocal(p.x,p.z)
+  return {x,z,yaw:yaw+heading(d)-HEADING}
+}

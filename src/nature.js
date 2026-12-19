@@ -207,6 +207,8 @@ export class Nature {
       const items=k*CHUNK>d+view.stone+20||(k+1)*CHUNK<d-view.stone-20?this.silhouettes(raw):raw
       for(let j=0;j<items.length;j+=STRIDE){
         const id=items[j+19],dx=items[j+12]-eye.x,dz=items[j+14]-eye.z
+        // Nothing grows through Porto Sera's streets and buildings.
+        if(this.exclude?.(items[j+12],items[j+14]))continue
         // Sottobosco, Pietra and Argine are culled independently.
         if(id>=24)continue
         const depth=dz*fz+dx*fx
