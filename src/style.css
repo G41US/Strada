@@ -419,3 +419,4 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
 }
 /* Porto Sera: no route ribbon or route map inside the city. */
 #hud.inCity .trackRule,#hud.inCity .navigator{visibility:hidden}
+#hud:not(.inCity) .cityWalk{display:none}

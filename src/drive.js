@@ -8,12 +8,13 @@ import {setup,resetChassis,setRatio,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact,mechanicalDamage,WRECK_DELTA_V} from './contact.js'
 import {resetTraffic,updateTraffic,cruiseControls} from './traffic.js'
 import {scoreRace} from './race.js'
-import {cityTick,enterCity,cityRecover} from './city-drive.js'
+import {cityTick,enterCity,cityRecover,walkTick} from './city-drive.js'
 import {GATE} from './city-link.js'
 
 const {abs,ceil,cos,exp,max,min,sin}=Math
 export const TICK=1/120
 const emptyInput={throttle:0,brake:0,turn:0,hand:0}
+const parked={throttle:0,brake:1,turn:0,hand:1}
 
 // Reserve extra solver steps only when fast-moving hulls could touch.
 // Even a head-on encounter then advances about 20 cm per contact test.
@@ -72,7 +73,7 @@ export class Drive {
     const d=mode==='race'?0:clamp(distance,0,LENGTH)
     this.hitHistory.clear()
     this.rails=new RailHistory()
-    Object.assign(this,{city:null,flat:false,mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
+    Object.assign(this,{city:null,walker:null,flat:false,mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
       started:false,finished:false,sector:stageAt(d),entry:d,passes:0,
       sectorTimes:[],sectorPeaks:[],legPeak:0,lastGate:0,autopilot:false,valid:d===0,prevHeading:heading(d)})
     if(this.weather!=null)climate(this,this.weather,d)
@@ -210,7 +211,8 @@ export class Drive {
   tick(control=emptyInput,dt=TICK){
     if(this.finished||dt<=0||!Number.isFinite(dt))return
     if(this.city){
-      cityTick(this,control,dt,TICK)
+      if(this.walker)walkTick(this,control,dt)
+      cityTick(this,this.walker?parked:control,dt,TICK)
       if(this.weather!=null)climate(this,this.weather,this.d)
       stepCoat(this,dt)
       return

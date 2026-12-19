@@ -8,7 +8,7 @@ import {clamp} from './route.js'
 import {collide,nearParked,onWalk,CURB} from './city-map.js'
 import {GATE,fromRoad} from './city-link.js'
 
-const {abs,cos,exp,max,min,sin}=Math
+const {abs,cos,exp,hypot,max,min,sin}=Math
 // Far beyond the mountain route: every roadside table lookup is empty here.
 const ORIGIN=40000
 const WRECK=15
@@ -25,6 +25,39 @@ export function enterCity(s,map){
 function basis(s){
   const a=sin(s.yaw),b=cos(s.yaw)
   return [a,-b,b,a]
+}
+// On foot in Porto Sera: step out beside the driver's door, walk or run,
+// and get back in within a few metres of the parked car.
+export function toggleWalk(s){
+  if(!s.city||s.wrecked)return false
+  if(s.walker){
+    if(hypot(s.walker.x-s.x,s.walker.z-s.z)>4.5)return false
+    s.walker=null
+    s.event('walk',false)
+    return true
+  }
+  if(abs(s.vel)>2)return false
+  const [,,rx,rz]=basis(s)
+  s.walker={x:s.x-rx*1.75,z:s.z-rz*1.75,y:s.y,yaw:s.yaw,step:0}
+  s.event('walk',true)
+  return true
+}
+export function walkTick(s,control,dt){
+  const w=s.walker
+  w.yaw+=clamp(control.turn,-1,1)*1.9*dt
+  const pace=(control.throttle-control.brake)*(control.hand?4.4:1.7)
+  w.x+=sin(w.yaw)*pace*dt
+  w.z-=cos(w.yaw)*pace*dt
+  w.step+=abs(pace)*dt
+  const hit=collide(s.city,w.x,w.z,.32,contact)
+  if(hit){w.x+=hit.nx*hit.depth;w.z+=hit.nz*hit.depth}
+  // The parked car is solid too: two circles along its body.
+  const [fx,fz]=basis(s)
+  for(const o of [1.3,-1.3]){
+    const dx=w.x-(s.x+fx*o),dz=w.z-(s.z+fz*o),d=hypot(dx,dz)
+    if(d<1.35&&d>1e-4){w.x+=dx/d*(1.35-d);w.z+=dz/d*(1.35-d)}
+  }
+  w.y+=((onWalk(s.city,w.x,w.z)?CURB:0)-w.y)*min(1,dt*14)
 }
 export function cityTick(s,control,dt,step){
   const active=control.throttle||control.brake||control.hand||abs(control.turn)>.12
@@ -93,12 +126,13 @@ function solids(s){
     // A struck traffic car stops and waits before driving on.
     const traffic=!!hit.ref?.vmax
     if(traffic){hit.ref.speed=min(hit.ref.speed,1);hit.ref.hold=3+closing*.2}
-    if(closing>1.2&&s.hitCool<=0)impact(s,closing,hit,traffic,abs(vt))
+    if(closing>1.2&&s.hitCool<=0)impact(s,closing,hit,traffic?hit.ref:null,abs(vt))
   }
 }
 // Contact in the car's own frame (+X right, +Y up, +Z rear), normal
 // from body to contact, as the mountain road's hull solver reports it.
-function impact(s,deltaV,hit,traffic,slide){
+function impact(s,deltaV,hit,other,slide){
+  const traffic=!!other
   s.hitCool=.35
   s.hitTimer=.36
   const critical=deltaV>=WRECK&&!s.wrecked
@@ -114,6 +148,13 @@ function impact(s,deltaV,hit,traffic,slide){
   const data={force,side:normal[0]<0?-1:1,traffic,point,normal,
     energyJ:.5*s.car.weight*deltaV**2,normalImpulse:s.car.weight*deltaV,tangentImpulse:s.car.weight*slide*.2,slipSpeed:slide,
     speed:s.vel,deltaV,other:null,otherPoint:null,otherNormal:null,otherDeltaV:0,scrape:slide>deltaV*1.5,closing:deltaV,critical,penalty:0}
+  if(other){
+    // The same contact seen from the traffic car, which dents its panels.
+    const a=sin(other.yaw),b=cos(other.yaw),ox=hit.x-other.x,oz=hit.z-other.z
+    Object.assign(data,{other,otherDeltaV:deltaV*s.car.weight/1350,
+      otherPoint:[clamp(ox*b+oz*a,-1,1),.55,clamp(-(ox*a-oz*b),-2.3,2.3)],
+      otherNormal:[hit.nx*b+hit.nz*a,0,-(hit.nx*a-hit.nz*b)]})
+  }
   s.contact=data
   s.event('impact',data)
 }

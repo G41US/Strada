@@ -61,7 +61,8 @@ export class CityTraffic{
       if(li<0||li>BLOCKS)continue
       const s=axis?x:z,local=((s+HALF-H)%PITCH+PITCH)%PITCH
       if(Math.abs(s)>HALF-12||local<ROAD+8||local>PITCH-8)continue
-      Object.assign(c,{axis,dir:r()<.5?1:-1,li,s,speed:c.vmax*.8,turn:null,hold:0})
+      // A recycled car arrives repaired (crash-fx drops its dents).
+      Object.assign(c,{axis,dir:r()<.5?1:-1,li,s,speed:c.vmax*.8,turn:null,hold:0,repairs:(c.repairs??0)+1})
       this.place(c)
       return
     }

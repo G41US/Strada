@@ -1,7 +1,7 @@
 // Where Porto Sera joins the mountain road. Beyond the Punta Stella
 // belvedere the coast road runs straight into the city's eastern avenue;
 // at GATE the car leaves the road coordinates for the city plane.
-import {roadPoint,heading} from './route.js'
+import {roadPoint,heading,terrainHeight} from './route.js'
 import {HALF,BLOCKS,line} from './city-map.js'
 
 // A chunk boundary (80 m) so the road mesh can stop cleanly at the gate.
@@ -34,6 +34,17 @@ export function toLocal(wx,wz){
 export function inCity(wx,wz,margin=0){
   const [x,z]=toLocal(wx,wz),e=HALF+margin
   return x>-e&&x<e&&z>-e&&z<e
+}
+// Height of the original terrain above the streets at a city-local point.
+export function terrainAbove(x,z){
+  const [wx,wz]=toWorld(x,z)
+  let d=GATE,l=0
+  for(let i=0;i<5;i++){
+    const p=roadPoint(d),a=heading(d),dx=wx-p.x,dz=wz-p.z
+    l=Math.cos(a)*dx+Math.sin(a)*dz
+    d+=Math.sin(a)*dx-Math.cos(a)*dz
+  }
+  return terrainHeight(d,l)-BASE
 }
 export function fromRoad(d,l,yaw){
   const p=roadPoint(d,l)

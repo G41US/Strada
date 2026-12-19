@@ -7,7 +7,7 @@ import {StreetBlock,unpack,villageSurface,MAP_W,MAP_H} from './villages.js'
 import {binary} from './asset.js'
 import {materialImage} from './surface-images.js'
 import {random} from './route.js'
-import {WALK,CURB,HALF,BLOCKS,line} from './city-map.js'
+import {WALK,CURB,HALF,BLOCKS,ROAD,line} from './city-map.js'
 
 const V=T.Vector3
 // Atlas tiles (villages.webp, 8 x 8): see the slot numbers in villages.js.
@@ -218,7 +218,28 @@ function furnish(blocks,city,blockAt){
   }
 }
 
-export async function loadCityKit(u,images,city,renderer){
+// Stone retaining walls where the original hillside meets the city's edge:
+// the terrain beyond is clipped at the footprint, so close it off up to
+// its own height. The south-east gap stays open for the coast road.
+function retaining(city,top){
+  const e=HALF+1.5,b=cityBlock({x0:-e,x1:e,z0:-e,z1:e,i:99,j:99,kind:'edge'})
+  b.center.set(0,0,0)
+  const edges=[[e,e,0,-1,1,0],[-e,-e,0,1,-1,0],[-e,e,1,0,0,1],[e,-e,-1,0,0,-1]]
+  const up=new V(0,1,0)
+  for(const [ox,oz,rx,rz,nx,nz] of edges){
+    for(let t=0;t<2*e;t+=4){
+      const x=ox+rx*t,z=oz+rz*t
+      if(nz>0&&x>HALF-ROAD-3)continue
+      const h=Math.max(0,top(x+nx*2,z+nz*2),top(x+rx*4+nx*2,z+rz*4+nz*2))+.8
+      if(h<1.1)continue
+      // Faces the city: right is -r as seen from inside.
+      quad(b,new V(x+rx*4,0,z+rz*4),new V(-rx,0,-rz),up,4,h,STONE,stoneTone)
+      quad(b,new V(x+rx*4,h,z+rz*4),new V(-rx,0,-rz),new V(nx,0,nz),4,.9,ASHLAR,stoneTone)
+    }
+  }
+  return b
+}
+export async function loadCityKit(u,images,city,renderer,top=null){
   const [buffer,atlas]=await Promise.all([
     binary('./models/villages.bin').then(r=>{if(!r.ok)throw new Error('Village models unavailable');return r.arrayBuffer()}),
     materialImage('villages.webp',images)
@@ -229,6 +250,7 @@ export async function loadCityKit(u,images,city,renderer){
   const material=villageSurface(u,atlas,shelter)
   renderer?.initTexture(atlas)
   const blocks=city.blocks.map(b=>dress(b,city))
+  if(top)blocks.push(retaining(city,top))
   const lookup=(x,z)=>blocks.find(k=>{const s=k.source;return x>=s.x0&&x<=s.x1&&z>=s.z0&&z<=s.z1})
   furnish(blocks,city,lookup)
   const root=new T.Group()

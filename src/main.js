@@ -20,6 +20,7 @@ import {Menu} from './menu.js'
 import {Duo} from './duo.js'
 import {AudioDirector,tracks} from './audio.js'
 import {districtAt} from './city-map.js'
+import {toggleWalk} from './city-drive.js'
 
 const params=new URLSearchParams(location.search)
 const staging=params.get('test')==='1'
@@ -156,6 +157,12 @@ export class Strada {
   // Inside Porto Sera the route ribbon names the district instead.
   cityHud(){
     const hud=this.hud,update=hud.update.bind(hud),$=id=>document.getElementById(id)
+    // A walk button beside the camera controls, shown only in the city.
+    const walk=document.createElement('button')
+    walk.className='tapCamera cityWalk';walk.setAttribute('aria-label','Get out and walk  /  T')
+    walk.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l3-4 4 1 2 4M11 8l-1 5"/></svg>'
+    walk.onclick=()=>{this.action('walk');walk.blur()}
+    hud.root.querySelector('.quick')?.prepend(walk)
     hud.update=(s,now,fps)=>{
       update(s,now,fps)
       hud.root.classList.toggle('inCity',!!s.city)
@@ -329,7 +336,8 @@ export class Strada {
       this.hud.root.hidden=this.hideHud
       this.hud.nextMap=0
     }
-    if(name==='recover')s.recover()
+    if(name==='recover'&&!s.walker)s.recover()
+    if(name==='walk'&&!toggleWalk(s)&&s.city)this.hud.toast(s.walker?'Walk back to the car':'Stop to get out',1.4)
     if(name==='upshift'||name==='downshift')s.paddle(name==='upshift'?1:-1)
     if(name==='pilot'){
       if(s.competing)this.hud.toast('Cruise is off during races')
@@ -352,6 +360,11 @@ export class Strada {
   }
   event(type,data){
     const {state:s,hud,game:g}=this
+    if(type==='walk'){
+      hud.toast(data?'On foot   /   T to get back in':'Back in the car',2)
+      g.force=true
+      return
+    }
     if(type==='city'){
       hud.toast(data?'Welcome to Porto Sera':'Passo Sera',2.4)
       g.force=true
@@ -361,7 +374,7 @@ export class Strada {
     if(type==='blowout')this.input.feedback.blowout()
     if(type==='impact'){
       hud.expire(Infinity)
-      if(data.critical&&!s.city)s.incident=captureImpact(s,data,!s.pair&&this.prefs.cinematic&&!this.reducedMotion.matches)
+      if(data.critical)s.incident=captureImpact(s,data,!s.pair&&this.prefs.cinematic&&!this.reducedMotion.matches)
       this.input.feedback.impact(data)
       g.crashes.impact(data)
       g.cockpit.impact?.(data)

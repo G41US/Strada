@@ -4,7 +4,7 @@ import {handheld,SurfaceImages} from './surface-images.js'
 import {prepareCoachView,beginCoachView} from './coach-lod.js'
 import {collectLamps} from './lamp-field.js'
 import {PhotoLens} from './lens.js'
-import {orbitCamera} from './orbit.js'
+import {orbitCamera,orbitCity} from './orbit.js'
 import {impactView} from './incident.js'
 import {BarrierMeshes} from './rail-repair.js'
 import {LightRig,makeSky,common,surfaceFiles,fetchMaps,snapShadow} from './light.js'
@@ -57,7 +57,7 @@ import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix}
 import {buildCity} from './city-map.js'
 import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
-import {GATE,BASE,HEADING,placeCity,toWorld,toLocal,inCity,clipFrame} from './city-link.js'
+import {GATE,BASE,HEADING,placeCity,toWorld,toLocal,inCity,clipFrame,terrainAbove} from './city-link.js'
 import {HALF} from './city-map.js'
 import {flatGround} from './crash-road.js'
 
@@ -213,7 +213,7 @@ export class Renderer {
     this.cityMap=buildCity()
     const city=this.city=new CityWorld(this.u,lite,BASE)
     placeCity(city.root)
-    await city.load(this.cityMap,images,this.r,this.handheld)
+    await city.load(this.cityMap,images,this.r,this.handheld,terrainAbove)
     city.streetMesh.layers.set(1)
     this.scene.add(city.root,city.streetMesh)
     this.cityMap.traffic=new CityTraffic(this.handheld?26:48)
@@ -505,16 +505,24 @@ export class Renderer {
     this.incident=!!cutaway
     if(cutaway)orbit=cutaway
     const seated=orbit?.seat?orbit:null
-    const driving=!!seated||this.camIndex===4&&!orbit&&!this.look.rear
+    const driving=!s.walker&&(!!seated||this.camIndex===4&&!orbit&&!this.look.rear)
     cam.near=driving?.077:.222
     const g=grade(d)
     const a=heading(d)
     const speed=smooth(2,70,Math.abs(vel))
     const relAspect=clamp(1.57/aspect,1,2.4)
     if(cam.view?.enabled)cam.clearViewOffset()
-    if(orbit&&!seated){
-      orbitCamera(cam,s,this.car.position,orbit)
-    }else if(glance&&!driving){
+    if(s.walker&&!orbit){
+      // On foot: eye height, a soft step bob, Q/E/B to look around.
+      const w=s.walker,[x,z]=toWorld(w.x,w.z),yaw=HEADING+w.yaw+(glance?this.look.angle:0)
+      cam.position.set(x,BASE+w.y+1.64+Math.abs(Math.sin(w.step*1.9))*.035,z)
+      cam.fov=68
+      cam.near=.08
+      cam.rotation.set(-.05,-yaw,0,'YXZ')
+    }else if(orbit&&!seated){
+      if(s.city)orbitCity(cam,this.car.position,HEADING+s.yaw,orbit)
+      else orbitCamera(cam,s,this.car.position,orbit)
+    }else if(glance&&!driving&&!s.city){
       this.look.position(cam,s,this.car.position,this.camIndex)
     }else if(s.city){
       // Free roam: trail the body's own heading, as on a straight road.
@@ -525,7 +533,8 @@ export class Renderer {
       const dt=clamp((s.time??0)-(this.cityTime??0),0,.1)
       this.cityTime=s.time
       this.cityYaw+=turn*Math.min(1,dt*(look?30:5.5))
-      const rot=look?travel:this.cityYaw
+      // Q, E and B look left, right and behind from the chase view too.
+      const rot=(look?travel:this.cityYaw)+(glance?this.look.angle:0)
       const z=v.z+(look?0:(relAspect-1)*1.13+speed*.28)
       const y=v.y+(!look?(relAspect-1)*.52:0)
       cam.position.copy(this.car.position)
@@ -551,7 +560,7 @@ export class Renderer {
     }
     cam.updateProjectionMatrix();cam.updateMatrixWorld()
     this.u.eyePos.value.copy(cam.position)
-    this.car.visible=!driving&&(!!orbit||glance||this.camIndex<3)
+    this.car.visible=!!s.walker||!driving&&(!!orbit||glance||this.camIndex<3)
     this.cockpit.root.visible=driving
     if(driving)this.cockpit.update(s,cam,this.car,seated,glance?this.look.angle:0)
   }

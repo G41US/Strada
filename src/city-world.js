@@ -135,11 +135,11 @@ export class CityWorld{
     u.signalPhase??={value:0}
     u.lift??={value:0}
   }
-  async load(city,images,renderer,touch){
+  async load(city,images,renderer,touch,top){
     this.touch=touch
     this.city=city
     this.build(city)
-    this.kit=await loadCityKit(this.u,images,city,renderer)
+    this.kit=await loadCityKit(this.u,images,city,renderer,top)
     this.root.add(this.kit.root)
   }
   material(body){

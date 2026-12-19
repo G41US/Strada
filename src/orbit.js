@@ -27,6 +27,18 @@ export function orbitCamera(cam,s,carPosition,orbit){
   roadPoint(station,offset,min(roof,height),cam.position)
   aim.copy(carPosition)
   aim.y+=orbit.height??.71
+  frame(cam,orbit,aspect)
+}
+// Porto Sera has no road frame: orbit the car about its own heading.
+export function orbitCity(cam,carPosition,heading,orbit){
+  const a=heading+orbit.azimuth,reach=orbit.radius*cos(orbit.pitch)
+  // azimuth 0 sits behind the car and positive swings left, as on the road.
+  cam.position.set(carPosition.x-sin(a)*reach,carPosition.y+.61+orbit.radius*sin(orbit.pitch),carPosition.z+cos(a)*reach)
+  aim.copy(carPosition)
+  aim.y+=orbit.height??.71
+  frame(cam,orbit,cam.aspect)
+}
+function frame(cam,orbit,aspect){
   cam.lookAt(aim)
   const scale=orbit.radius/max(cam.position.distanceTo(aim),2.71)
   const portrait=orbit.garage&&aspect<.93
