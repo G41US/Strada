@@ -8,11 +8,12 @@ import {binary} from './asset.js'
 import {materialImage} from './surface-images.js'
 import {random} from './route.js'
 import {WALK,CURB,HALF,BLOCKS,ROAD,line} from './city-map.js'
+import {TERRACE} from './city-link.js'
 
 const V=T.Vector3
 // Atlas tiles (villages.webp, 8 x 8): see the slot numbers in villages.js.
 const PLASTER=0,STONE=1,LIGHT=2,COBBLES=3,SLATE=5,SHUTTER=8,WINDOW=9,CURTAIN=10,SHOP=11,DOOR=12,
-  CREAM=14,DIAMOND=17,BRICK=19,OCHRE=20,DARK=22,CONCRETE=61,PANEL=62,ASHLAR=57,PAVING=59
+  CREAM=14,DIAMOND=17,BRICK=19,OCHRE=20,DARK=22,HEDGE=23,CONCRETE=61,PANEL=62,ASHLAR=57,PAVING=59
 const signs=[24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,44,45]
 const TILE=2.15
 const white=[1,1,1],stoneTone=[.93,.93,.94],mortar=[.74,.736,.716]
@@ -218,23 +219,44 @@ function furnish(blocks,city,blockAt){
   }
 }
 
-// Stone retaining walls where the original hillside meets the city's edge:
-// the terrain beyond is clipped at the footprint, so close it off up to
-// its own height. The south-east gap stays open for the coast road.
+// Where the original hillside meets the city it is clipped back TERRACE
+// metres on the east side and rebuilt as dry-stone terraces: walls up to
+// 4.5 m, each level planted with hedge and cypress, the top level meeting
+// the real terrain. The other edges get a plain retaining wall if needed.
+const face=(b,points,slot,tone,w,h)=>b.faces.push({points,n:new V().crossVectors(points[2].clone().sub(points[0]),points[3].clone().sub(points[1])).normalize().multiplyScalar(127),slot,tone,w,h,off:0,detail:false,shelter:open})
 function retaining(city,top){
   const e=HALF+1.5,b=cityBlock({x0:-e,x1:e,z0:-e,z1:e,i:99,j:99,kind:'edge'})
   b.center.set(0,0,0)
-  const edges=[[e,e,0,-1,1,0],[-e,-e,0,1,-1,0],[-e,e,1,0,0,1],[e,-e,-1,0,0,-1]]
   const up=new V(0,1,0)
+  // East: terraces along z, outward +x.
+  const step=4,levels=z=>{const h=top(e+TERRACE,z)+.6;return h<1.2?0:Math.ceil(h/4.5)}
+  for(let z=-e;z<e;z+=step){
+    const z1=Math.min(e,z+step)
+    const h0=Math.max(0,top(e+TERRACE,z)+.6),h1=Math.max(0,top(e+TERRACE,z1)+.6)
+    if(h0<1.2&&h1<1.2)continue
+    const n=Math.max(levels(z),levels(z1),1),depth=TERRACE/n
+    for(let i=0;i<n;i++){
+      const x=e+i*depth,a0=h0*i/n,a1=h1*i/n,b0=h0*(i+1)/n,b1=h1*(i+1)/n
+      // Wall face looking back at the city (-x).
+      face(b,[new V(x,a0,z),new V(x,a1,z1),new V(x,b1,z1),new V(x,b0,z)],STONE,stoneTone,step/TILE,Math.max(b0-a0,b1-a1)/TILE)
+      // Coping lip and the planted terrace behind it.
+      face(b,[new V(x,b0+.02,z),new V(x,b1+.02,z1),new V(x+.7,b1+.02,z1),new V(x+.7,b0+.02,z)],ASHLAR,stoneTone,step/TILE,.7/TILE)
+      face(b,[new V(x+.7,b0+.03,z),new V(x+.7,b1+.03,z1),new V(x+depth,b1+.03,z1),new V(x+depth,b0+.03,z)],HEDGE,[.8,.92,.74],step/TILE,depth/TILE)
+      if(Math.round(z/step)%(3+i)===0)place(b,'cypress',x+depth*.55,(b0+b1)/2,z+2,1,0,[.95,.95,.9],1+.15*i,1+.15*i,1+.15*i)
+    }
+    if(Math.round(z/step)%3===0)place(b,'planter',e-.7,0,z+2,-1,0)
+  }
+  // North, west and south: a plain wall up to the terrain where it rises.
+  const edges=[[-e,-e,0,1,-1,0],[-e,e,1,0,0,1],[e,-e,-1,0,0,-1]]
   for(const [ox,oz,rx,rz,nx,nz] of edges){
     for(let t=0;t<2*e;t+=4){
       const x=ox+rx*t,z=oz+rz*t
       if(nz>0&&x>HALF-ROAD-3)continue
       const h=Math.max(0,top(x+nx*2,z+nz*2),top(x+rx*4+nx*2,z+rz*4+nz*2))+.8
       if(h<1.1)continue
-      // Faces the city: right is -r as seen from inside.
-      quad(b,new V(x+rx*4,0,z+rz*4),new V(-rx,0,-rz),up,4,h,STONE,stoneTone)
-      quad(b,new V(x+rx*4,h,z+rz*4),new V(-rx,0,-rz),new V(nx,0,nz),4,.9,ASHLAR,stoneTone)
+      const r=new V(-rx,0,-rz)
+      quad(b,new V(x+rx*4,0,z+rz*4),r,up,4,h,STONE,stoneTone)
+      quad(b,new V(x+rx*4,h,z+rz*4),r,new V(nx,0,nz),4,2,HEDGE,[.8,.92,.74])
     }
   }
   return b
@@ -255,11 +277,12 @@ export async function loadCityKit(u,images,city,renderer,top=null){
   furnish(blocks,city,lookup)
   const root=new T.Group()
   root.name='Porto Sera'
-  for(const b of blocks)b.activate(kit,material,false,root)
+  for(const b of blocks)b.activate(kit,material,b.source.kind==='edge',root)
   // Upgrade the blocks around the car to full detail, one at a time.
   function update(x,z){
     let next=null,best=Infinity
     for(const b of blocks){
+      if(b.source.kind==='edge')continue
       const dist=Math.hypot(b.center.x-x,b.center.z-z)
       const near=dist<130||(b.near&&dist<170)
       if(b.near!==near){

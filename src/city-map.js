@@ -109,7 +109,18 @@ export function buildCity(seed=77){
     const len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len
     for(let t=9+rnd()*6;t<len-6;t+=19+rnd()*6)drains.push({x:ax+tx*t+nx*.42,z:az+tz*t+nz*.42,nx,nz})
   }
-  return {blocks,buildings,trees,lamps,parked,signals,drains}
+  // Solid street furniture: lamp posts, signal poles, tree trunks and the
+  // gateway's piers, bucketed by grid cell for the contact test.
+  const posts=new Map(),post=(x,z,r)=>{
+    const k=cell(x)+','+cell(z)
+    if(!posts.has(k))posts.set(k,[])
+    posts.get(k).push({x,z,r})
+  }
+  for(const l of lamps)post(l.x,l.z,.17)
+  for(const t of trees)post(t.x,t.z,.3*t.s*(t.park?1.15:1))
+  for(const s of signals)for(const [cx,cz] of [[1,1],[-1,-1],[1,-1],[-1,1]])post(s.x+cx*(ROAD/2+.8),s.z+cz*(ROAD/2+.8),.12)
+  for(const sx of [-1,1])post(line(BLOCKS)+sx*6.75,HALF-1.2,.7)
+  return {blocks,buildings,trees,lamps,parked,signals,drains,posts}
 }
 function addBuilding(block,list,b){
   b.x0=Math.min(b.x0,b.x1-2);b.z0=Math.min(b.z0,b.z1-2)
@@ -157,6 +168,7 @@ function villageRow(b,rnd){
 
 // The mountain road's mix: Verona lites 0-2 about 30%, Viaggio 3-5 otherwise.
 export const fleetId=rnd=>rnd()<.3?(rnd()*3)|0:3+((rnd()*3)|0)
+const cell=v=>Math.floor((v+HALF)/PITCH)
 export const blockIndex=v=>Math.floor((v+HALF-ROAD)/PITCH)
 export function blockAt(city,x,z){
   const i=blockIndex(x),j=blockIndex(z)
@@ -200,6 +212,12 @@ export function collide(city,x,z,r,out={}){
         continue
       }
       test(cx,cz,dx/d,dz/d,r-d)
+    }
+  }
+  for(let i=cell(x)-1;i<=cell(x)+1;i++)for(let j=cell(z)-1;j<=cell(z)+1;j++){
+    for(const p of city.posts?.get(i+','+j)??[]){
+      const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz)
+      if(d<r+p.r&&d>1e-4)test(p.x+dx/d*p.r,p.z+dz/d*p.r,dx/d,dz/d,r+p.r-d)
     }
   }
   // Parked cars near the player, then the moving traffic.

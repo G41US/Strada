@@ -57,7 +57,7 @@ import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix}
 import {buildCity} from './city-map.js'
 import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
-import {GATE,BASE,HEADING,placeCity,toWorld,toLocal,inCity,clipFrame,terrainAbove} from './city-link.js'
+import {GATE,BASE,HEADING,placeCity,toWorld,toLocal,inCity,clipFrame,terrainAbove,TERRACE} from './city-link.js'
 import {HALF} from './city-map.js'
 import {flatGround} from './crash-road.js'
 
@@ -232,7 +232,7 @@ export class Renderer {
   // footprint: each of their shaders discards fragments inside it.
   clipCity(){
     const keep=new Set([this.city.root,this.city.streetMesh,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
-    const clip={cityClip:{value:new T.Vector4(...clipFrame)},cityHalf:{value:HALF+1.5}}
+    const clip={cityClip:{value:new T.Vector4(...clipFrame)},cityHalf:{value:HALF+1.5},cityEast:{value:TERRACE}}
     const done=new WeakSet(),main=/void\s+main\s*\(\s*\)\s*\{/
     const patch=m=>{
       if(!m?.isShaderMaterial||done.has(m)||!main.test(m.vertexShader)||!main.test(m.fragmentShader))return
@@ -245,9 +245,10 @@ export class Renderer {
         cityW=(modelMatrix*vec4(position,1.)).xyz;
         #endif
         `)
-      m.fragmentShader='varying vec3 cityW;\nuniform vec4 cityClip;\nuniform float cityHalf;\n'+m.fragmentShader.replace(main,`void main(){
+      m.fragmentShader='varying vec3 cityW;\nuniform vec4 cityClip;\nuniform float cityHalf,cityEast;\n'+m.fragmentShader.replace(main,`void main(){
         {vec2 q=cityW.xz-cityClip.xy;
-        if(max(abs(q.x*cityClip.z-q.y*cityClip.w),abs(q.x*cityClip.w+q.y*cityClip.z))<cityHalf)discard;}
+        float lx=q.x*cityClip.z-q.y*cityClip.w,lz=q.x*cityClip.w+q.y*cityClip.z;
+        if(abs(lz)<cityHalf&&lx>-cityHalf&&lx<cityHalf+cityEast)discard;}
         `)
       m.needsUpdate=true
     }
