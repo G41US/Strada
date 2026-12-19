@@ -3,10 +3,11 @@
 // facades come from world position, so the whole grid is a few draw calls.
 import * as T from 'three'
 import {LightRig,makeSky,common,surfaceFiles,fetchMaps} from './light.js'
+import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {SurfaceImages,handheld} from './surface-images.js'
 import {ondaData} from './onda.js'
 import {vehicleData,Motor,lineup} from './motor.js'
-import {BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN} from './city-map.js'
+import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
 // The streets stand on a quay above the lake that the sky shader draws.
 export const LIFT=1.6
@@ -48,46 +49,6 @@ vec3 lit(vec3 albedo,vec3 n,vec3 p,float gloss){
   return c;
 }
 `
-const asphalt=/*glsl*/`
-float band(float x,float a,float b){return step(a,x)*step(x,b);}
-void main(){
-  vec2 q=P.xz+HALF;
-  vec2 r=mod(q,PITCH);
-  bool onX=r.x<ROAD,onZ=r.y<ROAD;
-  float grain=texture2D(chip,P.xz*.21).r;
-  float wear=texture2D(chip,P.xz*.013).g;
-  vec3 base=vec3(.205,.21,.215)*(.82+.32*grain)*(.9+.2*wear);
-  float paint=0.;vec3 ink=vec3(.93,.92,.88);
-  // One rule set per street direction; u runs across, a along the street.
-  for(int k=0;k<2;k++){
-    bool street=k==0?(onX&&!onZ):(onZ&&!onX);
-    if(!street)continue;
-    float u=(k==0?r.x:r.y)-ROAD*.5;
-    float a=k==0?r.y:r.x;
-    float au=abs(u);
-    float dz=min(a-ROAD,PITCH-a);
-    float near=a-ROAD<PITCH-a?1.:-1.;
-    paint+=band(au,.09,.21)*step(1.2,dz);
-    paint+=band(au,3.31,3.45)*step(.5,fract(a/9.))*step(6.,dz);
-    paint+=band(au,6.42,6.54)*step(6.,dz);
-    // Zebra crossing and the stop line ahead of it.
-    paint+=band(dz,.8,4.6)*step(au,6.4)*step(.52,fract(u/1.15+.25));
-    float side=k==0?near:-near;
-    paint+=band(dz,5.15,5.6)*step(.2,u*side)*step(au,6.4);
-  }
-  // Box junction outline.
-  if(onX&&onZ){
-    vec2 c=abs(r-ROAD*.5);
-    paint+=band(max(c.x,c.y),8.7,8.85);
-  }
-  paint=clamp(paint,0.,1.)*(.78+.22*grain);
-  vec3 albedo=mix(base,ink,paint);
-  // Gutter darkening by the kerbs.
-  float kerb=min(min(r.x,ROAD-r.x)*(onX?1.:9.),min(r.y,ROAD-r.y)*(onZ?1.:9.));
-  albedo*=mix(.78,1.,smoothstep(.0,.5,min(abs(r.x-(onX?0.:ROAD)),9.)));
-  vec3 c=lit(albedo,vec3(0,1,0),P,.08+.12*paint);
-  gl_FragColor=vec4(aerial(c,P),1.);
-}`
 const pavement=/*glsl*/`
 void main(){
   vec2 q=mod(P.xz+HALF-ROAD,PITCH);
@@ -281,10 +242,9 @@ export class CityView{
     const world=this.world=new T.Group()
     world.position.y=LIFT
     this.scene.add(world)
-    // Street plane and its quay wall down to the lake.
-    const ground=new T.Mesh(new T.PlaneGeometry(SPAN,SPAN).rotateX(-Math.PI/2),this.material(asphalt))
-    ground.geometry=toned(ground.geometry,[0,0,0,0])
-    world.add(ground)
+    // Streets drawn by the mountain road's own asphalt shader, then the
+    // quay wall down to the lake.
+    this.scene.add(this.streets())
     const e=HALF
     const quay=boxes([
       {x0:-e,x1:e,z0:-e-.6,z1:-e,y0:-LIFT-1,y1:.02,t:[.62,.58,.52,0]},{x0:-e,x1:e,z0:e,z1:e+.6,y0:-LIFT-1,y1:.02,t:[.62,.58,.52,0]},
@@ -344,6 +304,37 @@ export class CityView{
       this.parkedCars.push(car)
       world.add(car)
     }
+  }
+  streets(){
+    // Road vertices are world positions. uv: (across, along) in metres as
+    // on the mountain road; tone: (0, kind, -distance along the segment).
+    const pos=[],uv=[],tone=[],y=LIFT
+    const quad=(p,c,t)=>{for(const i of [0,1,2,0,2,3]){pos.push(...p[i]);uv.push(...c[i]);tone.push(...t[i])}}
+    const h=ROAD/2,o=HALF
+    for(let i=0;i<=BLOCKS;i++)for(let j=0;j<=BLOCKS;j++){
+      const x=line(i),z=line(j)
+      quad([[x-h,y,z+h],[x+h,y,z+h],[x+h,y,z-h],[x-h,y,z-h]],[[x-h+o,z+h+o],[x+h+o,z+h+o],[x+h+o,z-h+o],[x-h+o,z-h+o]],[[0,-1,0],[0,-1,0],[0,-1,0],[0,-1,0]])
+      if(j<BLOCKS){
+        // North-south segment: across = x offset, along = z.
+        const a=blockMin(j),b=a+BLOCK
+        quad([[x-h,y,b],[x+h,y,b],[x+h,y,a],[x-h,y,a]],[[-h,b+o],[h,b+o],[h,a+o],[-h,a+o]],[[0,0,-BLOCK],[0,0,-BLOCK],[0,0,0],[0,0,0]])
+      }
+      if(i<BLOCKS){
+        // East-west segment: across = z offset, along = x.
+        const a=blockMin(i),b=a+BLOCK
+        quad([[a,y,z+h],[b,y,z+h],[b,y,z-h],[a,y,z-h]],[[h,a+o],[h,b+o],[-h,b+o],[-h,a+o]],[[0,-.25,0],[0,-.25,-BLOCK],[0,-.25,-BLOCK],[0,-.25,0]])
+      }
+    }
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+    g.setAttribute('normal',new T.Float32BufferAttribute(new Array(pos.length).fill(0).map((_,k)=>k%3===1?1:0),3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    g.setAttribute('tone',new T.Float32BufferAttribute(tone,3))
+    const m=new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+roadFrag,uniforms:this.u,
+      defines:{CITY:1,CITY_BLOCK:BLOCK.toFixed(2)}})
+    const mesh=new T.Mesh(g,m)
+    mesh.frustumCulled=false
+    return mesh
   }
   async setCar(id,tint,design){
     if(!this.data[id])this.data[id]=await vehicleData(id)
@@ -431,6 +422,7 @@ export class CityView{
     const u=this.u
     this.rig.update(3000,time)
     u.signalPhase.value=(time/44)%1
+    u.brakePower.value=s.brakeLight??0
     const car=this.car
     car.position.set(s.x,s.y,s.z)
     car.rotation.y=-s.yaw

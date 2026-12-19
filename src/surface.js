@@ -6,7 +6,7 @@ import {common} from './light.js'
 import {soilGLSL} from './soil-view.js'
 import {forestGLSL} from './bosco.js'
 
-const worldVertex=ripple+/*glsl*/`
+export const worldVertex=ripple+/*glsl*/`
 invariant gl_Position;
 varying vec3 P,N;
 varying vec2 coord;
@@ -32,12 +32,12 @@ void main(){
   vec3 eyeRelative=mat3(viewMatrix)*(P-cameraPosition);
   gl_Position=projectionMatrix*vec4(eyeRelative,1.);
 }`
-const varying=/*glsl*/`
+export const varying=/*glsl*/`
 varying vec3 P,N;
 varying vec2 coord;
 varying vec3 paint;
 `
-const glint=/*glsl*/`
+export const glint=/*glsl*/`
 uniform float timedRun;
 uniform vec4 cars[6];
 uniform vec4 lampOutput[7];
@@ -71,7 +71,7 @@ vec3 localLight(vec3 w,vec3 p,vec3 axis,float brake,float lamps,float grain,vec4
   float rear=smoothstep(-.446,.446,q.x);
   return tail*mix(bulbs.z,bulbs.w,rear)+head*cone*mix(bulbs.x,bulbs.y,project);
 }`
-const roadFrag=/*glsl*/`
+export const roadFrag=/*glsl*/`
 uniform sampler2D chip,weather,mirrorMap;
 uniform mat4 mirrorVP;
 uniform float damp,rain;
@@ -97,6 +97,11 @@ void main(){
   v/=dist;
   float lane=abs(coord.x);
   float d=coord.y;
+  #ifdef CITY
+    // Porto Sera: paint.g -1 marks a junction (bare asphalt), paint.b is
+    // minus the distance along the street segment for zebra crossings.
+    if(paint.g<-.5)lane=2.;
+  #endif
   vec2 uv=vec2(coord.x,d);
   if(passId>1.5){
     // Fill the lower hemisphere of the paint probe with local pavement.
@@ -151,6 +156,16 @@ void main(){
   float stripe=1.-smoothstep(.05-fw*.45,.062+fw*.57,x);
   float lines=max(edge,stripe*broken);
   lines*=smoothstep(-.44,-.16,fine+.41*large-top.a*.57);
+  #ifdef CITY
+    if(paint.g<-.5)lines=0.;
+    else{
+      float t=-paint.b,end=min(t,CITY_BLOCK-t);
+      float zebra=step(.8,end)*step(end,4.4)*step(lane,3.85)*step(.5,fract(coord.x*.95+.25));
+      float side=(t<CITY_BLOCK*.5?1.:-1.)*(paint.g<-.1?-1.:1.);
+      float stop=step(4.9,end)*step(end,5.3)*step(.1,coord.x*side)*step(lane,3.9);
+      lines=max(lines*step(5.4,end),max(zebra,stop))*smoothstep(-.44,-.16,fine+.41*large-top.a*.57);
+    }
+  #endif
   base=mix(base,vec3(.812,.79,.719)+grain*.29,lines*.83);
   // Depth and footprint of the deck combs are tied to the same bay
   // survey used for axle impulses and the two close-spaced audio taps.

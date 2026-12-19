@@ -3,7 +3,9 @@
 // deterministic, so the scene, collision and minimap always agree.
 import {random} from './route.js'
 
-export const BLOCKS=9, BLOCK=84, ROAD=18, WALK=4.5, CURB=.15
+// Streets use the mountain road's own cross-section: two 3.9 m lanes and
+// a shoulder each side for kerbside parking.
+export const BLOCKS=9, BLOCK=84, ROAD=12, WALK=4.5, CURB=.15
 export const PITCH=BLOCK+ROAD
 export const SPAN=BLOCKS*PITCH+ROAD
 export const HALF=SPAN/2
@@ -92,8 +94,8 @@ export function buildCity(seed=77){
       }
       for(let t=12;t<len-12;t+=6.4){
         if(rnd()<.62)continue
-        // Parking lane centre: 1.4 m off the kerb, facing traffic flow.
-        parked.push({x:e.ax+tx*t+e.nx*1.4,z:e.az+tz*t+e.nz*1.4,yaw:Math.atan2(tx,-tz)+(rnd()<.5?0:Math.PI),id:3+((rnd()*3)|0),tint:(rnd()*8)|0})
+        // Kerbside on the shoulder, 1.15 m off the kerb.
+        parked.push({x:e.ax+tx*t+e.nx*1.15,z:e.az+tz*t+e.nz*1.15,yaw:Math.atan2(tx,-tz)+(rnd()<.5?0:Math.PI),id:3+((rnd()*3)|0),tint:(rnd()*8)|0})
       }
     }
   }
@@ -162,4 +164,4 @@ export function collide(city,x,z,r,out={}){
 export function nearParked(city,x,z,reach=40){
   city.parkedNear=city.parked.filter(p=>Math.abs(p.x-x)<reach&&Math.abs(p.z-z)<reach)
 }
-export const spawn={x:line(4)+4.4,z:line(6)-20,yaw:0}
+export const spawn={x:line(4)+1.95,z:line(6)-20,yaw:0}
