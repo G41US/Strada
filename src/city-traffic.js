@@ -43,7 +43,28 @@ export class CityTraffic{
     return c.dir>0?floor(t)+1:Math.ceil(t)-1
   }
   update(dt,time,player){
-    for(const c of this.cars)this.step(c,dt,time,player)
+    for(const c of this.cars){
+      // Like the mountain road, traffic lives around the driver: a car
+      // that falls far behind reappears on a street ahead of them.
+      if(player&&hypot(c.x-player.x,c.z-player.z)>290&&!c.turn)this.recycle(c,player)
+      if(c.hold>0){c.hold-=dt;c.speed=Math.max(0,c.speed-9*dt);c.brake=1;continue}
+      this.step(c,dt,time,player)
+    }
+  }
+  recycle(c,p){
+    const r=this.rnd
+    for(let k=0;k<12;k++){
+      const a=r()*Math.PI*2,d=110+r()*150
+      const axis=r()<.5?0:1
+      const x=p.x+Math.sin(a)*d,z=p.z-Math.cos(a)*d
+      const li=Math.round(((axis?z:x)+HALF-H)/PITCH)
+      if(li<0||li>BLOCKS)continue
+      const s=axis?x:z,local=((s+HALF-H)%PITCH+PITCH)%PITCH
+      if(Math.abs(s)>HALF-12||local<ROAD+8||local>PITCH-8)continue
+      Object.assign(c,{axis,dir:r()<.5?1:-1,li,s,speed:c.vmax*.8,turn:null,hold:0})
+      this.place(c)
+      return
+    }
   }
   step(c,dt,time,player){
     let target=c.vmax

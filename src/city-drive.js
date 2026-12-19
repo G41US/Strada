@@ -4,6 +4,7 @@
 import {resetChassis,setRatio,setup,stepChassis,suspension} from './chassis.js'
 import {resetRide} from './ride.js'
 import {lineup} from './motor.js'
+import {mechanicalDamage} from './contact.js'
 import {clamp} from './route.js'
 import {collide,nearParked,onWalk,spawn,CURB} from './city-map.js'
 
@@ -11,6 +12,7 @@ const {abs,cos,exp,hypot,max,min,sin}=Math
 export const TICK=1/120
 // Far beyond the mountain route: every roadside table lookup is empty here.
 const ORIGIN=40000
+const WRECK=15
 const emptyInput={throttle:0,brake:0,turn:0,hand:0}
 const contact={}
 
@@ -85,7 +87,7 @@ export class CityDrive{
     this.scrape*=exp(-dt*9.71)
     if(this.wrecked){
       this.wreckTime+=dt
-      if(this.wreckTime>2.4)this.recover()
+      if(this.wreckTime>4.2)this.recover()
     }
     this.d=ORIGIN;this.l=0
     stepChassis(this,control,dt)
@@ -125,20 +127,30 @@ export class CityDrive{
       const side=(hit.nx*rx+hit.nz*rz)
       this.rot=clamp(this.rot+side*sign(o)*closing*.13,-3,3)
       this.scrape=max(this.scrape,clamp(abs(vt)/14,0,1)*.6)
-      if(closing>1.2&&this.hitCool<=0)this.impact(closing,side>0?-1:1,o)
+      // A struck traffic car stops and waits before driving on.
+      if(hit.ref&&hit.ref.vmax){hit.ref.speed=Math.min(hit.ref.speed,1);hit.ref.hold=3+closing*.2}
+      if(closing>1.2&&this.hitCool<=0)this.impact(closing,hit,px,pz,!!(hit.ref&&hit.ref.vmax),abs(vt))
     }
   }
-  impact(deltaV,side,o){
+  // Contact in the car's own frame (+X right, +Y up, +Z rear), normal
+  // from body to contact, as the mountain road's hull solver reports it.
+  impact(deltaV,hit,px,pz,traffic,slide=0){
     this.hitCool=.35
     this.hitTimer=.36
-    const critical=deltaV>=17&&!this.wrecked
+    const critical=deltaV>=WRECK&&!this.wrecked
     const force=clamp(.065+deltaV/12.3,.065,1)
+    const [fx,fz,rx,rz]=this.basis()
+    const dx=hit.x-this.x,dz=hit.z-this.z
+    const point=[clamp(dx*rx+dz*rz,-this.car.edge,this.car.edge),.549,clamp(-(dx*fx+dz*fz),-2.2,2.2)]
+    const normal=[-(hit.nx*rx+hit.nz*rz),0,hit.nx*fx+hit.nz*fz]
+    const side=normal[0]<0?-1:1
     this.damage=max(this.damage,force)
     this.bodyWear+=(1-this.bodyWear)*clamp((deltaV-1.65)/17.8,0,.65)
+    mechanicalDamage(this,this.carId,point,deltaV)
     if(critical){this.wrecked=true;this.wreckTime=0;this.throttle=0}
-    const data={force,side,traffic:false,point:[side*this.car.edge,.549,o>0?-1.9:1.9],normal:[side,0,0],
-      energyJ:.5*this.car.weight*deltaV**2,normalImpulse:this.car.weight*deltaV,tangentImpulse:0,slipSpeed:0,
-      speed:this.vel,deltaV,other:null,otherPoint:null,otherNormal:null,otherDeltaV:0,scrape:false,closing:deltaV,critical,penalty:0}
+    const data={force,side,traffic,point,normal,
+      energyJ:.5*this.car.weight*deltaV**2,normalImpulse:this.car.weight*deltaV,tangentImpulse:this.car.weight*slide*.2,slipSpeed:slide,
+      speed:this.vel,deltaV,other:null,otherPoint:null,otherNormal:null,otherDeltaV:0,scrape:slide>deltaV*1.5,closing:deltaV,critical,penalty:0}
     this.contact=data
     this.event('impact',data)
   }

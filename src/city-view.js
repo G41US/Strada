@@ -9,6 +9,8 @@ import {ondaData} from './onda.js'
 import {loadCockpit} from './cockpit.js'
 import {Rainfall} from './weather.js'
 import {Optics} from './optics.js'
+import {CrashFX} from './crash-fx.js'
+import {flatGround} from './crash-road.js'
 import {loadCityKit} from './city-kit.js'
 import {heading} from './route.js'
 import {vehicleData,Motor,lineup} from './motor.js'
@@ -195,6 +197,10 @@ export class CityView{
     this.cockpit.root.visible=false
     this.scene.add(this.cockpit.root)
     this.rain=new Rainfall(this.scene,u)
+    // Dents, sparks, shards, smoke and fire from the mountain road.
+    flatGround(LIFT)
+    this.crashes=new CrashFX(this.scene,u)
+    u.crashLight={value:this.crashes.heat}
     this.shadowSize=touch?1536:2048
     this.shadowTex=shadowTarget(this.shadowSize)
     this.shadowCam=new T.OrthographicCamera(-95,95,95,-95,1,520)
@@ -283,6 +289,8 @@ export class CityView{
   async setCar(id,tint,design){
     if(!this.data[id])this.data[id]=await vehicleData(id)
     if(this.car)this.car.removeFromParent()
+    this.crashes.prepareBodies([this.data[id]])
+    this.crashes.reset()
     const car=this.car=new Motor(this.data[id],this.u,common,tint,this.data[0])
     if(design)car.setDesign(design)
     this.scene.add(car)
@@ -377,6 +385,8 @@ export class CityView{
     car.pose(s.rearWheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,s.brakeLight??s.brake??0,u.lampsOn.value,s.reverseLight,s.frontWheel,s.ride)
     this.parked(city,s)
     this.kit?.update(s.x,s.z)
+    car.updateMatrixWorld()
+    this.crashes.update(s,car,t=>this.trafficCars[city.traffic?.cars.indexOf(t)])
     this.traffic(city)
     // Chase camera trailing the body's direction of travel.
     const view=views[this.camIndex]

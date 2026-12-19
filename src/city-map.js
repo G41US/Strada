@@ -178,7 +178,8 @@ export function districtAt(x,z){
 // harbour wall around the grid. Returns the deepest contact or null.
 export function collide(city,x,z,r,out={}){
   let best=0
-  const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;out.x=px;out.z=pz;out.nx=nx;out.nz=nz;out.depth=depth}}
+  let ref=null
+  const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;out.x=px;out.z=pz;out.nx=nx;out.nz=nz;out.depth=depth;out.ref=ref}}
   const edge=HALF-1
   if(x<-edge+r)test(-edge,z,1,0,-edge+r-x)
   if(x>edge-r)test(edge,z,-1,0,x-edge+r)
@@ -203,6 +204,7 @@ export function collide(city,x,z,r,out={}){
   }
   // Parked cars near the player, then the moving traffic.
   for(const list of [city.parkedNear??[],city.movers??[]])for(const p of list){
+    ref=p
     for(const o of [-1.3,1.3]){
       const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o
       const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)

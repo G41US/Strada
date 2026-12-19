@@ -93,7 +93,7 @@ class PortoSera{
     try{
       this.view.resize()
       await this.view.prepare(this.city,f=>{bar.style.transform='scaleX('+f.toFixed(3)+')'})
-      this.city.traffic=new CityTraffic(this.view.touch?18:36)
+      this.city.traffic=new CityTraffic(this.view.touch?26:48)
       this.city.movers=this.city.traffic.cars
       msg.textContent='Preparing the garage'
       await this.applyCar()
@@ -155,8 +155,8 @@ class PortoSera{
   }
   event(type,data){
     this.audio.cue(type,data)
-    if(type==='impact'){this.input.feedback.impact(data);if(data.critical)this.hud.toast('Heavy impact',1.4)}
-    if(type==='recover')this.hud.toast('Car recovered',1.4)
+    if(type==='impact'){this.hud.expire(Infinity);this.input.feedback.impact(data);this.view.crashes.impact(data);if(data.critical)this.hud.toast('Heavy impact',1.4)}
+    if(type==='recover'){this.input.feedback.stop();this.view.crashes.reset(this.state);this.hud.toast('Car repaired',1.55)}
     if(type==='shiftLimit')this.hud.toast('Too fast for that gear',1.18)
   }
   action(name){

@@ -14,12 +14,22 @@ const boreWidth=5.52,spring=2.92
 // Solve the horizontal arc projection first. A vertical drop must not move
 // a contact uphill. The arc table stores metres travelled, not horizontal
 // metres, and a point off centre follows a tighter or wider turn.
+// Porto Sera debris lands on one level street plane at this height.
+let flat=null
+export function flatGround(y){flat=y}
 export class Ground {
   constructor(){
     this.origin=new Vector3();this.east=new Vector3();this.north=new Vector3();this.up=new Vector3()
     this.wall=new Vector3()
   }
   locate(pos,d,lastL=0){
+    if(flat!==null){
+      this.d=d;this.l=0;this.y=pos.y-flat
+      this.road=true;this.drop=false;this.kerb=this.beam=this.deck=this.vault=0
+      this.wall.set(1,0,0)
+      this.origin.set(pos.x,flat,pos.z);this.east.set(1,0,0);this.north.set(0,0,-1);this.up.set(0,1,0)
+      return this.h=pos.y-flat
+    }
     let s,c,l,k,slope
     for(let i=0;i<3;i++){
       roadPoint(d,0,0,center)
