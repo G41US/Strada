@@ -106,7 +106,7 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
   const ride=s.ride,wheels=ride.wheels
   impactResponse(ride,cfg,dt)
   weightF=clamp(weightF+ride.frontShock,.172,.84)
-  const bridge=ranges(s.d,bridges,5)
+  const bridge=s.flat?null:ranges(s.d,bridges,5)
   const wet=s.wetness*(1-.64*s.lamps)
   const sampler=wet>0&&typeof s.sampleWater==='function'?s.sampleWater:null
   const loss=.016+.073*smooth(7,47,speed)+.012*s.rain
@@ -125,7 +125,8 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
     const previous=abs(w.d-d)<1.5?w.d:d
     w.d=d
     w.l=l
-    const lane=abs(l)
+    // City mode keeps every wheel on mid-lane asphalt.
+    const lane=s.flat?1.6:abs(l)
     w.shoulder=smooth(3.71,4.36,lane)
     edge=max(edge,w.shoulder)
     // Continuous white edge and the short centre dashes. A 150 mm tread

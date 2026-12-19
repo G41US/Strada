@@ -175,15 +175,17 @@ export function stepChassis(s,input,dt){
   s.brake=damp(s.brake,stop,26,dt)
   s.angle=damp(s.angle,turn,auto?19:turn===0?13.4:turn*s.angle<0?11.2:7.8,dt)
   const u=s.vel,v=s.sideVel,r=s.rot,speed=abs(u)
-  const slope=grade(s.d)
-  const incline=bank(s.d)-.00234*s.l
-  const k=curve(s.d)
-  const rRoad=heading(s.d)
+  // An open, level plane (city mode) has no road tangent to follow.
+  const flat=!!s.flat
+  const slope=flat?0:grade(s.d)
+  const incline=flat?0:bank(s.d)-.00234*s.l
+  const k=flat?0:curve(s.d)
+  const rRoad=flat?0:heading(s.d)
   const cy=cos(s.yaw),sy=sin(s.yaw)
-  const pitchGrade=(grade(s.d+2)-grade(s.d-2))*.25
+  const pitchGrade=flat?0:(grade(s.d+2)-grade(s.d-2))*.25
   const vertical=clamp(1+speed*speed*pitchGrade/GRAVITY,.69,1.251)
   s.normalG=damp(s.normalG,vertical,8,dt)
-  s.lamps=tunnelShade(s.d)
+  s.lamps=flat?0:tunnelShade(s.d)
   const wet=s.wetness*(1-.54*s.lamps)
   const coefficient=car.grip*(1.274-.221*wet)*(pilot?1.065:1)
   stepAero(s,dt)
@@ -212,7 +214,7 @@ export function stepChassis(s,input,dt){
   const rFeed=preview*u*feed/max(.82,1-s.l*preview)
   const straighten=clamp(speed*.53,.06,pilot?3.92:2.89)
   const headingError=clamp(course,-.47,.47)
-  const aimAssist=reverse?0:(rFeed-straighten*headingError)
+  const aimAssist=reverse||flat?0:(rFeed-straighten*headingError)
   const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist
   const target=clamp(demand,-inputMax*1.215,inputMax*1.215)
   const low=1-smooth(3,10,speed)
@@ -278,7 +280,7 @@ export function stepChassis(s,input,dt){
   const maxSpin=auto ? .32:.986
   // Stability control arrests a developing spin before the car can face
   // backwards in this road corridor, but leaves the driven axle free to slip.
-  const arrest=smooth(maxSpin*.561,maxSpin,abs(s.yaw))*smooth(.2,3,speed)
+  const arrest=flat?0:smooth(maxSpin*.561,maxSpin,abs(s.yaw))*smooth(.2,3,speed)
   let nextR=clamp(r+(yawAcc-sign(s.yaw)*arrest*14)*dt,-3.15,3.15)
   // Integrate momentum in the original frame, then rotate it into the
   // new body frame. An Euler approximation to the rotation added kinetic
@@ -312,10 +314,10 @@ export function stepChassis(s,input,dt){
   const forward=s.vel*c-s.sideVel*sn,right=s.vel*sn+s.sideVel*c
   s.lat=forward*sy+right*cy
   const progress=(forward*cy-right*sy)/(1-s.l*k)
-  s.d=clamp(s.d+progress*dt,0,LENGTH)
+  s.d=flat?s.d+progress*dt:clamp(s.d+progress*dt,0,LENGTH)
   s.l+=s.lat*dt
   if(s.d===0&&s.vel<0)s.vel=0
-  s.yaw+=.5*(r+s.rot)*dt-(heading(s.d)-rRoad)
+  s.yaw+=.5*(r+s.rot)*dt-(flat?0:heading(s.d)-rRoad)
   // Net acceleration loads the suspension. A parked car stays level.
   s.ax=damp(s.ax,clamp((forward-u)/dt,-17,13),13,dt)
   s.ay=damp(s.ay,clamp((right-v)/dt,-23,23),11,dt)
