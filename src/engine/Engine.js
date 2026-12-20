@@ -16,12 +16,15 @@ export class Engine {
     const qs = new URLSearchParams(location.search);
     this.shot = qs.get('shot');
     this.shotFrames = parseInt(qs.get('frames') || '90', 10);
-    this.quality = qs.get('q') || 'ultra';
+    // Saved in-game choice, else ultra (low on phones).
+    this.quality = qs.get('q') || (() => { try { return localStorage.getItem('nk.quality'); } catch { return null; } })() || (MOBILE ? 'low' : 'ultra');
   }
 
   async init(systems, onProgress = () => {}) {
     const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(this.shot ? 1 : Math.min(window.devicePixelRatio, MOBILE ? .75 : 1.5));
+    // Render resolution is the main cost on laptop and phone GPUs: it follows the quality preset.
+    const res = { low: .6, medium: .8, high: 1, ultra: 1.5 }[this.quality] ?? 1.5;
+    renderer.setPixelRatio(this.shot ? 1 : Math.min(window.devicePixelRatio, res));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.NoToneMapping; // tone mapping is done in PostFX
     renderer.shadowMap.enabled = true;
