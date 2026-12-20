@@ -11,6 +11,17 @@ await engine.init(SYSTEMS, (p, name) => {
   label.textContent = name.toUpperCase();
 });
 label.textContent = 'WARMING UP';
-for (let i = 0; i < 2; i++) { engine.postfx.render(); await new Promise((r) => requestAnimationFrame(r)); }
-loading.classList.add('done');
-engine.start();
+// A phone GPU can hang on the first full frames. Give the warm-up 20 s; if the
+// GPU device is lost or nothing returns, say so plainly with a way back.
+const fail = () => {
+  label.innerHTML = 'THIS DEVICE CAN\'T RUN NEON KAIDO YET<br><a href="../" style="color:inherit">BACK TO STRADA</a>';
+  fill.style.width = '100%';
+};
+engine.renderer.backend?.device?.lost?.then(() => fail());
+const warm = (async () => { for (let i = 0; i < 2; i++) { engine.postfx.render(); await new Promise((r) => requestAnimationFrame(r)); } })();
+const ok = await Promise.race([warm.then(() => true), new Promise((r) => setTimeout(() => r(false), 20000))]);
+if (!ok) fail();
+else {
+  loading.classList.add('done');
+  engine.start();
+}

@@ -1,3 +1,4 @@
+import { MOBILE } from './mobile.js';
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
@@ -20,7 +21,7 @@ export class Engine {
 
   async init(systems, onProgress = () => {}) {
     const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(this.shot ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(this.shot ? 1 : Math.min(window.devicePixelRatio, MOBILE ? .75 : 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.NoToneMapping; // tone mapping is done in PostFX
     renderer.shadowMap.enabled = true;
@@ -104,7 +105,20 @@ export class Engine {
     try {
       renderer.setRenderTarget(sp.renderTarget);
       renderer.setMRT(sp.getMRT());
-      await renderer.compileAsync(scene, camera, null, (e) => onProgress(e.total ? e.loaded / e.total : 1, `compiling shaders ${e.loaded}/${e.total}`));
+      // Phones (notably Safari's WebGPU) can stall part-way through compiling
+      // all pipelines at once. Stop waiting after 8 s without progress (25 s at
+      // most on phones) and let the rest compile in the background while playing.
+      let last = performance.now(), done = false;
+      const job = renderer.compileAsync(scene, camera, null, (e) => { last = performance.now(); onProgress(e.total ? e.loaded / e.total : 1, `compiling shaders ${e.loaded}/${e.total}`); }).finally(() => { done = true; });
+      const start = performance.now();
+      await new Promise((resolve) => {
+        const tick = () => {
+          const now = performance.now();
+          if (done || now - last > 8000 || (MOBILE && now - start > 25000)) return resolve();
+          setTimeout(tick, 250);
+        };
+        tick();
+      });
     } catch (e) {
       console.warn('[engine] precompile failed', e);
     } finally {
