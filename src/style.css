@@ -421,7 +421,7 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
 #hud.inCity .trackRule,#hud.inCity .navigator{visibility:hidden}
 #hud:not(.inCity) .cityWalk{display:none}
 /* Drift pad score, centred under the top edge and clear of the safe area. */
-#hud .driftScore{position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:50%;translate:-50% 0;text-align:center;pointer-events:none;
+#hud .driftScore{position:absolute;top:calc(env(safe-area-inset-top) + 78px);left:50%;translate:-50% 0;text-align:center;pointer-events:none;
   text-shadow:0 2px 12px rgba(0,0,0,.55);font-variant-numeric:tabular-nums}
-#hud .driftScore b{display:block;font-size:34px;font-weight:600;letter-spacing:.02em}
+#hud .driftScore b{display:block;font-size:30px;font-weight:600;letter-spacing:.02em}
 #hud .driftScore span{display:block;font-size:14px;color:var(--gold);margin-top:2px}

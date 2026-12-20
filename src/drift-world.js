@@ -33,12 +33,14 @@ export class PadWorld{
   // One sheet of the road shader's bare junction asphalt, in world space.
   surface(){
     const x0=-W,x1=E,z0=-L,z1=L,m=this.root.matrixWorld,v=new V()
-    const local=[[x0,z1],[x1,z1],[x1,z0],[x0,z1],[x1,z0],[x0,z0]]
+    // Plus an apron over the exit gap so the asphalt runs on into the road.
+    const ax=8.5,az=z0-9
+    const local=[[x0,z1],[x1,z1],[x1,z0],[x0,z1],[x1,z0],[x0,z0],[-ax,z0],[ax,z0],[ax,az],[-ax,z0],[ax,az],[-ax,az]]
     const pos=[],uv=[],tone=[]
     for(const [x,z] of local){v.set(x,0,z).applyMatrix4(m);pos.push(v.x,v.y,v.z);uv.push(x,z);tone.push(0,-1,0)}
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-    g.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0],3))
+    g.setAttribute('normal',new T.Float32BufferAttribute(local.flatMap(()=>[0,1,0]),3))
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     g.setAttribute('tone',new T.Float32BufferAttribute(tone,3))
     const mesh=new T.Mesh(g,new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+roadFrag,uniforms:this.u,
@@ -67,7 +69,7 @@ export class PadWorld{
     list.push({x0:-W-e,x1:-8,z0:-L-e,z1:-L,y0:-base-2,y1:.05,t:stone})
     // Hill wall with a continuous sloped coping that follows the ground behind it.
     const pos=[],top=z=>Math.max(.05,padFrame.terrainAbove(E+3,z)+.6)
-    for(let z=-L;z<L;z+=2){
+    for(let z=-L-4;z<L;z+=2){
       const a=top(z),b=top(z+2),y0=-2
       pos.push(E,y0,z+2, E,a,z, E,y0,z, E,y0,z+2, E,b,z+2, E,a,z)
       pos.push(E,a,z, E+e,b,z+2, E+e,a,z, E,a,z, E,b,z+2, E+e,b,z+2)
