@@ -107,8 +107,8 @@ export class Strada {
     this.journey.begin(this.state)
     // city.html opens on the coast road just before Porto Sera.
     if(params.has('city'))this.state.reset(23990)
-    // ?pad opens straight onto the drift pad behind the start line.
-    if(params.has('pad'))queueMicrotask(()=>this.enterZone('pad'))
+    // The game opens on the drift pad; its north gap leads onto the road to Porto Sera.
+    else if(!params.has('test'))queueMicrotask(()=>this.enterZone('pad'))
     report(.55,'Preparing the light')
     await Promise.all([sample,warmDevice(game,(v,stage)=>report(.55+.4*v,stage),this.prefs.camera===4)])
     report(.97,'Ready at Lago di Sera')
@@ -390,6 +390,7 @@ export class Strada {
     }
     if(type==='city'){
       this.drift.reset()
+      hud.current=-1 // repaint the road labels after a zone
       hud.toast(data==='city'?'Welcome to Porto Sera':data==='pad'?'Drift pad   /   Space to kick the rear out':'Passo Sera',2.4)
       g.force=true
       return
