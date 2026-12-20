@@ -65,5 +65,5 @@ export function fromRoad(d,l,yaw){
 }
 
 // The city as a free-roam zone, in the shape drift-pad.js also follows.
-export const cityFrame={name:'city',heading:HEADING,base:BASE,d:GATE,toWorld,toLocal,fromRoad,toRoad,terrainAbove,
+export const cityFrame={name:'city',edge:GATE,heading:HEADING,base:BASE,d:GATE,toWorld,toLocal,fromRoad,toRoad,terrainAbove,
   clip:clipFrame,bounds:[-HALF-1.5,HALF+1.5+TERRACE,-HALF-1.5,HALF+1.5]}

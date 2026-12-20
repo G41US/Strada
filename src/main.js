@@ -391,7 +391,7 @@ export class Strada {
       this.drift.reset()
       hud.current=-1 // repaint the road labels after a zone
       hud.toast(data==='city'?'Welcome to Porto Sera':data==='pad'?'Drift pad   /   Space to kick the rear out':'Passo Sera',2.4)
-      g.force=true
+      // No forced redraw: driving across a zone edge must not rebuild every cache at once.
       return
     }
     this.audio.cue(type,data)

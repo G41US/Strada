@@ -24,7 +24,7 @@ function roadFrame(x,z){
   return {d,l}
 }
 export const padFrame={
-  name:'pad',heading:head,base:join.y,d:PAD_D,toWorld,toLocal,
+  name:'pad',heading:head,base:join.y,d:PAD_D,edge:0,toWorld,toLocal,
   // Clip rectangle for the original world: x from -W to E, z from -L to L.
   clip:[ox,oz,c,s],bounds:[-W-1.5,E,-L-1.5,L],
   fromRoad(d,l,yaw){

@@ -421,8 +421,12 @@ export class Renderer {
     const a=f?f.heading+s.yaw:heading(d)+(s.yaw||0)
     if(f){
       const [x,z]=f.toWorld(s.x,s.z)
-      this.car.position.set(x,f.base+s.y+.009,z)
-      this.car.rotation.set(0,-a,0,'YXZ')
+      // Within 14 m of where a zone meets the road, the body eases into the
+      // road's height, slope and camber, so crossing over shows no step.
+      const r=f.toRoad(s.x,s.z,0),w=1-smooth(0,14,Math.abs(r.d-f.edge)),l=r.l
+      const roadY=w?roadPoint(f.edge,l,-.00117*l*l+.009).y:0
+      this.car.position.set(x,mix(f.base+s.y+.009,roadY,w),z)
+      this.car.rotation.set(w&&Math.atan(grade(f.edge))*w,-a,w&&Math.atan(bank(f.edge))*w,'YXZ')
     }else{
       this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
       this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
@@ -694,8 +698,13 @@ export class Renderer {
   }
   draw(s,time,orbit,still=false){
     this.r.info.reset()
-    const d=s.d
-    this.stream(d)
+    // On the pad, the world streams from the car's road-projected distance,
+    // so terrain and trees load gradually and nothing is built at the exit.
+    // Porto Sera's gate sits on a chunk boundary: the city keeps the chunk before it.
+    const d=s.frame===padFrame?clamp(padFrame.toRoad(s.x,s.z,0).d,-240,1):s.frame?s.frame.edge-.5:s.d
+    // The pad holds chunk 0 (its rear chunks reach the pad's far end), so the
+    // set of loaded chunks does not change on the way out.
+    this.stream(s.frame===padFrame?Math.max(d,0):d)
     this.barriers.apply(s.rails,this.chunks,this.index)
     this.rig.update(d,time)
     this.u.timedRun.value=Number(!!(s.racing||s.competing))
@@ -717,7 +726,7 @@ export class Renderer {
     this.rival.update(s,orbit,this.look.rear)
     // Rain streaks are oriented in road terms; city yaw is absolute.
     this.precipitation.update(s.city?Object.create(s,{yaw:{value:s.frame.heading+s.yaw-heading(d)}}):s,this.camera,this.mainTarget.height)
-    if(!s.city)this.leaves.update(s,this.camera.position)
+    if(!s.city||s.frame===padFrame)this.leaves.update(s,this.camera.position)
     // Skid marks and tyre smoke for the player and, in a zone, its cars.
     this.trails.update(s,this.car,s.frame===padFrame?this.padPool():s.city?[]:this.trafficPool)
     if(this.city){
@@ -737,7 +746,8 @@ export class Renderer {
     this.bridges.update(d,this.view,around)
     this.tunnels.update(d,this.view,around)
     this.nature.populate(d,this.force,around,this.cockpit.root.visible,this.camera)
-    this.soil.update(this.landscape,d)
+    // The pad keeps the start line's soil tile, so none is built on the way out.
+    this.soil.update(this.landscape,s.frame===padFrame?Math.max(d,0):d)
     this.ivy.update(this.nature,d,around)
     this.sprigs.update(this.nature,around,this.force)
     this.understory.update(this.nature,around,this.force,this.camera)
