@@ -31,14 +31,16 @@ const loader=document.getElementById('load')
 const saveKey='strada-passo-sera-1'
 function settings(){
   const p={
-    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:profiles.length-1,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
-    muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
+    ultra:true,muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
   }
   if(staging)return p
   let data
   try{data=JSON.parse(localStorage.getItem(saveKey))}catch{}
   if(!data)return p
+  // Ultra is the default; earlier saves made before that switch move to it once.
+  if(data.ultra!==true){data.quality=profiles.length-1;data.ultra=true}
   const caps={steering:1,reach:2,controlSize:2,contrast:2,layout:1,difficulty:1,sky:2,weather:3,car:lineup.length-1,assist:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1}
   for(const key in p){
     const value=data[key]
@@ -389,6 +391,7 @@ export class Strada {
     }
     if(type==='city'){
       this.drift.reset()
+      this.zoneAt=performance.now()
       hud.current=-1 // repaint the road labels after a zone
       hud.toast(data==='city'?'Welcome to Porto Sera':data==='pad'?'Drift pad   /   Space to kick the rear out':'Passo Sera',2.4)
       // No forced redraw: driving across a zone edge must not rebuild every cache at once.
@@ -443,7 +446,11 @@ export class Strada {
     const elapsed=now-f.start
     if(elapsed<1160)return
     this.fps=1000*f.count/elapsed
-    if(this.prefs.dynamic&&now>this.cooldown&&f.seconds>.59){
+    // Auto resolution holds still inside a zone and for a few seconds after a
+    // zone edge: a resolution change reallocates buffers (a visible hitch),
+    // and the pad's wide wet surface must not pull the road's quality down.
+    const calm=!this.state.frame&&now-(this.zoneAt??-1e9)>6000
+    if(calm&&this.prefs.dynamic&&now>this.cooldown&&f.seconds>.59){
       const next=nextScale(this.autoScale,this.plan,f,target,this.workTimer.cost())
       if(next!==this.autoScale){
         this.cooldown=now+(next>this.autoScale?3390:1060)

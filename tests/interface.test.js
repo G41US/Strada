@@ -180,7 +180,8 @@ test('Settings apply and persist every draw distance and return to automatic res
   const a=app(),m=a.menu,g=a.game
   key('Escape')
   await m.act('settings')
-  for(const view of [...profiles.slice(1),profiles[0]]){
+  const start=a.prefs.quality
+  for(const view of profiles.map((_,i)=>profiles[(start+1+i)%profiles.length])){
     await m.act('set-quality')
     assert.equal(g.view,view)
     assert.equal(g.nature.view,view)
@@ -196,7 +197,7 @@ test('Adaptive Ultra keeps the long view in motion and returns to a full sample 
   assert.equal(a.prefs.dynamic,true)
   key('Escape')
   await m.act('settings')
-  await m.act('set-quality',-1)
+  for(let i=0;i<profiles.length&&a.prefs.quality!==profiles.length-1;i++)await m.act('set-quality',-1)
   const ultra=profiles.at(-1)
   assert.equal(g.view,ultra)
   assert.equal(g.scale,ultra.scale)
