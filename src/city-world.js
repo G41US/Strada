@@ -69,8 +69,16 @@ export const plain=/*glsl*/`
 void main(){
   vec3 n=normalize(N);
   vec3 c;
-  // tone.w: 0 painted metal, 1 lamp lens, 2 foliage, 3 signal lens.
-  if(vTone.w>2.5){
+  // tone.w: 0 painted metal, 1 lamp lens, 2 foliage, 3 signal lens, 4 coursed stone.
+  if(vTone.w>3.5){
+    vec2 q=vec2(P.x+P.z,P.y)/vec2(1.15,.52);
+    q.x+=.5*step(1.,mod(floor(q.y),2.));
+    vec2 f=fract(q);
+    float joint=smoothstep(.02,.06,f.x)*smoothstep(.03,.09,f.y)*smoothstep(.02,.06,1.-f.x);
+    float g=texture2D(groves,floor(q)*.071).g,h=texture2D(groves,P.xz*.9+P.y*.7).g;
+    vec3 a=mix(vec3(.24,.23,.21),vTone.rgb*(.72+.42*g)*(.9+.2*h),joint);
+    c=lit(a,n,P,.04);
+  }else if(vTone.w>2.5){
     float axis=vTone.r;
     float go=step(.5,fract(signalPhase+axis*.5));
     vec3 lens=vTone.g<.5?vec3(1.,.18,.1):vTone.g<1.5?vec3(1.,.72,.1):vec3(.2,1.,.45);

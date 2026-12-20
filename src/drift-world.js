@@ -9,7 +9,7 @@ import {vertex,shade,plain,grid,boxes,toned,merge} from './city-world.js'
 import {padFrame,W,E,L,CX,CZ,R,DONUT} from './drift-pad.js'
 
 const V=T.Vector3
-const red=[.72,.09,.07,0],white=[.9,.89,.86,0],concrete=[.62,.6,.56,0],stone=[.62,.58,.52,0],paint=[.93,.92,.88,0]
+const red=[.72,.09,.07,0],white=[.9,.89,.86,0],concrete=[.62,.6,.56,0],stone=[.6,.56,.5,4],paint=[.93,.92,.88,0]
 export class PadWorld{
   constructor(u,lite,drifters){
     this.u=u;this.lite=lite;this.drifters=drifters

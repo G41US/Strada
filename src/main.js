@@ -178,7 +178,7 @@ export class Strada {
       update(s,now,fps)
       hud.root.classList.toggle('inCity',!!s.city)
       const score=this.driftHud??=Object.assign(document.createElement('div'),{className:'driftScore'})
-      if(!score.parentNode)hud.root.append(score)
+      if(!score.parentNode)hud.root.querySelector('.nextLeg').after(score)
       score.hidden=!s.drift
       if(!s.city)return
       const set=(id,v)=>{const el=$(id);if(el.textContent!==v)el.textContent=v}
