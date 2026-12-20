@@ -42,7 +42,9 @@ export const padFrame={
 // centre, plus a donut ring further south.
 export const CX=-95,CZ=-10,R=30,DONUT={x:-95,z:72,r:11}
 export const spawn={x:-40,z:80,yaw:0}
-const GAP=6.5,BARRIER=1.2
+// GAP: half-width of the exit lane, between the barrier centre lines.
+export const GAP=5.3
+const BARRIER=1.2
 
 // Contact with the barriers (inner faces), the exit gap, and the drifters.
 export function padMap(drifters){
@@ -56,6 +58,8 @@ export function padMap(drifters){
     if(z>z1-r)test(x,z1,0,-1,z-z1+r)
     // North barrier, open where the exit lane meets the road.
     if(z<z0+r&&Math.abs(x)>GAP)test(x,z0,0,1,z0+r-z)
+    // The exit lane narrows to the road's width between two barrier runs.
+    if(z<z0){if(x>GAP-r)test(GAP,z,-1,0,x-GAP+r);if(x<-GAP+r)test(-GAP,z,1,0,-GAP+r-x)}
     for(const p of drifters)for(const o of [-1.3,1.3]){
       const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o
       const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)

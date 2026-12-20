@@ -24,7 +24,8 @@ export function enterZone(s,zone,at=null){
 export function leaveZone(s){
   const r=s.frame.toRoad(s.x,s.z,s.yaw)
   Object.assign(s,{city:null,frame:null,zone:null,drift:false,flat:false,walker:null})
-  s.d=clamp(r.d,0,s.limit??24000);s.l=clamp(r.l,-4,4);s.yaw=clamp(r.yaw,-.5,.5)
+  // No clamping: the exit lane already lines the car up with the road.
+  s.d=clamp(r.d,0,s.limit??24000);s.l=r.l;s.yaw=r.yaw
   s.event('city',null)
 }
 // Basis of the body on the plane: forward and right unit vectors.

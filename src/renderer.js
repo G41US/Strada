@@ -576,6 +576,26 @@ export class Renderer {
       cam.fov=v.fov+(relAspect-1)*(look?8:14)+speed*6
       cam.rotation.set(Math.atan(g)-v.tilt+(s.pitch||0)*.32,-da,(s.camRoll||0)+bank(d)*.48,'YXZ')
     }
+    // Crossing into or out of a zone: ease from the last camera pose to the
+    // new rig's pose over a moment instead of cutting.
+    const nowT=performance.now()/1000,camDt=clamp(nowT-(this.camT??nowT),0,.1)
+    this.camT=nowT
+    if((s.frame||null)!==(this.camZone??null)){
+      if(this.camPrev){
+        this.camOffPos=this.camPrev.pos.clone().sub(cam.position)
+        this.camOffQ=this.camPrev.q.clone().multiply(cam.quaternion.clone().invert())
+        this.camBlend=1
+      }
+      this.camZone=s.frame||null
+    }
+    if(this.camBlend>0){
+      this.camBlend=Math.max(0,this.camBlend-camDt/.9)
+      const w=this.camBlend*this.camBlend*(3-2*this.camBlend)
+      cam.position.addScaledVector(this.camOffPos,w)
+      cam.quaternion.premultiply(new T.Quaternion().slerp(this.camOffQ,w))
+    }
+    this.camPrev??={pos:new V(),q:new T.Quaternion()}
+    this.camPrev.pos.copy(cam.position);this.camPrev.q.copy(cam.quaternion)
     cam.updateProjectionMatrix();cam.updateMatrixWorld()
     this.u.eyePos.value.copy(cam.position)
     this.car.visible=!!s.walker||!driving&&(!!orbit||glance||this.camIndex<3)
@@ -601,7 +621,7 @@ export class Renderer {
     this.sky.visible=false
     u.clock.value=plan.phase
     this.r.setRenderTarget(this.shadowTex)
-    this.visible(this.activeFrame?this.activeFrame.d:plan.anchor,77,162)
+    this.visible(this.activeFrame?this.activeFrame.d:plan.anchor,this.activeFrame===padFrame?300:77,162)
     c.layers.set(0)
     this.r.render(this.scene,c)
     c.layers.set(3)
@@ -723,7 +743,10 @@ export class Renderer {
     this.understory.update(this.nature,around,this.force,this.camera)
     this.riva.update(this.nature,around,this.force,this.camera)
     // City distances come from the odometer: d stays at the gate inside.
-    const mark=s.frame?s.frame.d+5e4+s.odometer:d
+    // In a zone the odometer mark follows the car's road-projected distance,
+    // so the caches see no jump when the car crosses into or out of a zone.
+    const proj=s.frame?.toRoad(s.x,s.z,0)
+    const mark=proj?proj.d+.6*Math.abs(proj.l):d
     const request=this.sunCache.begin(mark,this.lightMark,this.scale,this.u.clock.value,this.force,still||!!orbit)
     this.sunCache.advance(this.u,mark,this.u.clock.value,!!request)
     if(request)this.shadow(request)

@@ -6,7 +6,7 @@ import {common} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {Motor} from './motor.js'
 import {vertex,shade,plain,grid,boxes,toned,merge} from './city-world.js'
-import {padFrame,W,E,L,CX,CZ,R,DONUT} from './drift-pad.js'
+import {padFrame,W,E,L,CX,CZ,R,DONUT,GAP,PAD_D} from './drift-pad.js'
 
 const V=T.Vector3
 const red=[.72,.09,.07,0],white=[.9,.89,.86,0],concrete=[.62,.6,.56,0],stone=[.6,.56,.5,4],paint=[.93,.92,.88,0]
@@ -24,6 +24,7 @@ export class PadWorld{
     this.asphalt=this.surface()
     root.add(new T.Mesh(this.structures(),material))
     root.add(new T.Mesh(this.markings(),material))
+    root.add(new T.Mesh(this.hillside(),material))
     this.cars=drifters.cars.map(c=>{
       const car=new Motor(lite[c.id],u,common,c.tint)
       root.add(car)
@@ -34,7 +35,7 @@ export class PadWorld{
   surface(){
     const x0=-W,x1=E,z0=-L,z1=L,m=this.root.matrixWorld,v=new V()
     // Plus an apron over the exit gap so the asphalt runs on into the road.
-    const ax=8.5,az=z0-9
+    const ax=GAP+.6,az=z0-9
     const local=[[x0,z1],[x1,z1],[x1,z0],[x0,z1],[x1,z0],[x0,z0],[-ax,z0],[ax,z0],[ax,az],[-ax,z0],[ax,az],[-ax,az]]
     const pos=[],uv=[],tone=[]
     for(const [x,z] of local){v.set(x,0,z).applyMatrix4(m);pos.push(v.x,v.y,v.z);uv.push(x,z);tone.push(0,-1,0)}
@@ -49,6 +50,22 @@ export class PadWorld{
     mesh.layers.set(1)
     return mesh
   }
+  // Wooded slope above the hill wall. The road's detailed terrain ends a
+  // little behind the start line; this fills the rest, sitting just under
+  // the original ground so the detailed terrain wins wherever it exists.
+  hillside(){
+    const step=5,nx=18,z0=-L-10,nz=Math.ceil((2*L+20)/step)
+    const h=(x,z)=>Math.max(.05,padFrame.terrainAbove(x,z)+.6)-.35
+    const pos=[]
+    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
+      const xa=E+1.5+i*step,xb=xa+step,za=z0+j*step,zb=za+step
+      const p=[[xa,za],[xb,za],[xb,zb],[xa,zb]].map(([x,z])=>[x,i===0&&x===xa?h(E+3,z)+.35:h(x,z),z])
+      for(const k of [0,3,2,0,2,1])pos.push(...p[k])
+    }
+    const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3))
+    g.computeVertexNormals()
+    return toned(g,[.3,.35,.2,2])
+  }
   structures(){
     const list=[],base=padFrame.base,b=1.2
     // Jersey barriers in 3 m red and white sections, open at the exit lane.
@@ -62,7 +79,9 @@ export class PadWorld{
       }
     }
     const x0=-W+b,x1=E-b,z0=-L+b,z1=L-b
-    run(x0,z1,x1,z1);run(x0,z0,x0,z1);run(x1,z0,x1,z1);run(x0,z0,x1,z0,x=>Math.abs(x)<7.5)
+    run(x0,z1,x1,z1);run(x0,z0,x0,z1);run(x1,z0,x1,z1);run(x0,z0,x1,z0,x=>Math.abs(x)<GAP)
+    // The exit lane's barriers run on to the start line.
+    for(const x of [-GAP,GAP])run(x,z0,x,-L+PAD_D-.4)
     // Quay walls down to the lake on three sides; a wall against the hill.
     const e=1.5
     list.push({x0:-W-e,x1:E+e,z0:L,z1:L+e,y0:-base-2,y1:.05,t:stone},{x0:-W-e,x1:-W,z0:-L-e,z1:L+e,y0:-base-2,y1:.05,t:stone})

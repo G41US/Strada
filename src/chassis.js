@@ -227,11 +227,11 @@ export function stepChassis(s,input,dt){
   const rateComp=clamp((target-r)*.098*dir,-.104,.104)
   const manual=s.angle*cfg.lock
   // On the drift pad the rack is direct (no yaw-rate steering aid) with a
-  // wider drift lock, and caster lets the front wheels trail the velocity,
-  // so counter-steer comes from the car the way it does on a real one.
+  // wider drift lock and full lock available once sliding. Caster adds only
+  // a light self-centring pull: the driver does the counter-steer.
   const driftLock=cfg.lock*1.4
   const caster=atan2(v+a*r,max(2,abs(u)))
-  const desired=s.drift&&!reverse?clamp(.75*caster+s.angle*driftLock*mix(1,.28,smooth(5,25,speed)),-driftLock,driftLock):
+  const desired=s.drift&&!reverse?clamp(.3*caster+s.angle*driftLock*max(mix(1,.28,smooth(5,25,speed)),smooth(.08,.35,abs(beta))),-driftLock,driftLock):
     mix(kinematic+slipComp+rateComp,manual,low)
   // The driver can oppose a damaged rack. A fresh tie-rod strike reaches
   // the wheels even when the wreck has no steering input.
@@ -262,7 +262,7 @@ export function stepChassis(s,input,dt){
     capacity,cfg.corner,priority,modulation,0,stopF>abs(driveF))
   const [fx1,fy1,lossR,splitR,shareR,rearUse]=axle(rl,rr,driveR-dir*stopR,rearSlip,
     // The drift pad runs a looser rear end so the car holds a slide.
-    capacity*(s.drift?.9-.3*gas*smooth(.05,.2,abs(beta)):1),cfg.corner*1.082,rearPriority*(1-s.hand),modulation,s.hand,serviceR>abs(driveR))
+    capacity*(s.drift?.82-.32*gas*smooth(.02,.12,abs(beta)):1),cfg.corner*1.082,rearPriority*(1-s.hand),modulation,s.hand,serviceR>abs(driveR))
   const fx=fx0*cd-fy0*sd,fy=fy0*cd+fx0*sd
   const ax=fx+fx1, ay=fy+fy1
   const groundX=-GRAVITY*(slope*cy+incline*sy)*smooth(0,1.6,speed)
