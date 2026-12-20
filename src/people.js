@@ -1,0 +1,161 @@
+// People from Neon Kaido, baked offline into vertex-animation textures so
+// WebGL can draw a whole crowd with one instanced draw per outfit and no
+// skeletons: every frame of every clip is a row of vertex positions and
+// normals; the vertex shader picks two frames and blends them.
+import * as T from 'three'
+import {common} from './light.js'
+import {shade} from './city-world.js'
+
+const vertex=/*glsl*/`
+attribute float vid;
+attribute vec4 color;
+attribute vec4 anim;      // first frame row, frame count, period (s), phase
+uniform sampler2D vatPos,vatNrm;
+uniform vec4 vatSize;     // texture width, height, rows per frame, unused
+uniform float peopleTime;
+varying vec3 P,N,L;
+varying vec4 vTone;
+vec2 vatUV(float frame){
+  float row=frame*vatSize.z+floor(vid/vatSize.x);
+  return vec2((mod(vid,vatSize.x)+.5)/vatSize.x,(row+.5)/vatSize.y);
+}
+void main(){
+  float f=fract(peopleTime/anim.z+anim.w)*anim.y;
+  float f0=floor(f),f1=mod(f0+1.,anim.y),a=f-f0;
+  vec3 p=mix(texture2D(vatPos,vatUV(anim.x+f0)).xyz,texture2D(vatPos,vatUV(anim.x+f1)).xyz,a);
+  vec3 n=mix(texture2D(vatNrm,vatUV(anim.x+f0)).xyz,texture2D(vatNrm,vatUV(anim.x+f1)).xyz,a)*2.-1.;
+  #ifdef USE_INSTANCING
+  mat4 m=modelMatrix*instanceMatrix;
+  #else
+  mat4 m=modelMatrix;
+  #endif
+  vec4 w=m*vec4(p,1.);
+  L=p;P=w.xyz;N=normalize(mat3(m)*n);vTone=color;
+  gl_Position=projectionMatrix*viewMatrix*w;
+}`
+const fragment=/*glsl*/`
+uniform float peopleGlow;
+uniform sampler2D neonLight;
+uniform vec4 neonXform,neonRect;
+void main(){
+  if(vTone.a<.5)discard;
+  vec3 n=normalize(N);
+  vec3 albedo=vTone.rgb*vTone.rgb;
+  vec2 q=P.xz-neonXform.xy;
+  vec2 l=vec2(q.x*neonXform.z-q.y*neonXform.w,q.x*neonXform.w+q.y*neonXform.z);
+  vec3 glow=texture2D(neonLight,(l-neonRect.xy)/neonRect.zw).rgb*peopleGlow;
+  vec3 c=lit(albedo,n,P,.25)+albedo*(glow*1.6+.02);
+  gl_FragColor=vec4(aerial(c,P),1.);
+}`
+
+// One baked model: geometry with vertex ids and colours, two data textures.
+function model(info,buf,u,extra){
+  const {verts,indices,offset}=info
+  let p=offset
+  const idx=new Uint32Array(buf.slice(p,p+indices*4));p+=indices*4
+  const col=new Uint8Array(buf,p,verts*4);p+=verts*4
+  const frames=Object.values(info.clips).reduce((n,c)=>n+c.frames,0)
+  const P16=new Int16Array(buf.slice(p,p+frames*verts*6));p+=frames*verts*6
+  const N8=new Int8Array(buf,p,frames*verts*3)
+  const W=Math.min(2048,verts),rows=Math.ceil(verts/W),H=rows*frames
+  const pos=new Float32Array(W*H*4),nrm=new Uint8Array(W*H*4)
+  for(let f=0;f<frames;f++)for(let v=0;v<verts;v++){
+    const t=(f*rows+Math.floor(v/W))*W+v%W,s=(f*verts+v)*3
+    pos[t*4]=P16[s]/8000;pos[t*4+1]=P16[s+1]/8000;pos[t*4+2]=P16[s+2]/8000
+    nrm[t*4]=N8[s]+128;nrm[t*4+1]=N8[s+1]+128;nrm[t*4+2]=N8[s+2]+128
+  }
+  const tex=(data,type)=>{const t=new T.DataTexture(data,W,H,T.RGBAFormat,type);t.magFilter=t.minFilter=T.NearestFilter;t.needsUpdate=true;return t}
+  const g=new T.BufferGeometry()
+  const rest=new Float32Array(verts*3);for(let v=0;v<verts;v++){rest[v*3]=P16[v*3]/8000;rest[v*3+1]=P16[v*3+1]/8000;rest[v*3+2]=P16[v*3+2]/8000}
+  g.setAttribute('position',new T.BufferAttribute(rest,3))
+  g.setAttribute('vid',new T.BufferAttribute(Float32Array.from({length:verts},(_,i)=>i),1))
+  g.setAttribute('color',new T.BufferAttribute(col,4,true))
+  g.setIndex(new T.BufferAttribute(idx,1))
+  g.computeBoundingSphere()
+  const material=new T.ShaderMaterial({uniforms:{...u,...extra,vatPos:{value:tex(pos,T.FloatType)},vatNrm:{value:tex(nrm,T.UnsignedByteType)},
+    vatSize:{value:new T.Vector4(W,H,rows,0)}},vertexShader:vertex,fragmentShader:common+shade+fragment})
+  return {geometry:g,material,clips:info.clips}
+}
+
+export async function loadPeople(){
+  const [meta,buf]=await Promise.all([fetch('./people/people.json').then(r=>r.json()),fetch('./people/people.bin').then(r=>r.arrayBuffer())])
+  return {meta,buf}
+}
+
+// Pedestrians walking pavement lanes in both directions, a few standing.
+export class Crowd{
+  constructor(u,data,extra,lanes,count=120){
+    this.root=new T.Group();this.root.name='Crowd'
+    this.models=data.meta.models.map(info=>model(info,data.buf,u,extra))
+    this.agents=[]
+    const r=(i=>()=>(i=(i*48271)%2147483647)/2147483647)(31)
+    for(let i=0;i<count;i++){
+      const lane=lanes[Math.floor(r()*lanes.length)],k=Math.floor(r()*this.models.length)
+      const idle=r()<.18,dir=r()<.5?1:-1
+      this.agents.push({lane,t:r(),dir,model:k,idle,speed:idle?0:1.05+r()*.5,off:(r()-.5)*.8,phase:r()})
+    }
+    this.meshes=this.models.map((m,k)=>{
+      const n=this.agents.filter(a=>a.model===k).length
+      const mesh=new T.InstancedMesh(m.geometry,m.material,Math.max(1,n))
+      const anim=new Float32Array(Math.max(1,n)*4)
+      let j=0
+      for(const a of this.agents)if(a.model===k){
+        const c=a.idle?m.clips.idle:m.clips.walk
+        // Walk cadence follows speed (clip authored for ~1.36 m/s).
+        anim.set([c.start,c.frames,a.idle?c.period:c.period*1.36/a.speed,a.phase],j*4);a.slot=j++
+      }
+      mesh.geometry=m.geometry.clone()
+      mesh.geometry.setAttribute('anim',new T.InstancedBufferAttribute(anim,4))
+      mesh.frustumCulled=false
+      mesh.count=n
+      this.root.add(mesh)
+      return mesh
+    })
+    this.m=new T.Matrix4();this.q=new T.Quaternion();this.v=new T.Vector3();this.one=new T.Vector3(1,1,1);this.up=new T.Vector3(0,1,0)
+    this.update(0)
+  }
+  update(dt){
+    const {m,q,v,one,up}=this
+    for(const a of this.agents){
+      const L=a.lane
+      if(!a.idle){
+        a.t+=a.dir*a.speed*dt/L.length
+        if(a.t>1){a.t=1;a.dir=-1}else if(a.t<0){a.t=0;a.dir=1}
+      }
+      const x=L.x0+(L.x1-L.x0)*a.t+L.nx*a.off,z=L.z0+(L.z1-L.z0)*a.t+L.nz*a.off
+      // Model faces +z; turn to the direction of travel.
+      const yaw=Math.atan2(L.x1-L.x0,L.z1-L.z0)+(a.dir>0?0:Math.PI)+(a.idle?a.phase*6.28:0)
+      q.setFromAxisAngle(up,yaw);v.set(x,L.y,z)
+      m.compose(v,q,one)
+      this.meshes[a.model].setMatrixAt(a.slot,m)
+    }
+    for(const mesh of this.meshes)mesh.instanceMatrix.needsUpdate=true
+  }
+}
+
+// The player on foot: the baked jacket outfit, idle / walk / run by pace.
+export class Avatar{
+  constructor(u,data,extra){
+    const m=model(data.meta.player,data.buf,u,extra)
+    this.clips=m.clips
+    const mesh=this.mesh=new T.InstancedMesh(m.geometry.clone(),m.material,1)
+    this.anim=new T.InstancedBufferAttribute(new Float32Array(4),4)
+    mesh.geometry.setAttribute('anim',this.anim)
+    mesh.frustumCulled=false
+    mesh.visible=false
+    this.state=''
+    this.m=new T.Matrix4();this.q=new T.Quaternion();this.up=new T.Vector3(0,1,0);this.one=new T.Vector3(1,1,1)
+  }
+  pose(world,yaw,pace,time){
+    const clip=Math.abs(pace)>3?'walk_fast':Math.abs(pace)>.2?'walk':'idle'
+    if(clip!==this.state){
+      const c=this.clips[clip]
+      // Restart the cycle at the current time so the switch doesn't jump mid-stride.
+      this.anim.array.set([c.start,c.frames,c.period,-(time/c.period)%1]);this.anim.needsUpdate=true
+      this.state=clip
+    }
+    this.q.setFromAxisAngle(this.up,yaw)
+    this.m.compose(world,this.q,this.one)
+    this.mesh.setMatrixAt(0,this.m);this.mesh.instanceMatrix.needsUpdate=true
+  }
+}

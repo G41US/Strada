@@ -1,0 +1,150 @@
+// Kabukichō-9, a neon district at night, on a platform out on the lake west
+// of the start line. It is a free-roam zone like Porto Sera: one avenue with
+// two cross streets and a back alley, tall blocks dressed with the Neon Kaido
+// signage, people on the pavements, reached from the Route menu.
+import {padFrame} from './drift-pad.js'
+
+// Local frame: x east, z south, y up from the platform; the pad's axes,
+// shifted 600 m out over the lake.
+const SHIFT=-600
+const [ox,oz]=padFrame.toWorld(SHIFT,0)
+const [, , c, s]=padFrame.clip
+const toWorld=(x,z)=>padFrame.toWorld(x+SHIFT,z)
+const toLocal=(wx,wz)=>{const [x,z]=padFrame.toLocal(wx,wz);return [x-SHIFT,z]}
+export const HALF_X=140,HALF_Z=228
+export const neonFrame={
+  name:'neon',heading:padFrame.heading,base:padFrame.base,d:padFrame.d,toWorld,toLocal,
+  clip:[ox,oz,c,s],bounds:[-HALF_X,HALF_X,-HALF_Z,HALF_Z],
+  fromRoad:(d,l,yaw)=>{const p=padFrame.fromRoad(d,l,yaw);return {...p,x:p.x-SHIFT}},
+  toRoad:(x,z,yaw)=>padFrame.toRoad(x+SHIFT,z,yaw),
+  terrainAbove:()=>-70,
+  night:true
+}
+
+// Street plan (metres). Avenue along z, cross streets along x, one alley.
+export const AVE=6,WALK=4.5,CURB=.15
+export const CROSS=[-70,70],CROSS_HALF=5,CROSS_WALK=3
+export const ALLEY={z:0,half:2.4,x0:-70,x1:-AVE-WALK}
+const END=212,FRONT=AVE+WALK,DEPTH=27,SIDE=132
+
+function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+export function buildDistrict(){
+  const r=rng(9)
+  const roads=[{x0:-AVE,x1:AVE,z0:-END,z1:END}]
+  for(const z of CROSS)roads.push({x0:-SIDE,x1:SIDE,z0:z-CROSS_HALF,z1:z+CROSS_HALF})
+  const walks=[{x0:-FRONT,x1:-AVE,z0:-END,z1:END,dir:'z'},{x0:AVE,x1:FRONT,z0:-END,z1:END,dir:'z'}]
+  for(const z of CROSS)for(const sx of [-1,1]){
+    const a=sx<0?-SIDE:FRONT,b=sx<0?-FRONT:SIDE
+    walks.push({x0:a,x1:b,z0:z-CROSS_HALF-CROSS_WALK,z1:z-CROSS_HALF,dir:'x'},{x0:a,x1:b,z0:z+CROSS_HALF,z1:z+CROSS_HALF+CROSS_WALK,dir:'x'})
+  }
+  // The alley is paved, at pavement height, walk and drive.
+  const alley={x0:ALLEY.x0,x1:ALLEY.x1,z0:ALLEY.z-ALLEY.half,z1:ALLEY.z+ALLEY.half}
+  const buildings=[]
+  // A row of lots along one frontage: facing is the outward normal to the street.
+  const row=(axis,from,to,front,depth,face)=>{
+    let p=from
+    while(p<to-3){
+      const w=Math.min(to-p,7+r()*13)
+      const h=r()<.12?44+r()*34:10+r()*30
+      const lot=axis==='z'?
+        {x0:face<0?front-depth:front,x1:face<0?front:front+depth,z0:p,z1:p+w}:
+        {x0:p,x1:p+w,z0:face<0?front-depth:front,z1:face<0?front:front+depth}
+      buildings.push({...lot,h,axis,face,tile:Math.floor(r()*8),shop:Math.floor(r()*6),seed:r()*100})
+      p+=w
+    }
+  }
+  const zSpans=[[-END,CROSS[0]-CROSS_HALF-CROSS_WALK],[CROSS[0]+CROSS_HALF+CROSS_WALK,CROSS[1]-CROSS_HALF-CROSS_WALK],[CROSS[1]+CROSS_HALF+CROSS_WALK,END]]
+  for(const [a,b] of zSpans){
+    // East side of the avenue faces west (-x), west side faces east (+x).
+    row('z',a,b,FRONT,DEPTH,1)
+    if(a<ALLEY.z&&b>ALLEY.z){row('z',a,ALLEY.z-ALLEY.half,-FRONT,DEPTH,-1);row('z',ALLEY.z+ALLEY.half,b,-FRONT,DEPTH,-1)}
+    else row('z',a,b,-FRONT,DEPTH,-1)
+  }
+  for(const z of CROSS)for(const sx of [-1,1]){
+    const a=sx<0?-SIDE:FRONT+DEPTH,b=sx<0?-FRONT-DEPTH:SIDE
+    row('x',a,b,z-CROSS_HALF-CROSS_WALK,24,-1)
+    row('x',a,b,z+CROSS_HALF+CROSS_WALK,24,1)
+  }
+  // Alley walls: low buildings with lanterns on both sides, beyond the avenue blocks.
+  row('x',ALLEY.x0,-FRONT-DEPTH,ALLEY.z-ALLEY.half,14,-1)
+  row('x',ALLEY.x0,-FRONT-DEPTH,ALLEY.z+ALLEY.half,14,1)
+  // Close the ends: tall blocks across the avenue, the cross streets and the alley.
+  buildings.push({x0:-FRONT-DEPTH,x1:FRONT+DEPTH,z0:-END-20,z1:-END,h:62,axis:'x',face:1,tile:4,shop:0,seed:1,end:true})
+  buildings.push({x0:-FRONT-DEPTH,x1:FRONT+DEPTH,z0:END,z1:END+20,h:58,axis:'x',face:-1,tile:1,shop:2,seed:2,end:true})
+  for(const z of CROSS){
+    buildings.push({x0:SIDE,x1:SIDE+16,z0:z-CROSS_HALF-CROSS_WALK,z1:z+CROSS_HALF+CROSS_WALK,h:40,axis:'z',face:-1,tile:5,shop:3,seed:z,end:true})
+    buildings.push({x0:-SIDE-16,x1:-SIDE,z0:z-CROSS_HALF-CROSS_WALK,z1:z+CROSS_HALF+CROSS_WALK,h:36,axis:'z',face:1,tile:2,shop:4,seed:z+1,end:true})
+  }
+  buildings.push({x0:ALLEY.x0-12,x1:ALLEY.x0,z0:ALLEY.z-ALLEY.half,z1:ALLEY.z+ALLEY.half,h:18,axis:'z',face:1,tile:6,shop:5,seed:7,end:true})
+
+  // Signs on the street faces of every building.
+  const signs=[],neon=[],lamps=[],posters=[]
+  const words=8
+  for(const b of buildings){
+    if(b.end)continue
+    // Point on the street face at along-street position t and height y.
+    const facePoint=(t,y,out=.05)=>b.axis==='z'?
+      [b.face>0?b.x0-out:b.x1+out,y,b.z0+(b.z1-b.z0)*t]:
+      [b.x0+(b.x1-b.x0)*t,y,b.face>0?b.z0-out:b.z1+out]
+    const width=b.axis==='z'?b.z1-b.z0:b.x1-b.x0
+    // Blade signs stick straight out from the facade, lit both sides.
+    const blades=width>9&&r()<.85?1+(r()<.4):1*(r()<.6)
+    for(let i=0;i<blades;i++){
+      const t=(i+.5)/blades+(r()-.5)*.15,h=4+r()*4,y=4.6+r()*Math.max(1,Math.min(b.h-h-2,14))
+      signs.push({p:facePoint(t,y,0),h,w:1.3+r()*.4,axis:b.axis,face:b.face,cell:Math.floor(r()*8),hue:r()})
+    }
+    // Flat neon words high on the wall.
+    if(r()<.8){
+      const y=6+r()*Math.max(2,b.h-10)
+      neon.push({p:facePoint(.2+r()*.6,y,.12),w:Math.min(width*.8,5+r()*5),axis:b.axis,face:b.face,word:Math.floor(r()*words),color:Math.floor(r()*6)})
+    }
+    // Posters at street level.
+    if(r()<.55)posters.push({p:facePoint(.15+r()*.7,2.4,.04),w:1.6,h:2.3,axis:b.axis,face:b.face,cell:Math.floor(r()*8)})
+  }
+  // Street lamps every 18 m along the avenue kerbs, staggered.
+  for(let z=-END+10;z<END-6;z+=18){
+    lamps.push({x:-AVE-.6,z,side:1},{x:AVE+.6,z:z+9,side:-1})
+  }
+  for(const zc of CROSS)for(let x=-SIDE+10;x<SIDE-6;x+=22)if(Math.abs(x)>FRONT+4)lamps.push({x,z:zc-CROSS_HALF-.6,side:2})
+  // Pedestrian lanes: two per avenue pavement, one per cross-street pavement, the alley.
+  const lanes=[]
+  const lane=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0);lanes.push({x0,z0,x1,z1,length:len,nx:(z1-z0)/len,nz:-(x1-x0)/len,y:CURB})}
+  for(const w of walks){
+    if(w.dir==='z'){lane(w.x0+1.3,w.z0+2,w.x0+1.3,w.z1-2);lane(w.x1-1.1,w.z0+2,w.x1-1.1,w.z1-2)}
+    else{const z=(w.z0+w.z1)/2;lane(w.x0+1,z,w.x1-1,z)}
+  }
+  lane(alley.x0+2,ALLEY.z,alley.x1-1,ALLEY.z)
+  return {roads,walks,alley,buildings,signs,neon,lamps,posters,lanes,spawn:{x:2.6,z:150,yaw:0},END,FRONT,SIDE}
+}
+
+// Collision and pavements for the free-roam driver and the walker.
+export function neonMap(D){
+  const {buildings,walks,alley}=D
+  const map={buildings}
+  map.collide=(x,z,r,out={})=>{
+    let best=0
+    const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;Object.assign(out,{x:px,z:pz,nx,nz,depth,ref:null})}}
+    if(x<-HALF_X+r)test(-HALF_X,z,1,0,-HALF_X+r-x)
+    if(x>HALF_X-r)test(HALF_X,z,-1,0,x-HALF_X+r)
+    if(z<-HALF_Z+r)test(x,-HALF_Z,0,1,-HALF_Z+r-z)
+    if(z>HALF_Z-r)test(x,HALF_Z,0,-1,z-HALF_Z+r)
+    for(const b of buildings){
+      if(x<b.x0-r||x>b.x1+r||z<b.z0-r||z>b.z1+r)continue
+      const cx=Math.max(b.x0,Math.min(x,b.x1)),cz=Math.max(b.z0,Math.min(z,b.z1))
+      let dx=x-cx,dz=z-cz,d=Math.hypot(dx,dz)
+      if(d<1e-4){
+        const f=[[x-b.x0,-1,0],[b.x1-x,1,0],[z-b.z0,0,-1],[b.z1-z,0,1]].sort((p,q)=>p[0]-q[0])[0]
+        test(x,z,f[1],f[2],f[0]+r)
+      }else if(d<r)test(cx,cz,dx/d,dz/d,r-d)
+    }
+    for(const p of map.movers??[])for(const o of [-1.3,1.3]){
+      const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o,dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
+      if(d<r+1&&d>1e-4)test(px+dx/d,pz+dz/d,dx/d,dz/d,r+1-d)
+    }
+    return best>0?out:null
+  }
+  map.onWalk=(x,z)=>walks.some(w=>x>w.x0&&x<w.x1&&z>w.z0&&z<w.z1)||x>alley.x0&&x<alley.x1&&z>alley.z0&&z<alley.z1
+  map.near=()=>{}
+  return map
+}

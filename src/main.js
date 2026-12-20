@@ -190,6 +190,7 @@ export class Strada {
         score.innerHTML='<b>'+Math.round(d.points+d.run).toLocaleString()+'</b>'+(d.run>0?'<span>+'+Math.round(d.run).toLocaleString()+'  x'+d.chain.toFixed(1)+'  '+Math.round(d.angle*57.3)+'°</span>':'<span>Drift to score</span>')
         return
       }
+      if(s.frame?.name==='neon'){set('place','Kabukichō-9');set('next','Neon district');set('remain','Free roam');return}
       set('place',districtAt(s.x,s.z));set('next','Porto Sera');set('remain','Free roam')
     }
   }
@@ -236,7 +237,10 @@ export class Strada {
     this.audio.bird=3
     this.menu.close()
     this.applyPrefs()
-    if(zone&&!this.state.pair&&this.game.padZone)enterZone(this.state,zone==='pad'?this.game.padZone:this.game.cityZone,{...(zone==='pad'?padSpawn:citySpawn)})
+    if(zone&&!this.state.pair&&this.game.padZone){
+      const z={pad:[this.game.padZone,padSpawn],city:[this.game.cityZone,citySpawn],neon:[this.game.neonZone,this.game.neonDistrict.spawn]}[zone]
+      enterZone(this.state,z[0],{...z[1]})
+    }
   }
   async select(id,concept=false){
     concept=!!concept&&id===1
@@ -397,7 +401,7 @@ export class Strada {
       this.drift.reset()
       this.zoneAt=performance.now()
       hud.current=-1 // repaint the road labels after a zone
-      hud.toast(data==='city'?'Welcome to Porto Sera':data==='pad'?'Drift pad   /   Space to kick the rear out':'Passo Sera',2.4)
+      hud.toast(data==='city'?'Welcome to Porto Sera':data==='pad'?'Drift pad   /   Space to kick the rear out':data==='neon'?'Kabukichō-9   /   T to walk':'Passo Sera',2.4)
       // No forced redraw: driving across a zone edge must not rebuild every cache at once.
       return
     }

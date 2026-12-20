@@ -29,7 +29,7 @@ export class LightRig {
       shadeLastVP:U(M()), shadeLast:U(null), shadeHistory:U(0),
       probe:U(null),mirrorMap:U(null), mirrorVP:U(M()),
       terrainReach:U(new T.Vector2(930,467)),
-      clock:U(0),dusk:U(0),seaGate:U(0),waterLevel:U(0),rangeShift:U(0),
+      clock:U(0),dusk:U(0),night:U(0),seaGate:U(0),waterLevel:U(0),rangeShift:U(0),
       damp:U(1), rain:U(0), rainCloud:U(0), canopySample:U(new T.Vector2()),under:U(0), tunnelHue:U(V(.98,.90,.76)), odometer:U(0), forest:U(0), sight:U(650),
       eyePos:U(V()),playerPos:U(V()),playerDir:U(V()), brakePower:U(0),lampsOn:U(0),wind:U(0),
       lampOutput:U(lampField()),
@@ -69,6 +69,16 @@ export class LightRig {
     const tunnel=ranges(d,tunnels,281)
     if(tunnel)u.tunnelHue.value.fromArray(tunnelLampColors[tunnels.indexOf(tunnel)])
     u.rangeShift.value=d*.000079
+    // Night (the neon district): moonlight, a dark violet haze, steady rain.
+    const n=u.night.value
+    if(n>0){
+      u.keyLight.value.lerp(V(.085,.1,.17),n)
+      u.bounce.value.lerp(V(.05,.052,.09),n)
+      u.mist.value.lerp(V(.085,.055,.11),n)
+      u.rain.value=mix(u.rain.value,.8,n);u.damp.value=mix(u.damp.value,1,n)
+      u.rainCloud.value=mix(u.rainCloud.value,.55,n)
+      u.dusk.value*=1-n
+    }
   }
 }
 // Quantise the origin along the light's own two raster axes. A cached
@@ -89,14 +99,14 @@ uniform mat4 shadeLastVP;
 uniform float shadeHistory;
 uniform sampler2D fields;
 uniform mat4 shadeVP;
-uniform float shadePixel,passId,dusk,clock,rangeShift,under,sight,forest,rainCloud;
+uniform float shadePixel,passId,dusk,clock,rangeShift,under,sight,forest,rainCloud,night;
 float sat(float x){return clamp(x,0.,1.);}
 float sq(float x){return x*x;}
 vec3 safeNorm(vec3 x){return x*inversesqrt(max(1.e-8,dot(x,x)));}
 float sunShaft(vec3 v){float k=max(0.,dot(v,sun));return k*k*k*k;}
 vec3 fogTint(vec3 v){
   float k=sunShaft(v);
-  return mist*(.78+.22*k)+vec3(.132,.082,.027)*k*(1.-rainCloud);
+  return mist*(.78+.22*k)+vec3(.132,.082,.027)*k*(1.-rainCloud)*(1.-night);
 }
 vec3 aerial(vec3 col,vec3 p){
   vec3 ray=p-cameraPosition;
@@ -337,6 +347,16 @@ export function makeSky(u){
         vec3 c;
         if(d.y<-.00001 && cameraPosition.y>0.)c=lake(d,cameraPosition);
         else c=atmosphere(d);
+        if(night>0.){
+          // Overcast night: violet city glow on low cloud, a few stars between breaks.
+          float h=max(d.y,0.);
+          vec3 n=mix(vec3(.16,.06,.16),vec3(.008,.01,.026),pow(h,.42));
+          vec3 q=floor(d*380.);
+          float s=fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);
+          n+=step(.9988,s)*vec3(.55)*smoothstep(.15,.5,d.y)*(1.-rainCloud*.8);
+          if(d.y<0.)n=vec3(.025,.016,.032);
+          c=mix(c,n,night);
+        }
         gl_FragColor=vec4(c,1.);
       }`,side:T.BackSide,depthWrite:false,depthTest:true,
   }))

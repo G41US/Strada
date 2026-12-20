@@ -472,7 +472,7 @@ export class Menu {
     }
     app.audio.cue('confirm')
     if(event&&s.started&&(name.startsWith('car-')||name.startsWith('paint-')||name.startsWith('order-')||['factory','repaint','garage','workshop'].includes(name)))return
-    if(event&&(name.startsWith('site-')||name.startsWith('sector-')||['padNow','cityNow','siteNow','travelNow','bookmarkNow','race','raceNow','lookouts','trialNow'].includes(name)))return
+    if(event&&(name.startsWith('site-')||name.startsWith('sector-')||['padNow','cityNow','kaidoNow','siteNow','travelNow','bookmarkNow','race','raceNow','lookouts','trialNow'].includes(name)))return
     if(s.competing&&['trial','endTrial','endTrialNow'].includes(name))return
     if(!s.competing&&['endRace','endRaceNow','standings'].includes(name))return
     if(name==='raceNow'){app.restart(0,'race');return}
@@ -514,7 +514,7 @@ export class Menu {
       this.choice=Number(name.slice(7));this.go('travel');return
     }
     // Neon Kaido is its own WebGPU game, hosted beside Strada.
-    if(name==='kaidoNow'){if(navigator.gpu)location.href='./kaido/';else app.hud.toast('Neon Kaido needs a browser with WebGPU',2.6);return}
+    if(name==='kaidoNow'){app.enterZone('neon');return}
     if(name==='padNow'||name==='cityNow'){app.enterZone(name==='padNow'?'pad':'city');return}
     if(name==='trialNow'){app.restart(0,'trial');return}
     if(name==='freeNow'){app.restart(0,'drive');return}

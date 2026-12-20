@@ -60,6 +60,9 @@ import {CityTraffic} from './city-traffic.js'
 import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame} from './city-link.js'
 import {padFrame,padMap,Drifters} from './drift-pad.js'
 import {PadWorld} from './drift-world.js'
+import {neonFrame,buildDistrict,neonMap} from './neon-district.js'
+import {NeonWorld} from './neon-world.js'
+import {loadPeople,Crowd,Avatar} from './people.js'
 import {flatGround} from './crash-road.js'
 
 const V=T.Vector3, M=T.Matrix4
@@ -225,9 +228,15 @@ export class Renderer {
     this.pad=new PadWorld(this.u,lite,this.drifters,this.materials)
     this.scene.add(this.pad.root,this.pad.asphalt,this.pad.cut)
     this.padZone={map:padMap(this.drifters.cars),frame:padFrame,drift:true}
-    this.zones=[this.cityZone,this.padZone]
+    // Kabukichō-9, the neon district out on the lake (attached only while inside).
+    this.neonDistrict=buildDistrict()
+    this.peopleTime={value:0}
+    this.neon=new NeonWorld(this.u,this.neonDistrict,lite,Motor)
+    this.neonZone={map:neonMap(this.neonDistrict),frame:neonFrame}
+    this.neonZone.map.movers=this.neon.parked
+    this.zones=[this.cityZone,this.padZone,this.neonZone]
     const inside=(f,x,z,m)=>{const [a,b]=f.toLocal(x,z),[x0,x1,z0,z1]=f.bounds;return a>x0-m&&a<x1+m&&b>z0-m&&b<z1+m}
-    this.nature.exclude=(x,z)=>inside(cityFrame,x,z,8)||inside(padFrame,x,z,8)
+    this.nature.exclude=(x,z)=>inside(cityFrame,x,z,8)||inside(padFrame,x,z,8)||inside(neonFrame,x,z,40)
     this.cityYaw=0
     this.data[0]=data
     await this.changeCar(0)
@@ -247,7 +256,8 @@ export class Renderer {
     const keep=new Set([this.city.root,this.city.streetMesh,this.pad.root,this.pad.asphalt,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
     // Two rectangles: Porto Sera (with its terraces) and the drift pad.
     const clip={clipA:{value:new T.Vector4(...cityFrame.clip)},boundsA:{value:new T.Vector4(...cityFrame.bounds)},
-      clipB:{value:new T.Vector4(...padFrame.clip)},boundsB:{value:new T.Vector4(...padFrame.bounds)}}
+      clipB:{value:new T.Vector4(...padFrame.clip)},boundsB:{value:new T.Vector4(...padFrame.bounds)},
+      clipC:{value:new T.Vector4(...neonFrame.clip)},boundsC:{value:new T.Vector4(...neonFrame.bounds)}}
     const done=new WeakSet(),main=/void\s+main\s*\(\s*\)\s*\{/
     const patch=m=>{
       if(!m?.isShaderMaterial||done.has(m)||!main.test(m.vertexShader)||!main.test(m.fragmentShader))return
@@ -260,11 +270,13 @@ export class Renderer {
         cityW=(modelMatrix*vec4(position,1.)).xyz;
         #endif
         `)
-      m.fragmentShader='varying vec3 cityW;\nuniform vec4 clipA,boundsA,clipB,boundsB;\n'+m.fragmentShader.replace(main,`void main(){
+      m.fragmentShader='varying vec3 cityW;\nuniform vec4 clipA,boundsA,clipB,boundsB,clipC,boundsC;\n'+m.fragmentShader.replace(main,`void main(){
         {vec2 q=cityW.xz-clipA.xy;vec2 l=vec2(q.x*clipA.z-q.y*clipA.w,q.x*clipA.w+q.y*clipA.z);
         if(l.x>boundsA.x&&l.x<boundsA.y&&l.y>boundsA.z&&l.y<boundsA.w)discard;
         q=cityW.xz-clipB.xy;l=vec2(q.x*clipB.z-q.y*clipB.w,q.x*clipB.w+q.y*clipB.z);
-        if(l.x>boundsB.x&&l.x<boundsB.y&&l.y>boundsB.z&&l.y<boundsB.w)discard;}
+        if(l.x>boundsB.x&&l.x<boundsB.y&&l.y>boundsB.z&&l.y<boundsB.w)discard;
+        q=cityW.xz-clipC.xy;l=vec2(q.x*clipC.z-q.y*clipC.w,q.x*clipC.w+q.y*clipC.z);
+        if(l.x>boundsC.x&&l.x<boundsC.y&&l.y>boundsC.z&&l.y<boundsC.w)discard;}
         `)
       m.needsUpdate=true
     }
@@ -425,7 +437,7 @@ export class Renderer {
       const [x,z]=f.toWorld(s.x,s.z)
       // Within 14 m of where a zone meets the road, the body eases into the
       // road's height, slope and camber, so crossing over shows no step.
-      const r=f.toRoad(s.x,s.z,0),w=1-smooth(0,14,Math.abs(r.d-f.edge)),l=r.l
+      const r=f.toRoad(s.x,s.z,0),w=f.edge==null?0:1-smooth(0,14,Math.abs(r.d-f.edge)),l=r.l
       const roadY=w?roadPoint(f.edge,l,-.00117*l*l+.009).y:0
       this.car.position.set(x,mix(f.base+s.y+.009,roadY,w),z)
       this.car.rotation.set(w&&Math.atan(grade(f.edge))*w,-a,w&&Math.atan(bank(f.edge))*w,'YXZ')
@@ -433,7 +445,7 @@ export class Renderer {
       this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
       this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
     }
-    const brake=s.brakeLight??s.brake??0,light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895)
+    const brake=s.brakeLight??s.brake??0,light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895,this.u.night.value)
     this.car.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
     setCoat(this.car.params,s)
     this.car.updateAero?.(s)
@@ -536,7 +548,19 @@ export class Renderer {
     const speed=smooth(2,70,Math.abs(vel))
     const relAspect=clamp(1.57/aspect,1,2.4)
     if(cam.view?.enabled)cam.clearViewOffset()
-    if(s.walker&&!orbit){
+    if(s.walker&&!orbit&&this.avatar&&s.frame===this.neonZone?.frame){
+      // Third person in the neon district: shoulder camera behind the avatar.
+      const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.yaw+(glance?this.look.angle:0)
+      const t=this._av??=new T.Vector3()
+      t.set(x,f.base+w.y,z)
+      this.avatar.mesh.visible=true
+      // Baked model faces +z; the walker's yaw 0 heads along local -z.
+      this.avatar.pose(t,-yaw+Math.PI,w.pace||0,this.peopleTime.value)
+      const back=3.2,up=1.9
+      cam.position.set(x-Math.sin(yaw)*back,f.base+w.y+up,z+Math.cos(yaw)*back)
+      cam.fov=62;cam.near=.08
+      cam.lookAt(x+Math.sin(yaw)*2,f.base+w.y+1.35,z-Math.cos(yaw)*2)
+    }else if(s.walker&&!orbit){
       // On foot: eye height, a soft step bob, Q/E/B to look around.
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.yaw+(glance?this.look.angle:0)
       cam.position.set(x,f.base+w.y+1.64+Math.abs(Math.sin(w.step*1.9))*.035,z)
@@ -590,7 +614,8 @@ export class Renderer {
       if(this.camPrev){
         this.camOffPos=this.camPrev.pos.clone().sub(cam.position)
         this.camOffQ=this.camPrev.q.clone().multiply(cam.quaternion.clone().invert())
-        this.camBlend=1
+        // A restart teleports: cut, don't sweep across the map.
+        this.camBlend=this.camOffPos.length()<40?1:0
       }
       this.camZone=s.frame||null
     }
@@ -703,7 +728,10 @@ export class Renderer {
     // On the pad, the world streams from the car's road-projected distance,
     // so terrain and trees load gradually and nothing is built at the exit.
     // Porto Sera's gate sits on a chunk boundary: the city keeps the chunk before it.
-    const d=s.frame===padFrame?clamp(padFrame.toRoad(s.x,s.z,0).d,-240,1):s.frame?s.frame.edge-.5:s.d
+    if(this.avatar)this.avatar.mesh.visible=false
+    const d=s.frame===padFrame?clamp(padFrame.toRoad(s.x,s.z,0).d,-240,1):s.frame?(s.frame.edge??s.frame.d)-.5:s.d
+    // Night falls inside the neon district.
+    this.u.night.value=s.frame===neonFrame?1:0
     // The pad holds chunk 0 (its rear chunks reach the pad's far end), so the
     // set of loaded chunks does not change on the way out.
     this.stream(s.frame===padFrame?Math.max(d,0):d)
@@ -737,6 +765,23 @@ export class Renderer {
     // away they cost nothing per frame (no matrix walk, no posing).
     const nearCity=s.frame===cityFrame||!s.frame&&s.d>cityFrame.edge-2500
     const nearPad=s.frame===padFrame||!s.frame&&s.d<900
+    const nearNeon=s.frame===neonFrame
+    if(this.neon&&nearNeon!==this.nearNeon){
+      this.nearNeon=nearNeon
+      for(const o of [this.neon.root,this.neon.asphalt])nearNeon?this.scene.add(o):this.scene.remove(o)
+      if(nearNeon&&!this.people)this.people=loadPeople().then(data=>{
+        const extra={neonLight:this.neon.uniforms.neonLight,neonXform:this.neon.uniforms.neonXform,neonRect:this.neon.uniforms.neonRect,
+          peopleGlow:{value:1},peopleTime:this.peopleTime}
+        this.crowd=new Crowd(this.u,data,extra,this.neonDistrict.lanes,this.handheld?110:180)
+        this.neon.root.add(this.crowd.root)
+        this.avatar=new Avatar(this.u,data,extra)
+        this.scene.add(this.avatar.mesh)
+        this.force=true
+      }).catch(e=>console.warn('people',e))
+    }
+    if(nearNeon&&this.crowd){this.crowd.update(clamp(performance.now()/1000-(this.crowdT??0),0,.1))}
+    this.crowdT=performance.now()/1000
+    this.peopleTime.value=performance.now()/1000%10000
     if(this.city&&nearCity!==this.nearCity){this.nearCity=nearCity;for(const o of [this.city.root,this.city.streetMesh])nearCity?this.scene.add(o):this.scene.remove(o)}
     if(this.pad&&nearPad!==this.nearPad){this.nearPad=nearPad;for(const o of [this.pad.root,this.pad.asphalt,this.pad.cut])nearPad?this.scene.add(o):this.scene.remove(o)}
     if(this.city){

@@ -56,6 +56,7 @@ export function walkTick(s,control,dt){
   w.x+=sin(w.yaw)*pace*dt
   w.z-=cos(w.yaw)*pace*dt
   w.step+=abs(pace)*dt
+  w.pace=pace
   const hit=s.city.collide(w.x,w.z,.32,contact)
   if(hit){w.x+=hit.nx*hit.depth;w.z+=hit.nz*hit.depth}
   // The parked car is solid too: two circles along its body.
