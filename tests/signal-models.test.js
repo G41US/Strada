@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import * as T from 'three'
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
+import {CityWorld} from '../src/city-world.js'
+import {buildCity,CURB,ROAD} from '../src/city-map.js'
+import {NeonWorld} from '../src/neon-world.js'
+import {buildDistrict} from '../src/neon-district.js'
+
+// Use the actual GLBs and Three loader without a web server or a GPU.
+function localModels(t){
+  t.mock.method(GLTFLoader.prototype,'loadAsync',async function(path){
+    const data=await readFile(new URL('../public/'+path,import.meta.url))
+    return this.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')
+  })
+}
+
+function lenses(mesh,expected,face){
+  const {position,uv,tone,normal}=mesh.geometry.attributes
+  const lamps=new Map()
+  for(let i=0;i<position.count;i++){
+    if(tone.getW(i)!==7)continue
+    const id=uv.getY(i)
+    if(!lamps.has(id))lamps.set(id,new T.Box3())
+    lamps.get(id).expandByPoint(new T.Vector3().fromBufferAttribute(position,i))
+    assert.ok(normal.getZ(i)*face>0,'lens normal faces approaching traffic')
+  }
+  assert.deepEqual([...lamps.keys()].sort(),expected)
+  return expected.map(id=>lamps.get(id).getCenter(new T.Vector3()))
+}
+
+test('Porto Sera shares a double mast across every approach and keeps the pole on the corner',async t=>{
+  localModels(t)
+  const city=buildCity(),world=new CityWorld({},[],0)
+  await world.signalHeads(city)
+  const batches=world.root.children
+  assert.equal(new Set(batches.map(m=>m.geometry)).size,1)
+  const [red,amber,green]=lenses(batches[0],[0,1,2],-1)
+  assert.ok(red.y>amber.y&&amber.y>green.y)
+  const seen=new Set(),matrix=new T.Matrix4(),col=new T.Color()
+  for(const mesh of batches){
+    assert.ok(mesh.isInstancedMesh&&mesh.frustumCulled)
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,matrix)
+      mesh.getColorAt(i,col)
+      const pole=new T.Vector3().setFromMatrixPosition(matrix)
+      const junction=city.signals.find(s=>Math.abs(pole.x-s.x)<ROAD&&Math.abs(pole.z-s.z)<ROAD)
+      assert.ok(junction)
+      const dx=junction.x-pole.x,dz=junction.z-pole.z
+      for(const d of [dx,dz])assert.ok(Math.abs(Math.abs(d)-ROAD/2-.8)<.001)
+      assert.ok(Math.abs(pole.y-CURB)<.001)
+      const face=new T.Vector3(0,0,-1).transformDirection(matrix)
+      assert.ok(col.r===0?face.z*dz>6:col.r===1&&face.x*dx>6)
+      const head=green.clone().applyMatrix4(matrix)
+      assert.ok(Math.abs(col.r===0?head.x-junction.x:head.z-junction.z)<ROAD/4)
+      seen.add([pole.x,pole.z].join(','))
+    }
+  }
+  assert.equal(seen.size,city.signals.length*4)
+})
+
+test('Kabukicho keeps horizontal heads and walk signs on their assigned crossing phases',async t=>{
+  localModels(t)
+  const D=buildDistrict(),root=new T.Group()
+  await NeonWorld.prototype.dress.call({D,root,material:new T.ShaderMaterial()})
+  assert.equal(root.children.filter(o=>!o.isInstancedMesh).length,1)
+  for(const name of ['traffic_signal','ped_signal']){
+    const mesh=root.getObjectByName(name)
+    const places=D.props.filter(p=>p.name===name)
+    assert.equal(mesh.count,places.length)
+    const m=new T.Matrix4(),c=new T.Color()
+    places.forEach((p,i)=>{
+      mesh.getMatrixAt(i,m)
+      mesh.getColorAt(i,c)
+      assert.equal(c.r,p.group)
+      const expected=new T.Matrix4().makeRotationY(p.yaw).setPosition(p.x,p.y,p.z)
+      assert.ok(m.elements.every((v,k)=>Math.abs(v-expected.elements[k])<.001))
+    })
+    if(name==='traffic_signal'){
+      const [r,y,g]=lenses(mesh,[0,1,2],1)
+      assert.ok(r.x<y.x&&y.x<g.x)
+    }else{
+      const [stop,walk]=lenses(mesh,[3,4],1)
+      assert.ok(stop.y>walk.y)
+    }
+  }
+})

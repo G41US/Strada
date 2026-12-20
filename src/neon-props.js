@@ -1,6 +1,5 @@
-// Kaido's street furniture (signals, poles, lanterns, roof plant) merged into
-// one mesh in the district's own shader. Every material is a flat colour, so
-// each becomes a tone; lenses keep which signal group and lamp they are in uv.
+// Merge small props, instance repeated signal models. Material colours become
+// tones, with the signal group and lamp number passed to both shaders in vUv.
 import * as T from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 
@@ -54,4 +53,48 @@ export function propGeometry(parts,placements){
   g.setAttribute('tone',new T.BufferAttribute(tone,4))
   g.computeBoundingSphere()
   return g
+}
+
+export const propVertex=/*glsl*/`
+attribute vec4 tone;
+varying vec3 P,N,L;
+varying vec4 vTone;
+varying vec2 vUv;
+void main(){
+  L=position;vUv=uv;
+  mat4 m=modelMatrix;
+  #ifdef USE_INSTANCING
+  m=m*instanceMatrix;
+  #endif
+  #ifdef USE_INSTANCING_COLOR
+  vUv.x=instanceColor.r;
+  #endif
+  vec4 w=m*vec4(position,1.);
+  P=w.xyz;N=normalize(mat3(m)*normal);vTone=tone;
+  gl_Position=projectionMatrix*viewMatrix*w;
+}`
+
+// One copy of each model, split into spatial batches for frustum culling.
+// Each instance carries its traffic axis in the red channel (0 or 1).
+export function signalBatches(parts,placements,material,cellSize=Infinity){
+  const cells=new Map(),models=new Map()
+  for(const p of placements){
+    const key=[p.name,Math.floor(p.x/cellSize),Math.floor(p.z/cellSize)].join(':')
+    if(!cells.has(key))cells.set(key,[])
+    cells.get(key).push(p)
+  }
+  const meshes=[],m=new T.Matrix4(),axis=new T.Color()
+  for(const cell of cells.values()){
+    const name=cell[0].name
+    if(!models.has(name))models.set(name,propGeometry(parts,[{name,x:0,y:0,z:0,yaw:0,group:0}]))
+    const mesh=new T.InstancedMesh(models.get(name),material,cell.length)
+    mesh.name=name
+    cell.forEach((p,i)=>{
+      mesh.setMatrixAt(i,m.makeRotationY(p.yaw).setPosition(p.x,p.y,p.z))
+      mesh.setColorAt(i,axis.setRGB(p.group,0,0))
+    })
+    mesh.computeBoundingSphere()
+    meshes.push(mesh)
+  }
+  return meshes
 }

@@ -8,7 +8,7 @@ import * as T from 'three'
 import {common} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {shade} from './city-world.js'
-import {loadProps,propGeometry} from './neon-props.js'
+import {loadProps,propGeometry,propVertex,signalBatches} from './neon-props.js'
 import {neonFrame,HALF_X,HALF_Z,CURB,FIRST,STOREY,storeys} from './neon-district.js'
 
 const NEON=[[1,.18,.62],[.15,.9,1],[1,.82,.15],[.35,1,.35],[1,.25,.15],[.7,.35,1]]
@@ -26,17 +26,6 @@ vec3 neonGlow(vec3 w,float lift){
 }
 float nhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 `
-const vertexUV=/*glsl*/`
-attribute vec4 tone;
-varying vec3 P,N,L;
-varying vec4 vTone;
-varying vec2 vUv;
-void main(){
-  L=position;vUv=uv;
-  vec4 w=modelMatrix*vec4(position,1.);
-  P=w.xyz;N=normalize(mat3(modelMatrix)*normal);vTone=tone;
-  gl_Position=projectionMatrix*viewMatrix*w;
-}`
 // tone.w kinds: 0 lit colour, 1 facade (atlas tile, lit windows), 2 sign
 // (atlas cell, emissive), 3 shop front, 4 emissive colour, 5 paving.
 const districtFrag=/*glsl*/`
@@ -181,12 +170,12 @@ export class NeonWorld{
       neonRect:{value:new T.Vector4(-HALF_X,-HALF_Z,2*HALF_X,2*HALF_Z)},base:{value:neonFrame.base},signalTime:{value:0}}
     for(const k of ['facades','signTex','posterTex','shopTex','holoTex'])extra[k].value.wrapS=extra[k].value.wrapT=T.RepeatWrapping
     this.uniforms={...u,...extra}
-    const material=new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:vertexUV,fragmentShader:common+shade+districtFrag})
+    const material=new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:propVertex,fragmentShader:common+shade+districtFrag})
     this.material=material
     const scene=this.scenery(),mesh=new T.Mesh(scene,material)
     mesh.frustumCulled=false
     root.add(mesh)
-    const glow=new T.Mesh(this.glows(),new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:vertexUV,fragmentShader:common+glowFrag,
+    const glow=new T.Mesh(this.glows(),new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:propVertex,fragmentShader:common+glowFrag,
       transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}))
     glow.frustumCulled=false;glow.renderOrder=5
     root.add(glow)
@@ -226,7 +215,13 @@ export class NeonWorld{
   async dress(){
     const names=[...new Set(this.D.props.map(p=>p.name))]
     const parts=await loadProps(names)
-    const mesh=new T.Mesh(propGeometry(parts,this.D.props),this.material)
+    const signals=[],other=[]
+    for(const p of this.D.props){
+      if(p.name==='traffic_signal'||p.name==='ped_signal')signals.push(p)
+      else other.push(p)
+    }
+    for(const batch of signalBatches(parts,signals,this.material))this.root.add(batch)
+    const mesh=new T.Mesh(propGeometry(parts,other),this.material)
     mesh.frustumCulled=false
     this.root.add(mesh)
   }

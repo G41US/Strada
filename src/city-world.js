@@ -7,7 +7,7 @@ import {common} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {loadCityKit} from './city-kit.js'
 import {Motor} from './motor.js'
-import {loadProps,propGeometry} from './neon-props.js'
+import {loadProps,propVertex,signalBatches} from './neon-props.js'
 import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
 const V=T.Vector3
@@ -27,17 +27,6 @@ void main(){
   #endif
   vec4 w=m*vec4(position,1.);
   P=w.xyz;N=normalize(mat3(m)*normal);vTone=tone;
-  gl_Position=projectionMatrix*viewMatrix*w;
-}`
-const propVertex=/*glsl*/`
-attribute vec4 tone;
-varying vec3 P,N,L;
-varying vec4 vTone;
-varying vec2 vUv;
-void main(){
-  L=position;vUv=uv;
-  vec4 w=modelMatrix*vec4(position,1.);
-  P=w.xyz;N=normalize(mat3(modelMatrix)*normal);vTone=tone;
   gl_Position=projectionMatrix*viewMatrix*w;
 }`
 // Signal lenses keep city-traffic.js timing: 44 s, the last 3 s of green amber.
@@ -177,19 +166,16 @@ export class CityWorld{
     this.root.add(this.kit.root)
     this.signalHeads(city).catch(e=>console.warn('signals',e))
   }
-  // Real signal models (from Neon Kaido) on the far-right corner of every
-  // approach, the head turned upright Italian-style: red on top, green below.
+  // The double mast is rooted at the collision post. Its arm projects along
+  // +X and both heads face -Z, towards approaching right-hand traffic.
   async signalHeads(city){
-    const parts=await loadProps(['traffic_signal'])
-    const turn=new T.Matrix4().makeTranslation(4,5.45,0).multiply(new T.Matrix4().makeRotationZ(Math.PI/2)).multiply(new T.Matrix4().makeTranslation(-4,-5.45,0))
-    for(const q of parts.traffic_signal)if(q.name!=='Metal')q.geo.applyMatrix4(turn)
+    const parts=await loadProps(['porto_signal'])
     const place=[]
     // [corner x, corner z, signal group, driver's right x, z]; the arm reaches left over the lane.
     for(const s of city.signals)for(const [cx,cz,axis,rx,rz] of [[-1,1,0,-1,0],[1,-1,0,1,0],[1,1,1,0,1],[-1,-1,1,0,-1]])
-      place.push({name:'traffic_signal',x:s.x+cx*(ROAD/2+.8),y:CURB,z:s.z+cz*(ROAD/2+.8),yaw:Math.atan2(rz,-rx),group:axis})
-    const mesh=new T.Mesh(propGeometry(parts,place),new T.ShaderMaterial({uniforms:this.u,vertexShader:propVertex,fragmentShader:common+grid+shade+propFrag}))
-    mesh.frustumCulled=false
-    this.root.add(mesh)
+      place.push({name:'porto_signal',x:s.x+cx*(ROAD/2+.8),y:CURB,z:s.z+cz*(ROAD/2+.8),yaw:Math.atan2(rz,-rx),group:axis})
+    const material=new T.ShaderMaterial({uniforms:this.u,vertexShader:propVertex,fragmentShader:common+grid+shade+propFrag})
+    for(const mesh of signalBatches(parts,place,material,2*PITCH))this.root.add(mesh)
   }
   material(body){
     return new T.ShaderMaterial({uniforms:this.u,vertexShader:vertex,fragmentShader:common+grid+shade+body})
