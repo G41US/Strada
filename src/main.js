@@ -31,7 +31,7 @@ const loader=document.getElementById('load')
 const saveKey='strada-passo-sera-1'
 function settings(){
   const p={
-    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:profiles.length-1,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:profiles.length-1,dynamic:true,frameLimit:0,traffic:true,hands:true,concept:false,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
     ultra:true,muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
   }
@@ -98,7 +98,7 @@ export class Strada {
     this.workTimer=new WorkTimer(game.r.getContext())
     const sample=this.audio.surfaceMaps(game.rig.u,game.r,game.funivia?.run)
       .then(()=>{this.state.sampleWater=game.trails.sample=this.audio.sonic.water})
-    if(this.prefs.car)await this.select(this.prefs.car)
+    if(this.prefs.car||this.prefs.concept)await this.select(this.prefs.car,this.prefs.concept)
     else this.applyDesign()
     this.applyPrefs()
     this.state.cityMap=game.cityMap
@@ -238,8 +238,10 @@ export class Strada {
     this.applyPrefs()
     if(zone&&!this.state.pair&&this.game.padZone)enterZone(this.state,zone==='pad'?this.game.padZone:this.game.cityZone,{...(zone==='pad'?padSpawn:citySpawn)})
   }
-  async select(id){
-    if(id===this.state.carId||(this.state.competing||this.state.racing)&&this.state.started)return
+  async select(id,concept=false){
+    concept=!!concept&&id===1
+    if(id===this.state.carId&&concept===!!this.game.concept||(this.state.competing||this.state.racing)&&this.state.started)return
+    this.game.concept=this.prefs.concept=concept
     await this.game.changeCar(id,this.prefs.paints[id])
     this.state.select(id)
     this.prefs.car=id

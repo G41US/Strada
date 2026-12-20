@@ -1,0 +1,9 @@
+# Credits
+
+- **Concetto** body: "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH,
+  from the Khronos glTF Sample Assets, licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted to Strada's car
+  format: geometry only, re-materialled with Strada's car finishes, logos and textures removed,
+  rescaled to the Falco R wheelbase.
+- **Neon Kaido** (`/kaido/`): the cybercity project by xikhar (github.com/xikhar/cybercity),
+  ISC licence, hosted unchanged apart from loading its files from a subfolder.

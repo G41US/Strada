@@ -20,6 +20,9 @@ export const colours=[
   ['Titanium','#626a76'],['Vermilion','#ab1e0a'],['Giallo','#f2a218'],['Alpine','#0e5148'],
   ['Porcelain','#d6d3cc'],['Midnight','#15191f'],['Riviera','#184e8a'],['Barolo','#6f1223'],
 ]
+// Extra bodies on an existing chassis (file id % 3 gives the chassis):
+// 7 is the Concetto, a converted concept car on the Falco R underpinnings.
+export const bodies={7:'Concetto'}
 export function paint(p){
   const rgb=typeof p==='string'?p:colours[p][1]
   return new T.Color(rgb).convertLinearToSRGB()
@@ -52,7 +55,7 @@ export async function vehicleData(id,lite=false){
     return g
   }
   const variant=id
-  const label=localVehicles[id-3]??lineup[id]?.name
+  const label=bodies[id]??localVehicles[id-3]??lineup[id]?.name
   return prepareCalipers({id:id%3,variant,label,lite,offset,radius,frontRadius,rear,front,tail,body:group(),wheel:group()})
 }
 const vertexShader=/*glsl*/`

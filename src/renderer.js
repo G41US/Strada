@@ -282,7 +282,9 @@ export class Renderer {
       .finally(()=>this.models.delete(id)))
     return this.models.get(id)
   }
-  async changeCar(id,tint=lineup[id].tint){
+  async changeCar(chassis,tint=lineup[chassis].tint){
+    // The Concetto body rides on the Falco R chassis (id 1).
+    const id=chassis===1&&this.concept?7:chassis
     if(!this.data[id])await this.model(id)
     prepareCoachView(this.data[id])
     this.crashes?.reset()
@@ -315,7 +317,7 @@ export class Renderer {
       car.shell.add(z)
       car.cover=z
       // The puddle pass only needs a lighter silhouette.
-      const reflector=new Motor(this.trafficData[id],this.u,common,tint)
+      const reflector=new Motor(this.trafficData[id]??this.data[id],this.u,common,tint,this.data[0])
       reflector.traverse(o=>o.layers.set(8))
       reflector.renderOrder=-38
       pair={car,reflector}
