@@ -92,7 +92,9 @@ export class Engine {
     window.__engine = this;
     window.__ctx = this.ctx;
 
-    await this.precompile(onProgress);
+    // Compiling all ~1,400 pipelines up front locks Intel and Apple GPUs at
+    // pipeline 399 for minutes. Compile on first use instead; ?precompile=1 restores it.
+    if (new URLSearchParams(location.search).has('precompile')) await this.precompile(onProgress);
   }
 
   // Compile every pipeline the game will use, asynchronously and in parallel, before the first frame.
