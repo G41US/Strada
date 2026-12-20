@@ -19,9 +19,8 @@ const fail = () => {
 };
 engine.renderer.backend?.device?.lost?.then(() => fail());
 const warm = (async () => { for (let i = 0; i < 2; i++) { engine.postfx.render(); await new Promise((r) => requestAnimationFrame(r)); } })();
-const ok = await Promise.race([warm.then(() => true), new Promise((r) => setTimeout(() => r(false), 20000))]);
-if (!ok) fail();
-else {
-  loading.classList.add('done');
-  engine.start();
-}
+// First frames now compile their shaders, which can take a while on a laptop
+// GPU: wait for them, and only report failure if the GPU device is lost.
+await warm;
+loading.classList.add('done');
+engine.start();
