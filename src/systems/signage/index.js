@@ -30,7 +30,7 @@ export default {
 
     const faces = new Batch({ tint: 3, sp: 4, back: 3, luv: 4 });
     const housing = new Batch({ col: 3, mr: 2 });
-    const pool = new LightPool(scene, ctx.quality === 'low' ? 96 : 190);
+    const pool = new LightPool(scene, ctx.perf?.lights ?? 190);
     state.pool = pool;
     const rnd = mulberry32(20771);
     const sb = new SignBuilder(L, faces, housing, pool, rnd);

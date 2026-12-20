@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, normalView, metalness, roughness, velocity, vec2, vec3, vec4, float, uniform,
   packNormalToRGB, unpackRGBToNormal, sample, renderOutput, screenUV, time, hash, mix, smoothstep, length,
-  max, min, exp, dot, luminance, Fn, clamp, pow, abs, floor, fract, cameraViewMatrix, agxToneMapping, materialReference,
+  max, min, exp, dot, luminance, Fn, clamp, pow, abs, floor, fract, cameraViewMatrix, agxToneMapping, materialReference, convertToTexture,
 } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -49,6 +49,9 @@ export class PostFX {
     pipeline.outputColorTransform = false;
 
     const scenePass = pass(scene, camera);
+    // Lighter presets draw below display resolution; a sharpen pass at the end
+    // restores edge crispness before the browser scales the canvas up.
+    const sceneScale = Math.min(1, this.ctx?.perf?.ratio ?? 1);
     // Transparent objects (rain, mist, glows) must NOT overwrite the G-buffer attachments, otherwise SSR/TRAA use
     // their normals/roughness against the opaque depth and smear. Write alpha=1 for opaque, 0 for transparent and
     // blend those attachments with NormalBlending (opaque overwrites, transparent keeps what's underneath).
@@ -91,8 +94,8 @@ export class PostFX {
       reflectNonMetals: true,
       camera,
     });
-    ssrPass.resolutionScale = 0.5;
-    ssrPass.quality.value = 0.5;
+    ssrPass.resolutionScale = this.ctx?.perf?.ssr ?? 0.5;
+    ssrPass.quality.value = (this.ctx?.perf?.ssr ?? 0.5) < 0.5 ? 0.35 : 0.5;
     ssrPass.maxDistance.value = 140;
     ssrPass.thickness.value = 0.12;
     ssrPass.intensity.value = 1.0;
@@ -204,7 +207,23 @@ export class PostFX {
       return vec4(max(c, vec3(0)), 1.0);
     })();
 
-    pipeline.outputNode = grade;
+    // Contrast-adaptive sharpen when the scene was drawn at reduced resolution.
+    if (sceneScale < 1) {
+      const src = convertToTexture(grade);
+      const sharp = Fn(() => {
+        const px = vec2(1).div(vec2(src.size(0)));
+        const c = src.sample(screenUV).rgb;
+        const n = src.sample(screenUV.add(vec2(0, px.y))).rgb, s = src.sample(screenUV.sub(vec2(0, px.y))).rgb;
+        const e = src.sample(screenUV.add(vec2(px.x, 0))).rgb, w = src.sample(screenUV.sub(vec2(px.x, 0))).rgb;
+        const lo = min(min(min(n, s), min(e, w)), c), hi = max(max(max(n, s), max(e, w)), c);
+        // CAS-style weight: less sharpening where local contrast is already high.
+        const amp = clamp(min(lo, vec3(1).sub(hi)).div(max(hi, vec3(1e-4))), 0.0, 1.0).sqrt();
+        const k = amp.mul(float(-0.16 - 0.08 * (1 - sceneScale)));
+        const r = c.add(n.add(s).add(e).add(w).mul(k)).div(float(1).add(k.mul(4)));
+        return vec4(clamp(r, 0.0, 1.0), 1.0);
+      })();
+      pipeline.outputNode = sharp;
+    } else pipeline.outputNode = grade;
 
     this.pipeline = pipeline;
     this.scenePass = scenePass;

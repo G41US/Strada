@@ -16,7 +16,7 @@ export default {
   async init(ctx) {
     const { scene, renderer, camera } = ctx;
     const q = ctx.quality;
-    const scale = q === 'low' ? 0.35 : q === 'medium' ? 0.6 : 1.0;
+    const scale = ctx.perf?.rain ?? 1.0;
 
     if (new URLSearchParams(location.search).get('wxtest')) {
       const { buildTestScene } = await import('./testscene.js');

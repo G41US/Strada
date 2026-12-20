@@ -7,7 +7,7 @@ import { VatOutfit, VAT_MAP } from './vat.js';
 import { Population } from './agents.js';
 
 const NEAR_R = 34;        // skinned radius
-const MAX_SKINNED = 40;   // simultaneous skinned NPCs
+let MAX_SKINNED = 40;   // simultaneous skinned NPCs (set from the quality preset)
 const FAR_R = 170;        // VAT radius
 const VAT_MAX = 260;      // per-outfit instance cap
 
@@ -16,6 +16,7 @@ const _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vect
 
 export default {
   async init(ctx) {
+    MAX_SKINNED = ctx.perf?.skinned ?? 40;
     this.ctx = ctx;
     const lib = new CharacterLibrary(ctx);
     this.lib = lib;

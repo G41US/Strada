@@ -1,3 +1,4 @@
+import { perfFor, defaultQuality } from './perf.js';
 import { MOBILE } from './mobile.js';
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -16,15 +17,15 @@ export class Engine {
     const qs = new URLSearchParams(location.search);
     this.shot = qs.get('shot');
     this.shotFrames = parseInt(qs.get('frames') || '90', 10);
-    // Saved in-game choice, else ultra (low on phones).
-    this.quality = qs.get('q') || (() => { try { return localStorage.getItem('nk.quality'); } catch { return null; } })() || (MOBILE ? 'low' : 'ultra');
+    // URL, then the saved in-game choice; otherwise picked from the GPU in init().
+    this.quality = qs.get('q') || (() => { try { return localStorage.getItem('nk.quality'); } catch { return null; } })() || null;
   }
 
   async init(systems, onProgress = () => {}) {
+    this.quality ??= await defaultQuality(MOBILE);
+    this.perf = perfFor(this.quality);
     const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
-    // Render resolution is the main cost on laptop and phone GPUs: it follows the quality preset.
-    const res = { low: .6, medium: .8, high: 1, ultra: 1.5 }[this.quality] ?? 1.5;
-    renderer.setPixelRatio(this.shot ? 1 : Math.min(window.devicePixelRatio, res));
+    renderer.setPixelRatio(this.shot ? 1 : Math.min(window.devicePixelRatio, this.perf.ratio));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.NoToneMapping; // tone mapping is done in PostFX
     renderer.shadowMap.enabled = true;
@@ -56,6 +57,7 @@ export class Engine {
       input: new Input(renderer.domElement, !!this.shot),
       isShot: !!this.shot,
       quality: this.quality,
+      perf: this.perf,
       // Global weather state shared by materials/particles/audio. Systems read these values each frame.
       weather: { rain: 1.0, wetness: 1.0, wind: new THREE.Vector2(0.6, -0.25), lightning: 0 },
       // Uniform-style shared time for TSL shaders: import { time } from 'three/tsl' is also available.

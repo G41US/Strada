@@ -1,6 +1,6 @@
 // Persistent user settings (localStorage). Quality preset is consumed by the engine via ?q=<preset>.
 const KEY = 'nk.settings.v1';
-export const QUALITY_PRESETS = ['low', 'medium', 'high', 'ultra'];
+export const QUALITY_PRESETS = ['low', 'medium', 'laptop', 'high', 'ultra'];
 
 const DEFAULTS = {
   quality: 'ultra',
