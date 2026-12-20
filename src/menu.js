@@ -515,6 +515,7 @@ export class Menu {
     }
     // Neon Kaido is its own WebGPU game, hosted beside Strada.
     if(name==='kaidoNow'){app.enterZone('neon');return}
+    if(name==='appUpdate'){globalThis.StradaApp?.checkUpdate();return}
     if(name==='padNow'||name==='cityNow'){app.enterZone(name==='padNow'?'pad':'city');return}
     if(name==='trialNow'){app.restart(0,'trial');return}
     if(name==='freeNow'){app.restart(0,'drive');return}

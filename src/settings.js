@@ -60,7 +60,8 @@ export function preferenceRows(app,labels,group){
   const p=app.prefs
   const tabs='<div class="settingTabs" role="group" aria-label="Settings categories">'+
     groups.map(([title],i)=>'<button data-action="tab-'+i+'" aria-pressed="'+(i===group)+'">'+title+'</button>').join('')+'</div>'
-  const items=groups[group][1].map(([key,title,help])=>{
+  // The Android app is always full screen, so its row gives way to App update.
+  const items=groups[group][1].filter(([key])=>!(globalThis.StradaApp&&key==='fullscreen')).map(([key,title,help])=>{
     const action='set-'+key
     const blocked=lockReason(app,key)
     let control,extra=''
@@ -78,6 +79,9 @@ export function preferenceRows(app,labels,group){
     }
     return '<button class="row" data-action="'+action+'"'+extra+(blocked?' aria-disabled="true"':'')+'><span>'+title+'</span>'+control+'</button>'
   })
+  // Inside the Android app: its version and an update check, under Video.
+  const native=globalThis.StradaApp
+  if(native&&group===0)items.push('<button class="row" data-action="appUpdate"><span>App update</span><span class="end options"><b>v'+native.version()+'</b></span></button>')
   return tabs+'<nav class="setList" aria-label="'+groups[group][0]+'">'+items.join('')+'</nav><p class="optionHelp"></p>'
 }
 export function adjustVolume(menu,target,commit){

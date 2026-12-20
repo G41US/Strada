@@ -1,0 +1,45 @@
+name: Android app
+on:
+  push:
+    branches: [city]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Signing key
+        id: key
+        env: {STRADA_KEYSTORE: '${{ secrets.STRADA_KEYSTORE }}'}
+        run: |
+          if [ -z "$STRADA_KEYSTORE" ]; then echo "No STRADA_KEYSTORE secret: building a test copy only"; echo "ok=" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "$STRADA_KEYSTORE" | base64 -d > "$RUNNER_TEMP/strada.jks"
+          echo "ok=1" >> "$GITHUB_OUTPUT"
+      - name: Test build (no key yet)
+        if: steps.key.outputs.ok == ''
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+      - name: Build
+        if: steps.key.outputs.ok == '1'
+        working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/strada.jks
+          KEY_PASS: ${{ secrets.STRADA_KEY_PASS }}
+        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
+      - if: steps.key.outputs.ok == '1'
+        run: cp android/app/build/outputs/apk/release/app-release.apk Strada.apk
+      - if: steps.key.outputs.ok == '1'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-v${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Strada 1.${{ github.run_number }}
+          files: Strada.apk
+          make_latest: true
