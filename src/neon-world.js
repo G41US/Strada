@@ -9,7 +9,7 @@ import {common} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {shade} from './city-world.js'
 import {loadProps,propGeometry} from './neon-props.js'
-import {neonFrame,HALF_X,HALF_Z,CURB} from './neon-district.js'
+import {neonFrame,HALF_X,HALF_Z,CURB,FIRST,STOREY,storeys} from './neon-district.js'
 
 const NEON=[[1,.18,.62],[.15,.9,1],[1,.82,.15],[.35,1,.35],[1,.25,.15],[.7,.35,1]]
 const WORDS=['カラオケ','ホテル','ラーメン','パチンコ','居酒屋','BAR 24h','クラブ','焼肉']
@@ -72,6 +72,14 @@ void main(){
     c=texture2D(shopTex,uv).rgb*(.35+.9*night);
   }else if(kind<4.5){
     c=vTone.rgb;
+  }else if(kind>8.5){
+    // Glass: dark by day with a sky sheen, rooms lit at random after dark.
+    vec3 v=normalize(cameraPosition-P);
+    float fres=pow(1.-max(0.,dot(n,v)),3.);
+    vec2 cell=vec2(floor(vUv.x/2.3),vUv.y);
+    float h=nhash(cell+vTone.g);
+    vec3 room=h>.5?mix(vec3(1.,.74,.45),vec3(.6,.8,1.),step(.85,h))*(.4+.6*nhash(cell*1.3)):vec3(0.);
+    c=vec3(.025,.03,.036)+mist*(.12+.5*fres)*(1.-night)+room*night+glow*.2;
   }else if(kind>7.5){
     // Lantern paper and andon: lit from inside after dark.
     c=lit(vTone.rgb,n,P,.1)+vTone.rgb*(glow+1.6*night);
@@ -194,6 +202,7 @@ export class NeonWorld{
           const id=Math.floor(r()*lite.length),car=new Motor(lite[id],u,common,Math.floor(r()*8))
           car.position.set(side*4.6,0,z+(r()-.5)*2);car.rotation.y=side>0?0:Math.PI
           car.pose(0,0,0,0,0,0,0)
+          car.traverse(o=>o.layers.set(5))
           root.add(car);this.parked.push({x:side*4.6,z:car.position.z,yaw:side>0?0:Math.PI})
         }
       }
@@ -204,6 +213,7 @@ export class NeonWorld{
     this.moving??=[]
     while(this.moving.length<cars.length){
       const t=cars[this.moving.length],car=new this.Motor(this.lite[t.id],this.u,common,t.tint)
+      car.traverse(o=>o.layers.set(5))
       this.moving.push(car);this.root.add(car)
     }
     cars.forEach((t,i)=>{
@@ -219,6 +229,47 @@ export class NeonWorld{
     const mesh=new T.Mesh(propGeometry(parts,this.D.props),this.material)
     mesh.frustumCulled=false
     this.root.add(mesh)
+  }
+  // Real depth on the street face: floor ledges and recessed glass (ribbon
+  // offices), sills and heads round punched windows, or flats with
+  // balconies. A plain wall skin covers the procedural windows behind.
+  facade(B,b){
+    const z=b.axis==='z',n=z?[b.face>0?-1:1,0,0]:[0,0,b.face>0?-1:1]
+    const wall=z?(b.face>0?b.x0:b.x1):(b.face>0?b.z0:b.z1)
+    const a0=z?b.z0:b.x0,len=(z?b.z1:b.x1)-a0
+    // World point at distance s along the face, height y, out metres in front.
+    const at=(s,y,out)=>z?[wall+n[0]*out,y,a0+s]:[a0+s,y,wall+n[2]*out]
+    const slab=(s0,s1,y0,y1,o0,o1,t)=>{const p=at(s0,y0,o0),q=at(s1,y1,o1);B.box(Math.min(p[0],q[0]),y0,Math.min(p[2],q[2]),Math.max(p[0],q[0]),y1,Math.max(p[2],q[2]),t)}
+    // A quad on the face plane, offset out, counter-clockwise seen from outside.
+    const flip=z?b.face>0:b.face<0
+    const pane=(s0,s1,y0,y1,out,t,u0=0,v=0)=>{
+      const A=at(flip?s0:s1,y0,out),Bq=at(flip?s1:s0,y0,out),C=at(flip?s1:s0,y1,out),D=at(flip?s0:s1,y1,out)
+      const uA=flip?u0:u0+s1-s0,uB=flip?u0+s1-s0:u0
+      B.quad(A,Bq,C,D,n,t,[[uA,v],[uB,v],[uB,v],[uA,v]])
+    }
+    const skin=[b.tile,b.seed,1,1],ledge=[.2,.2,.21,0],glass=[0,b.seed,0,9],dark=[.11,.115,.12,0]
+    pane(0,len,FIRST,b.h,.01,skin)
+    const floors=storeys(b.h)
+    for(let f=0;f<floors;f++){
+      const y=FIRST+f*STOREY
+      if(b.style==='ribbon'){
+        slab(0,len,y,y+1,0,.35,skin)
+        pane(.5,len-.5,y+1,y+STOREY,.02,glass,0,f)
+      }else if(b.style==='balcony'){
+        pane(.4,len-.4,y+.2,y+2.6,.02,glass,0,f)
+        slab(.3,len-.3,y,y+.2,0,1.2,ledge)
+        slab(.3,len-.3,y+.2,y+1.15,1.12,1.2,dark)
+      }else{
+        const bays=Math.max(1,Math.round(len/2.8)),bay=len/bays
+        for(let k=0;k<bays;k++){
+          const s0=k*bay+(bay-1.3)/2
+          pane(s0,s0+1.3,y+.9,y+2.5,.02,glass,k*2.3,f)
+          slab(s0-.1,s0+1.4,y+.78,y+.9,0,.14,ledge)
+          slab(s0-.05,s0+1.35,y+2.5,y+2.62,0,.08,ledge)
+        }
+      }
+    }
+    slab(-.2,len+.2,b.h-.5,b.h,0,.35,ledge)
   }
   // Top-down light map: each sign, shop and lamp paints a soft pool.
   lightMap(){
@@ -261,6 +312,7 @@ export class NeonWorld{
       const tone=[b.tile,b.seed,0,1],roof=[.05,.05,.06,0]
       B.box(b.x0,-.6,b.z0,b.x1,b.h,b.z1,tone,roof)
       if(b.end)continue
+      this.facade(B,b)
       // Shop front: 3.8 m tall panel just proud of the street face.
       const shop=[b.shop,0,0,3]
       const len=b.axis==='z'?b.z1-b.z0:b.x1-b.x0,inset=.6

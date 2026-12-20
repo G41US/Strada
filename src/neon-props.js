@@ -24,7 +24,7 @@ export async function loadProps(names){
       if(!geo.attributes.normal)geo.computeVertexNormals()
       const m=o.material,name=m.name,kind=kindOf(name)
       const c=kind===7||kind===4?(m.emissive?.getHex()?m.emissive:m.color):m.color
-      parts[n].push({geo,kind,rgb:[c.r,c.g,c.b],lens:LENS[name]??0})
+      parts[n].push({geo,kind,name,rgb:[c.r,c.g,c.b],lens:LENS[name]??0})
     })
   }))
   return parts

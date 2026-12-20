@@ -23,6 +23,9 @@ export const neonFrame={
 
 // Street plan (metres). Avenue along z, cross streets along x, one alley.
 export const AVE=6,WALK=4.5,CURB=.15
+// Upper storeys start above the shops.
+export const FIRST=4.5,STOREY=3.3
+export const storeys=h=>Math.max(1,Math.floor((h-FIRST-1)/STOREY))
 export const CROSS=[-70,70],CROSS_HALF=5,CROSS_WALK=3
 export const ALLEY={z:0,half:2.4,x0:-70,x1:-AVE-WALK}
 const END=212,FRONT=AVE+WALK,DEPTH=27,SIDE=132
@@ -53,7 +56,9 @@ export function buildDistrict(){
       const lot=axis==='z'?
         {x0:face<0?front-depth:front,x1:face<0?front:front+depth,z0:p,z1:p+w}:
         {x0:p,x1:p+w,z0:face<0?front-depth:front,z1:face<0?front:front+depth}
-      buildings.push({...lot,h,axis,face,tile:Math.floor(r()*8),shop:Math.floor(r()*6),seed:r()*100})
+      // Facade style: office ribbons, a punched grid, or flats with balconies.
+      const style=r()<.4?'ribbon':r()<.55?'balcony':'punched'
+      buildings.push({...lot,h,axis,face,tile:Math.floor(r()*8),shop:Math.floor(r()*6),seed:r()*100,style})
       p+=w
     }
   }
@@ -153,6 +158,16 @@ export function buildDistrict(){
     if(r()<.3){
       const t=.2+r()*.6,a=b.axis==='z'?[b.face>0?b.x0-.7:b.x1+.7,b.z0+(b.z1-b.z0)*t]:[b.x0+(b.x1-b.x0)*t,b.face>0?b.z0-.7:b.z1+.7]
       put('andon',a[0],CURB,a[1],r()*6.28)
+    }
+    // Outdoor AC units: on balconies, or bracketed under punched windows.
+    if(b.style!=='ribbon'){
+      const len=b.axis==='z'?b.z1-b.z0:b.x1-b.x0,floors=storeys(b.h),nx=b.axis==='z'?(b.face>0?-1:1):0,nz=b.axis==='z'?0:(b.face>0?-1:1)
+      const wx=b.axis==='z'?(b.face>0?b.x0:b.x1):0,wz=b.axis==='z'?0:(b.face>0?b.z0:b.z1)
+      const out=b.style==='balcony'?.75:.2,y0=b.style==='balcony'?.2:.25
+      for(let f=0;f<floors;f++)if(r()<.55){
+        const t=.15+r()*.7,along=(b.axis==='z'?b.z0:b.x0)+len*t
+        put('ac_unit',b.axis==='z'?wx+nx*out:along,FIRST+f*STOREY+y0,b.axis==='z'?along:wz+nz*out,Math.atan2(nx,nz))
+      }
     }
     const roof=['ac_unit','ac_unit','water_tank','panel_tank']
     for(let k=0,n=1+Math.floor(r()*2.6);k<n;k++)

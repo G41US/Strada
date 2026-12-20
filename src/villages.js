@@ -110,6 +110,10 @@ export function villageSurface(u,atlas,shelter){
           vec3 glassSky=mix(texture2D(luce,pano).rgb,texture2D(tramonto,pano).rgb,dusk);
           sky+=glassSky*(.131+.217*sat(R.y))*smoothstep(-.13,.185,R.y);
           vec3 inside=vec3(.758,.436,.154)*(tile==11.?.231+.634*dusk:dusk*occupied);
+          // Free-roam nights: about half the windows have someone home.
+          vec2 room=floor(vec2(P.x+P.z,P.y)/vec2(2.6,3.3));
+          float home=step(.5,fract(sin(dot(room,vec2(12.99,78.23)))*43758.55));
+          inside+=vec3(1.,.68,.36)*night*home*(1.-occupied)*.85*float(tile!=11.);
           col+=(sky+inside)*(1.-im.a);
           col+=max(0.,.425-im.a)*.561*wall;
         }

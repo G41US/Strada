@@ -26,6 +26,7 @@ export class PadWorld{
     root.add(new T.Mesh(this.markings(),material))
     this.cars=drifters.cars.map(c=>{
       const car=new Motor(lite[c.id],u,common,c.tint)
+      car.traverse(o=>o.layers.set(5))
       root.add(car)
       return car
     })

@@ -54,7 +54,7 @@ import {loadFunivia} from './funivia.js'
 import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
-import {buildCity,HALF} from './city-map.js'
+import {buildCity,HALF,CURB} from './city-map.js'
 import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
 import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame} from './city-link.js'
@@ -564,8 +564,8 @@ export class Renderer {
     const speed=smooth(2,70,Math.abs(vel))
     const relAspect=clamp(1.57/aspect,1,2.4)
     if(cam.view?.enabled)cam.clearViewOffset()
-    if(s.walker&&!orbit&&this.avatar&&s.frame===this.neonZone?.frame){
-      // Third person in the neon district: shoulder camera behind the avatar.
+    if(s.walker&&!orbit&&this.avatar&&(s.frame===this.neonZone?.frame||s.frame===cityFrame)){
+      // Third person on foot in the towns: shoulder camera behind the avatar.
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.yaw+(glance?this.look.angle:0)
       const t=this._av??=new T.Vector3()
       t.set(x,f.base+w.y,z)
@@ -741,6 +741,12 @@ export class Renderer {
   }
   // Porto Sera and Kabukichō-9 run a 12-minute day: day, sunset, night, dawn.
   // Porto Sera starts at the sunset the road ends in; the neon district at night.
+  // One avatar for every town, made with whichever crowd loads first.
+  addAvatar(data,extra){
+    if(this.avatar)return
+    this.avatar=new Avatar(this.u,data,extra)
+    this.scene.add(this.avatar.mesh)
+  }
   dayCycle(s){
     if(s.frame!==cityFrame&&s.frame!==neonFrame){this.dayZone=null;return null}
     const now=performance.now()/1000
@@ -797,13 +803,12 @@ export class Renderer {
       this.nearNeon=nearNeon
       for(const o of [this.neon.root,this.neon.asphalt])nearNeon?this.scene.add(o):this.scene.remove(o)
       if(nearNeon&&!this.people)this.neon.dress().catch(e=>console.warn('props',e))
-      if(nearNeon&&!this.people)this.people=loadPeople().then(data=>{
+      if(nearNeon&&!this.people)this.people=(this.peopleData??=loadPeople()).then(data=>{
         const extra={neonLight:this.neon.uniforms.neonLight,neonXform:this.neon.uniforms.neonXform,neonRect:this.neon.uniforms.neonRect,
           peopleGlow:{value:1},peopleTime:this.peopleTime}
         this.crowd=new Crowd(this.u,data,extra,this.neonDistrict.lanes,this.handheld?110:180)
         this.neon.root.add(this.crowd.root)
-        this.avatar=new Avatar(this.u,data,extra)
-        this.scene.add(this.avatar.mesh)
+        this.addAvatar(data,extra)
         this.force=true
       }).catch(e=>console.warn('people',e))
     }
@@ -824,6 +829,22 @@ export class Renderer {
       flatGround(s.frame?s.frame.base:null)
       const p=this.car.position,[x,z]=s.frame===cityFrame?[s.x,s.z]:toLocal(p.x,p.z)
       if(nearCity)this.city.update({x,z},performance.now()/1000)
+      if(s.frame===cityFrame&&!this.cityPeople)this.cityPeople=(this.peopleData??=loadPeople()).then(data=>{
+        // Porto Sera's pavements: a lane round each block, 1.3 m in from the kerb.
+        const lanes=[],lane=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0);lanes.push({x0,z0,x1,z1,length:len,nx:(z1-z0)/len,nz:-(x1-x0)/len,y:CURB})}
+        for(const b of this.cityMap.blocks){
+          const i=1.3;lane(b.x0+i,b.z0+i,b.x1-i,b.z0+i);lane(b.x1-i,b.z0+i,b.x1-i,b.z1-i);lane(b.x1-i,b.z1-i,b.x0+i,b.z1-i);lane(b.x0+i,b.z1-i,b.x0+i,b.z0+i)
+        }
+        const dark=new T.DataTexture(new Uint8Array(4),1,1);dark.needsUpdate=true
+        const extra={neonLight:{value:dark},neonXform:{value:new T.Vector4(0,0,1,0)},neonRect:{value:new T.Vector4(0,0,1,1)},peopleGlow:{value:0},peopleTime:this.peopleTime}
+        this.cityCrowd=new Crowd(this.u,data,extra,lanes,this.handheld?90:150)
+        this.city.root.add(this.cityCrowd.root)
+        this.addAvatar(data,extra)
+      }).catch(e=>console.warn('people',e))
+      if(nearCity&&this.cityCrowd){
+        const w=s.walker
+        this.cityCrowd.update(step,clock,w?{x:w.x,z:w.z}:{x,z},140)
+      }
       if(nearPad)this.pad.update()
     }
     this.activeFrame=s.frame

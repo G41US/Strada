@@ -89,6 +89,7 @@ export class Crowd{
     this.root=new T.Group();this.root.name='Crowd'
     this.models=data.meta.models.map(info=>model(info,data.buf,u,extra))
     this.agents=[]
+    this.lanes=lanes.filter(l=>l.signal==null)
     // A few walkers for every zebra, waiting on the kerb for the walk man.
     const zebras=lanes.filter(l=>l.signal!=null)
     lanes=lanes.filter(l=>l.signal==null)
@@ -118,14 +119,29 @@ export class Crowd{
     this.m=new T.Matrix4();this.q=new T.Quaternion();this.v=new T.Vector3();this.one=new T.Vector3(1,1,1);this.up=new T.Vector3(0,1,0)
     this.update(0)
   }
+  inReach(a,p,reach){
+    const L=a.lane,x=L.x0+(L.x1-L.x0)*a.t,z=L.z0+(L.z1-L.z0)*a.t
+    return (x-p.x)**2+(z-p.z)**2<reach*reach
+  }
+  move(a,p,reach){
+    for(let k=0;k<8;k++){
+      const L=this.lanes[Math.floor(Math.random()*this.lanes.length)]
+      const t=Math.random(),x=L.x0+(L.x1-L.x0)*t,z=L.z0+(L.z1-L.z0)*t,d=Math.hypot(x-p.x,z-p.z)
+      // Out of sight distance first, so nobody pops in under the camera.
+      if(d<reach*.7&&d>reach*.12){a.lane=L;a.t=t;return}
+    }
+  }
   // Switch one walker between the walk and idle loops.
   clip(a,idle){
     const mesh=this.meshes[a.model],c=this.models[a.model].clips[idle?'idle':'walk'],attr=mesh.geometry.attributes.anim
     attr.array.set([c.start,c.frames,idle?c.period:c.period*1.36/a.speed,a.phase],a.slot*4);attr.needsUpdate=true
   }
-  update(dt,time=0){
+  update(dt,time=0,player=null,reach=0){
     const {m,q,v,one,up}=this
     for(const a of this.agents){
+      // A big town keeps its walkers around the player: one that falls out
+      // of reach steps onto a pavement near them instead.
+      if(reach&&player&&a.lane.signal==null&&!this.inReach(a,player,reach))this.move(a,player,reach)
       const L=a.lane
       if(L.signal!=null){
         // Zebra walkers: wait at the kerb, cross on the walk man, turn round.

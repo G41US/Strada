@@ -7,6 +7,7 @@ import {common} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {loadCityKit} from './city-kit.js'
 import {Motor} from './motor.js'
+import {loadProps,propGeometry} from './neon-props.js'
 import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
 const V=T.Vector3
@@ -27,6 +28,31 @@ void main(){
   vec4 w=m*vec4(position,1.);
   P=w.xyz;N=normalize(mat3(m)*normal);vTone=tone;
   gl_Position=projectionMatrix*viewMatrix*w;
+}`
+const propVertex=/*glsl*/`
+attribute vec4 tone;
+varying vec3 P,N,L;
+varying vec4 vTone;
+varying vec2 vUv;
+void main(){
+  L=position;vUv=uv;
+  vec4 w=modelMatrix*vec4(position,1.);
+  P=w.xyz;N=normalize(mat3(modelMatrix)*normal);vTone=tone;
+  gl_Position=projectionMatrix*viewMatrix*w;
+}`
+// Signal lenses keep city-traffic.js timing: 44 s, the last 3 s of green amber.
+const propFrag=/*glsl*/`
+varying vec2 vUv;
+void main(){
+  vec3 n=normalize(N),c;
+  if(vTone.w>6.5){
+    float p=fract(signalPhase+vUv.x*.5),left=(1.-p)*44.;
+    float red=1.-step(.5,p),amber=step(.5,p)*step(left,3.),green=step(.5,p)-amber;
+    float on=vUv.y<.5?red:vUv.y<1.5?amber:green;
+    c=vTone.rgb*(on*4.5+.035);
+  }else if(vTone.w>3.5)c=vTone.rgb;
+  else c=lit(vTone.rgb,n,P,.3);
+  gl_FragColor=vec4(aerial(c,P),1.);
 }`
 export const shade=/*glsl*/`
 uniform sampler2D chip,slate,groves;
@@ -149,6 +175,21 @@ export class CityWorld{
     this.build(city)
     this.kit=await loadCityKit(this.u,images,city,renderer,top)
     this.root.add(this.kit.root)
+    this.signalHeads(city).catch(e=>console.warn('signals',e))
+  }
+  // Real signal models (from Neon Kaido) on the far-right corner of every
+  // approach, the head turned upright Italian-style: red on top, green below.
+  async signalHeads(city){
+    const parts=await loadProps(['traffic_signal'])
+    const turn=new T.Matrix4().makeTranslation(4,5.45,0).multiply(new T.Matrix4().makeRotationZ(Math.PI/2)).multiply(new T.Matrix4().makeTranslation(-4,-5.45,0))
+    for(const q of parts.traffic_signal)if(q.name!=='Metal')q.geo.applyMatrix4(turn)
+    const place=[]
+    // [corner x, corner z, signal group, driver's right x, z]; the arm reaches left over the lane.
+    for(const s of city.signals)for(const [cx,cz,axis,rx,rz] of [[-1,1,0,-1,0],[1,-1,0,1,0],[1,1,1,0,1],[-1,-1,1,0,-1]])
+      place.push({name:'traffic_signal',x:s.x+cx*(ROAD/2+.8),y:CURB,z:s.z+cz*(ROAD/2+.8),yaw:Math.atan2(rz,-rx),group:axis})
+    const mesh=new T.Mesh(propGeometry(parts,place),new T.ShaderMaterial({uniforms:this.u,vertexShader:propVertex,fragmentShader:common+grid+shade+propFrag}))
+    mesh.frustumCulled=false
+    this.root.add(mesh)
   }
   material(body){
     return new T.ShaderMaterial({uniforms:this.u,vertexShader:vertex,fragmentShader:common+grid+shade+body})
@@ -165,19 +206,10 @@ export class CityWorld{
     world.add(new T.Mesh(quay,this.material(plain)))
     const kinds={park:1,plaza:2}
     world.add(new T.Mesh(boxes(city.blocks.map(b=>({x0:b.x0,x1:b.x1,z0:b.z0,z1:b.z1,y1:CURB,t:[0,0,0,kinds[b.kind]??0]}))),this.material(pavement)))
-    const m=new T.Matrix4(),q=new T.Quaternion(),sc=new V(),p=new V(),up=new V(0,1,0)
-    const parts=[]
-    for(const s of city.signals)for(const [cx,cz,axis] of [[1,1,0],[-1,-1,0],[1,-1,1],[-1,1,1]]){
-      const x=s.x+cx*(ROAD/2+.8),z=s.z+cz*(ROAD/2+.8)
-      const face=axis?[cx>0?-1:1,0]:[0,cz>0?-1:1]
-      parts.push(toned(new T.CylinderGeometry(.08,.08,3.6,6).translate(x,CURB+1.8,z),[.16,.17,.17,0]))
-      parts.push(toned(new T.BoxGeometry(.36,1.06,.36).translate(x,CURB+3.95,z),[.12,.13,.13,0]))
-      for(let k=0;k<3;k++)parts.push(toned(new T.BoxGeometry(.22,.22,.22).translate(x+face[0]*.1,CURB+4.27-k*.32,z+face[1]*.1),[axis,k,0,3]))
-    }
-    world.add(new T.Mesh(merge(parts),this.material(plain)))
     // Pooled parked cars for the nearest kerbs.
     for(let i=0;i<(this.touch?18:36);i++){
       const id=i%6,car=new Motor(this.lite[id],this.u,common,0)
+      car.traverse(o=>o.layers.set(5))
       car.visible=false
       car.pose(0,0,0,0,0,0,0)
       this.parkedCars.push(car)
@@ -240,6 +272,7 @@ export class CityWorld{
     while(this.trafficCars.length<cars.length){
       const t=cars[this.trafficCars.length]
       const car=new Motor(this.lite[t.id],this.u,common,t.tint)
+      car.traverse(o=>o.layers.set(5))
       this.trafficCars.push(car)
       this.root.add(car)
     }
