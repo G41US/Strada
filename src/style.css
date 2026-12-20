@@ -418,7 +418,7 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
  :is(.garage,.workshop) .row{min-height:clamp(38px,5.25vh,56px)}
 }
 /* Porto Sera: no route ribbon or route map inside the city. */
-#hud.inCity .trackRule,#hud.inCity .navigator{visibility:hidden}
+#hud.inCity .trackRule,#hud.inCity:not(.hasPlan) .navigator{visibility:hidden}
 #hud:not(.inCity) .cityWalk{display:none}
 /* Drift pad score, under the place line in the route block. */
 #hud .driftScore{margin-top:.5em;text-shadow:0 1px 8px rgba(0,0,0,.5);font-variant-numeric:tabular-nums;pointer-events:none}

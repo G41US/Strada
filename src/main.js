@@ -179,6 +179,7 @@ export class Strada {
     hud.update=(s,now,fps)=>{
       update(s,now,fps)
       hud.root.classList.toggle('inCity',!!s.city)
+      hud.root.classList.toggle('hasPlan',!!s.city?.plan)
       const score=this.driftHud??=Object.assign(document.createElement('div'),{className:'driftScore'})
       if(!score.parentNode)hud.root.querySelector('.nextLeg').after(score)
       score.hidden=!s.drift

@@ -54,7 +54,7 @@ import {loadFunivia} from './funivia.js'
 import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
-import {buildCity} from './city-map.js'
+import {buildCity,HALF} from './city-map.js'
 import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
 import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame} from './city-link.js'
@@ -63,6 +63,7 @@ import {PadWorld} from './drift-world.js'
 import {neonFrame,buildDistrict,neonMap} from './neon-district.js'
 import {NeonWorld} from './neon-world.js'
 import {loadPeople,Crowd,Avatar} from './people.js'
+import {dayLight} from './day-cycle.js'
 import {flatGround} from './crash-road.js'
 
 const V=T.Vector3, M=T.Matrix4
@@ -223,6 +224,11 @@ export class Renderer {
     this.cityMap.traffic=new CityTraffic(this.handheld?26:48)
     this.cityMap.movers=this.cityMap.traffic.cars
     this.cityZone={map:this.cityMap,frame:cityFrame}
+    this.cityMap.plan={bounds:[-HALF-2,HALF+2,-HALF-2,HALF+2],draw:g=>{
+      g.fillStyle='#5d6266';g.fillRect(-HALF,-HALF,2*HALF,2*HALF)
+      const fill={park:'#3f6b3a',plaza:'#9a8f7c',tower:'#262b30',mid:'#30353a'}
+      for(const b of this.cityMap.blocks){g.fillStyle=fill[b.kind]??'#383d42';g.fillRect(b.x0,b.z0,b.x1-b.x0,b.z1-b.z0)}
+    }}
     // The drift pad behind the start line, with its drift drivers.
     this.drifters=new Drifters(this.handheld?3:4)
     this.pad=new PadWorld(this.u,lite,this.drifters,this.materials)
@@ -234,6 +240,14 @@ export class Renderer {
     this.neon=new NeonWorld(this.u,this.neonDistrict,lite,Motor)
     this.neonZone={map:neonMap(this.neonDistrict),frame:neonFrame}
     this.neonZone.map.movers=this.neon.parked
+    const D=this.neonDistrict
+    this.neonZone.map.plan={bounds:[-142,142,-230,230],draw:g=>{
+      g.fillStyle='#14161c';g.fillRect(-140,-228,280,456)
+      g.fillStyle='#6a6470';for(const r of D.roads)g.fillRect(r.x0,r.z0,r.x1-r.x0,r.z1-r.z0)
+      g.fillStyle='#3a3540';for(const w of [...D.walks,D.alley])g.fillRect(w.x0,w.z0,w.x1-w.x0,w.z1-w.z0)
+      const hues=['#ff2e9e','#26e6ff','#ffd126','#6aff5a','#ff4a26','#b45aff']
+      for(const n of D.neon){g.fillStyle=hues[n.color];g.fillRect(n.p[0]-1.5,n.p[2]-1.5,3,3)}
+    }}
     this.zones=[this.cityZone,this.padZone,this.neonZone]
     const inside=(f,x,z,m)=>{const [a,b]=f.toLocal(x,z),[x0,x1,z0,z1]=f.bounds;return a>x0-m&&a<x1+m&&b>z0-m&&b<z1+m}
     this.nature.exclude=(x,z)=>inside(cityFrame,x,z,8)||inside(padFrame,x,z,8)||inside(neonFrame,x,z,40)
@@ -723,6 +737,15 @@ export class Renderer {
     this.r.render(this.scene,this.camera)
     this.optics.finish(this.r)
   }
+  // Porto Sera and Kabukichō-9 run a 12-minute day: day, sunset, night, dawn.
+  // Porto Sera starts at the sunset the road ends in; the neon district at night.
+  dayCycle(s){
+    if(s.frame!==cityFrame&&s.frame!==neonFrame){this.dayZone=null;return null}
+    const now=performance.now()/1000
+    if(this.dayZone!==s.frame){this.dayZone=s.frame;this.dayP=s.frame===neonFrame?.62:.4;this.dayT=now}
+    this.dayP=(this.dayP+clamp(now-this.dayT,0,.1)/720)%1;this.dayT=now
+    return dayLight(this.dayP)
+  }
   draw(s,time,orbit,still=false){
     this.r.info.reset()
     // On the pad, the world streams from the car's road-projected distance,
@@ -731,7 +754,9 @@ export class Renderer {
     if(this.avatar)this.avatar.mesh.visible=false
     const d=s.frame===padFrame?clamp(padFrame.toRoad(s.x,s.z,0).d,-240,1):s.frame?(s.frame.edge??s.frame.d)-.5:s.d
     // Night falls inside the neon district.
-    this.u.night.value=s.frame===neonFrame?1:0
+    const sky=this.dayCycle(s)
+    this.rig.duskOverride=sky?.dusk
+    this.u.night.value=sky?.night??0
     // The pad holds chunk 0 (its rear chunks reach the pad's far end), so the
     // set of loaded chunks does not change on the way out.
     this.stream(s.frame===padFrame?Math.max(d,0):d)
@@ -811,7 +836,8 @@ export class Renderer {
     // In a zone the odometer mark follows the car's road-projected distance,
     // so the caches see no jump when the car crosses into or out of a zone.
     const proj=s.frame?.toRoad(s.x,s.z,0)
-    const mark=proj?proj.d+.6*Math.abs(proj.l):d
+    // The day clock nudges the mark so shadows and reflections follow the sun.
+    const mark=(proj?proj.d+.6*Math.abs(proj.l):d)+(sky?(sky.dusk+sky.night)*600:0)
     const request=this.sunCache.begin(mark,this.lightMark,this.scale,this.u.clock.value,this.force,still||!!orbit)
     this.sunCache.advance(this.u,mark,this.u.clock.value,!!request)
     if(request)this.shadow(request)

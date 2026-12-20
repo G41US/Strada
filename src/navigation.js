@@ -112,3 +112,31 @@ export function compass(canvas,chart){
     c.restore()
   }
 }
+
+// Free-roam zones: a top-down plan of the zone turning around the player,
+// heading up, in the same round lens as the route map.
+export function zoneCompass(canvas){
+  const c=canvas.getContext('2d'),res=canvas.width/200
+  const plans=new Map()
+  const raster=plan=>{
+    const [x0,x1,z0,z1]=plan.bounds,cv=document.createElement('canvas')
+    cv.width=Math.ceil(x1-x0);cv.height=Math.ceil(z1-z0)
+    const g=cv.getContext('2d');g.translate(-x0,-z0);plan.draw(g)
+    return cv
+  }
+  return s=>{
+    const plan=s.city.plan
+    if(!plans.has(plan))plans.set(plan,raster(plan))
+    const img=plans.get(plan),p=s.walker??s,yaw=s.walker?s.walker.yaw:s.yaw,scale=.62
+    c.setTransform(res,0,0,res,0,0)
+    c.clearRect(0,0,200,200)
+    c.save()
+    c.beginPath();c.arc(100,100,95.2,0,TAU);c.clip()
+    c.fillStyle='#0d1418d0';c.fillRect(0,0,200,200)
+    c.translate(100,112);c.scale(scale,scale);c.rotate(-yaw);c.translate(-p.x,-p.z)
+    c.drawImage(img,plan.bounds[0],plan.bounds[2])
+    c.restore()
+    c.save();c.translate(100,112);arrow(c);c.restore()
+    c.beginPath();c.arc(100,100,95.46,0,TAU);c.lineWidth=1.01;c.strokeStyle='#fffdf47a';c.stroke()
+  }
+}

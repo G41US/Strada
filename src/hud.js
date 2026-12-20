@@ -5,7 +5,7 @@ import {Chart} from './chart.js'
 import {timeToRepair} from './incident.js'
 import {clamp,sections,stageAt,STAGE,LENGTH,finishName,timeStr} from './route.js'
 import {outlinedSpeed,dial,startAngle,sweep} from './instruments.js'
-import {compass} from './navigation.js'
+import {compass,zoneCompass} from './navigation.js'
 export {dial}
 const $=id=>document.getElementById(id)
 const text=(el,v)=>{if(el.textContent!==v)el.textContent=v}
@@ -74,6 +74,7 @@ export class HUD{
       `+touchLayout()
     this.chart=new Chart()
     this.drawMap=compass($('map'),this.chart)
+    this.drawZone=zoneCompass($('map'))
     this.redline=7850
     this.showTime=0;this.nextMap=0
     this.announce=''
@@ -133,7 +134,7 @@ export class HUD{
       // where the in-dash display is outside the camera's field of view.
       const onDash=!this.dialVisible&&s.carId!==2&&this.wideCabin.matches
       if(this.mapFrame.hidden!==onDash)this.mapFrame.hidden=onDash
-      if(!this.compact&&!onDash)this.drawMap(s,dest)
+      if(!this.compact&&!onDash)s.city?.plan?this.drawZone(s):this.drawMap(s,dest)
       this.nextMap=now+48
       text($('remain'),lengthLabel(dest-s.d,this.imperial))
       $('progress').style.transform='scaleX('+clamp((s.d-section*STAGE)/STAGE,.01,1)+')'
