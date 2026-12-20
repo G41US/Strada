@@ -101,6 +101,7 @@ export class Strada {
     this.applyPrefs()
     this.state.cityMap=game.cityMap
     this.state.cityZone=game.cityZone
+    this.state.padZone=game.padZone
     this.drift=new DriftScore()
     this.cityHud()
     this.state.reset()
@@ -108,7 +109,7 @@ export class Strada {
     // city.html opens on the coast road just before Porto Sera.
     if(params.has('city'))this.state.reset(23990)
     // The game opens on the drift pad; its north gap leads onto the road to Porto Sera.
-    else if(!params.has('test'))queueMicrotask(()=>this.enterZone('pad'))
+    else if(!params.has('test'))enterZone(this.state,game.padZone,{...padSpawn})
     report(.55,'Preparing the light')
     await Promise.all([sample,warmDevice(game,(v,stage)=>report(.55+.4*v,stage),this.prefs.camera===4)])
     report(.97,'Ready at Lago di Sera')
@@ -162,11 +163,7 @@ export class Strada {
   }
   // Start a free drive inside a zone: the drift pad or Porto Sera.
   enterZone(name){
-    const g=this.game
-    this.restart(0,'drive')
-    const zone=name==='pad'?g.padZone:g.cityZone
-    enterZone(this.state,zone,{...(name==='pad'?padSpawn:citySpawn)})
-    g.force=true
+    this.restart(0,'drive',name)
   }
   // Inside Porto Sera the route ribbon names the district instead.
   cityHud(){
@@ -218,7 +215,8 @@ export class Strada {
   invalidate(){this.dirty=true}
   clearInput(){this.pacer.reset();this.input.clear();this.state.request=0;this.step=0;this.last=0;this.resetStats()}
   resetStats(){this.stats={start:0,count:0,steady:0,seconds:0,fast:0,lag:0}}
-  restart(distance=0,mode=this.state.mode){
+  // A free drive from the start begins on the drift pad, like a fresh load.
+  restart(distance=0,mode=this.state.mode,zone=distance===0&&mode==='drive'?'pad':null){
     this.state.difficulty=this.prefs.difficulty
     this.state.reset(distance,mode)
     this.journey.begin(this.state)
@@ -236,6 +234,7 @@ export class Strada {
     this.audio.bird=3
     this.menu.close()
     this.applyPrefs()
+    if(zone&&!this.state.pair&&this.game.padZone)enterZone(this.state,zone==='pad'?this.game.padZone:this.game.cityZone,{...(zone==='pad'?padSpawn:citySpawn)})
   }
   async select(id){
     if(id===this.state.carId||(this.state.competing||this.state.racing)&&this.state.started)return

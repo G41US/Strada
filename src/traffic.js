@@ -227,11 +227,17 @@ function moveCar(t,dt){
     const drag=max(0,1-(t.wrecked?9.8:5.72)*dt/max(.001,speed))
     t.speed=(u*c+t.sideVel*r)*drag
     t.sideVel=(t.sideVel*c-u*r)*drag
+  }else if(t.uturn){
+    // A slow scripted U-turn: swing the nose through the road's right side.
+    t.speed+=dt*clamp((3.5-u)*2.5,-9.6,3)
+    t.rot=-max(1.2,u/2.2);t.steer=-.6;t.sideVel=0;t.brake=0;t.throttle=.2
+    if(t.yaw+t.rot*dt<=0){t.rot=0;t.yaw=0;t.steer=0;t.uturn=false}
   }else{
     const steer=clamp((t.targetLane-t.l)*ref*.688,-1.92,1.92)
     const lateral=atan2(steer,max(3,u))
     const recovering=abs(t.yaw)>.37||abs(t.sideVel)>1.72
-    const want=recovering?min(t.targetSpeed,6.9):t.targetSpeed
+    // Oncoming cars slow for the U-turn at the start line.
+    const want=min(recovering?min(t.targetSpeed,6.9):t.targetSpeed,t.sign<0?3.5+max(0,t.d)*.4:99)
     const accel=clamp((want-u)*1.84,-9.6,3.94*(1-.454*(t.engineDamage||0)))
     t.speed+=dt*accel
     t.throttle=damp(t.throttle,clamp(.17+accel*.225,0,1),12,dt)
@@ -252,6 +258,8 @@ function moveCar(t,dt){
   t.l+=right*dt
   t.yaw+=t.rot*dt-(heading(t.d)-oldHeading)
   t.travel+=t.speed*dt
+  // Oncoming cars turn round at the start line instead of crossing the drift pad.
+  if(t.sign<0&&t.d<2&&!t.wrecked){t.sign=1;t.targetLane=-t.targetLane;t.yaw=Math.PI;t.uturn=true}
   if(t.d< -91||t.d>LENGTH+38)t.active=false
 }
 export function updateTraffic(s,dt){
@@ -291,7 +299,7 @@ export function updateTraffic(s,dt){
       if(abs(t.d-other.d)<5.5)vehicleContact(other,t,false)
     }
     if(!t.railPaint&&abs(t.l)>2.38)t.railPaint=paint(t.tint).toArray()
-    barrierContact(t,false,s.rails)
+    if(!t.uturn)barrierContact(t,false,s.rails) // the U-turn swings wider than the rail test allows
     near.push(t)
     if(!t.passed&&t.sign>0&&gap<0&&gap>-1.9&&s.vel>t.speed&&s.started&&abs(s.l-t.l)>1.881){
       t.passed=true;s.passes++;s.event('pass',abs(s.l-t.l))

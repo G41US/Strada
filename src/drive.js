@@ -9,6 +9,7 @@ import {barrierContact,vehicleContact,mechanicalDamage,WRECK_DELTA_V} from './co
 import {resetTraffic,updateTraffic,cruiseControls} from './traffic.js'
 import {scoreRace} from './race.js'
 import {cityTick,enterZone,cityRecover,walkTick} from './city-drive.js'
+import {L as PAD_L} from './drift-pad.js'
 import {GATE} from './city-link.js'
 
 const {abs,ceil,cos,exp,max,min,sin}=Math
@@ -271,6 +272,9 @@ export class Drive {
     this.legPeak=max(this.legPeak,this.kmh)
     this.prevHeading=heading(this.d)
     if(this.openRoad&&!this.wrecked&&this.d>=GATE)enterZone(this,this.cityZone)
+    // Reversing past the start line backs into the drift pad's gap.
+    else if(this.openRoad&&this.padZone&&!this.wrecked&&this.d<=.05&&(this.vel<-.3||this.gear<0))
+      enterZone(this,this.padZone,{...this.padZone.frame.fromRoad(0,this.l,this.yaw),z:-PAD_L+1})
     else if(!this.wrecked&&!(this.openRoad&&this.d>=LENGTH)&&this.d>=min(LENGTH,(this.sector+1)*STAGE)){
       const split=this.timing-this.lastGate
       this.sectorTimes.push(split)
