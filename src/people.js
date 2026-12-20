@@ -5,6 +5,7 @@
 import * as T from 'three'
 import {common} from './light.js'
 import {shade} from './city-world.js'
+import {walkGo} from './neon-traffic.js'
 
 const vertex=/*glsl*/`
 attribute float vid;
@@ -88,11 +89,14 @@ export class Crowd{
     this.root=new T.Group();this.root.name='Crowd'
     this.models=data.meta.models.map(info=>model(info,data.buf,u,extra))
     this.agents=[]
+    // A few walkers for every zebra, waiting on the kerb for the walk man.
+    const zebras=lanes.filter(l=>l.signal!=null)
+    lanes=lanes.filter(l=>l.signal==null)
     const r=(i=>()=>(i=(i*48271)%2147483647)/2147483647)(31)
     for(let i=0;i<count;i++){
-      const lane=lanes[Math.floor(r()*lanes.length)],k=Math.floor(r()*this.models.length)
-      const idle=r()<.18,dir=r()<.5?1:-1
-      this.agents.push({lane,t:r(),dir,model:k,idle,speed:idle?0:1.05+r()*.5,off:(r()-.5)*.8,phase:r()})
+      const lane=i<zebras.length*3?zebras[i%zebras.length]:lanes[Math.floor(r()*lanes.length)],k=Math.floor(r()*this.models.length)
+      const idle=lane.signal==null&&r()<.18,dir=r()<.5?1:-1
+      this.agents.push({lane,t:lane.signal==null?r():dir>0?0:1,dir,model:k,idle,speed:idle?0:1.05+r()*.5,off:(r()-.5)*.8,phase:r()})
     }
     this.meshes=this.models.map((m,k)=>{
       const n=this.agents.filter(a=>a.model===k).length
@@ -114,16 +118,30 @@ export class Crowd{
     this.m=new T.Matrix4();this.q=new T.Quaternion();this.v=new T.Vector3();this.one=new T.Vector3(1,1,1);this.up=new T.Vector3(0,1,0)
     this.update(0)
   }
-  update(dt){
+  // Switch one walker between the walk and idle loops.
+  clip(a,idle){
+    const mesh=this.meshes[a.model],c=this.models[a.model].clips[idle?'idle':'walk'],attr=mesh.geometry.attributes.anim
+    attr.array.set([c.start,c.frames,idle?c.period:c.period*1.36/a.speed,a.phase],a.slot*4);attr.needsUpdate=true
+  }
+  update(dt,time=0){
     const {m,q,v,one,up}=this
     for(const a of this.agents){
       const L=a.lane
-      if(!a.idle){
+      if(L.signal!=null){
+        // Zebra walkers: wait at the kerb, cross on the walk man, turn round.
+        if(a.wait==null){a.wait=true;a.speed=1.45;this.clip(a,true)}
+        if(a.wait&&walkGo(L.signal,time+a.phase*1.5)){a.wait=false;this.clip(a,false)}
+        if(!a.wait){
+          a.t+=a.dir*a.speed*dt/L.length
+          if(a.t>=1||a.t<=0){a.t=a.t>=1?1:0;a.dir=-a.dir;a.wait=true;this.clip(a,true)}
+        }
+      }else if(!a.idle){
         a.t+=a.dir*a.speed*dt/L.length
         if(a.t>1){a.t=1;a.dir=-1}else if(a.t<0){a.t=0;a.dir=1}
       }
       const x=L.x0+(L.x1-L.x0)*a.t+L.nx*a.off,z=L.z0+(L.z1-L.z0)*a.t+L.nz*a.off
       // Model faces +z; turn to the direction of travel.
+      // Waiting walkers face across the street they are about to cross.
       const yaw=Math.atan2(L.x1-L.x0,L.z1-L.z0)+(a.dir>0?0:Math.PI)+(a.idle?a.phase*6.28:0)
       q.setFromAxisAngle(up,yaw);v.set(x,L.y,z)
       m.compose(v,q,one)

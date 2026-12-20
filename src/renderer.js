@@ -62,6 +62,7 @@ import {padFrame,padMap,Drifters} from './drift-pad.js'
 import {PadWorld} from './drift-world.js'
 import {neonFrame,buildDistrict,neonMap} from './neon-district.js'
 import {NeonWorld} from './neon-world.js'
+import {NeonTraffic} from './neon-traffic.js'
 import {loadPeople,Crowd,Avatar} from './people.js'
 import {dayLight} from './day-cycle.js'
 import {flatGround} from './crash-road.js'
@@ -239,7 +240,8 @@ export class Renderer {
     this.peopleTime={value:0}
     this.neon=new NeonWorld(this.u,this.neonDistrict,lite,Motor)
     this.neonZone={map:neonMap(this.neonDistrict),frame:neonFrame}
-    this.neonZone.map.movers=this.neon.parked
+    this.neonTraffic=new NeonTraffic(this.handheld?12:18)
+    this.neonZone.map.movers=[...this.neon.parked,...this.neonTraffic.cars]
     const D=this.neonDistrict
     this.neonZone.map.plan={bounds:[-142,142,-230,230],draw:g=>{
       g.fillStyle='#14161c';g.fillRect(-140,-228,280,456)
@@ -794,6 +796,7 @@ export class Renderer {
     if(this.neon&&nearNeon!==this.nearNeon){
       this.nearNeon=nearNeon
       for(const o of [this.neon.root,this.neon.asphalt])nearNeon?this.scene.add(o):this.scene.remove(o)
+      if(nearNeon&&!this.people)this.neon.dress().catch(e=>console.warn('props',e))
       if(nearNeon&&!this.people)this.people=loadPeople().then(data=>{
         const extra={neonLight:this.neon.uniforms.neonLight,neonXform:this.neon.uniforms.neonXform,neonRect:this.neon.uniforms.neonRect,
           peopleGlow:{value:1},peopleTime:this.peopleTime}
@@ -804,8 +807,16 @@ export class Renderer {
         this.force=true
       }).catch(e=>console.warn('people',e))
     }
-    if(nearNeon&&this.crowd){this.crowd.update(clamp(performance.now()/1000-(this.crowdT??0),0,.1))}
-    this.crowdT=performance.now()/1000
+    const clock=performance.now()/1000,step=clamp(clock-(this.crowdT??clock),0,.1)
+    this.crowdT=clock
+    if(nearNeon){
+      // One clock for the lenses, the cars and the walkers.
+      this.neon.uniforms.signalTime.value=clock%(44*1000)
+      const w=s.walker
+      this.neonTraffic.update(step,clock%(44*1000),w?{x:w.x,z:w.z}:{x:s.x,z:s.z})
+      this.neon.traffic(this.neonTraffic.cars)
+      this.crowd?.update(step,clock%(44*1000))
+    }
     this.peopleTime.value=performance.now()/1000%10000
     if(this.city&&nearCity!==this.nearCity){this.nearCity=nearCity;for(const o of [this.city.root,this.city.streetMesh])nearCity?this.scene.add(o):this.scene.remove(o)}
     if(this.pad&&nearPad!==this.nearPad){this.nearPad=nearPad;for(const o of [this.pad.root,this.pad.asphalt,this.pad.cut])nearPad?this.scene.add(o):this.scene.remove(o)}

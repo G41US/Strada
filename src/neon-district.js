@@ -33,7 +33,10 @@ export function buildDistrict(){
   const r=rng(9)
   const roads=[{x0:-AVE,x1:AVE,z0:-END,z1:END}]
   for(const z of CROSS)roads.push({x0:-SIDE,x1:SIDE,z0:z-CROSS_HALF,z1:z+CROSS_HALF})
-  const walks=[{x0:-FRONT,x1:-AVE,z0:-END,z1:END,dir:'z'},{x0:AVE,x1:FRONT,z0:-END,z1:END,dir:'z'}]
+  // Avenue pavements stop at the cross streets, so cross traffic meets no kerb.
+  const walks=[]
+  for(const [z0,z1] of [[-END,CROSS[0]-CROSS_HALF],[CROSS[0]+CROSS_HALF,CROSS[1]-CROSS_HALF],[CROSS[1]+CROSS_HALF,END]])
+    walks.push({x0:-FRONT,x1:-AVE,z0,z1,dir:'z'},{x0:AVE,x1:FRONT,z0,z1,dir:'z'})
   for(const z of CROSS)for(const sx of [-1,1]){
     const a=sx<0?-SIDE:FRONT,b=sx<0?-FRONT:SIDE
     walks.push({x0:a,x1:b,z0:z-CROSS_HALF-CROSS_WALK,z1:z-CROSS_HALF,dir:'x'},{x0:a,x1:b,z0:z+CROSS_HALF,z1:z+CROSS_HALF+CROSS_WALK,dir:'x'})
@@ -103,8 +106,10 @@ export function buildDistrict(){
     if(r()<.55)posters.push({p:facePoint(.15+r()*.7,2.4,.04),w:1.6,h:2.3,axis:b.axis,face:b.face,cell:Math.floor(r()*8)})
   }
   // Street lamps every 18 m along the avenue kerbs, staggered.
+  const clear=z=>CROSS.every(c=>Math.abs(z-c)>CROSS_HALF+CROSS_WALK+3)
   for(let z=-END+10;z<END-6;z+=18){
-    lamps.push({x:-AVE-.6,z,side:1},{x:AVE+.6,z:z+9,side:-1})
+    if(clear(z))lamps.push({x:-AVE-.6,z,side:1})
+    if(clear(z+9))lamps.push({x:AVE+.6,z:z+9,side:-1})
   }
   for(const zc of CROSS)for(let x=-SIDE+10;x<SIDE-6;x+=22)if(Math.abs(x)>FRONT+4)lamps.push({x,z:zc-CROSS_HALF-.6,side:2})
   // Pedestrian lanes: two per avenue pavement, one per cross-street pavement, the alley.
@@ -115,7 +120,45 @@ export function buildDistrict(){
     else{const z=(w.z0+w.z1)/2;lane(w.x0+1,z,w.x1-1,z)}
   }
   lane(alley.x0+2,ALLEY.z,alley.x1-1,ALLEY.z)
-  return {roads,walks,alley,buildings,signs,neon,lamps,posters,lanes,spawn:{x:2.6,z:150,yaw:0},END,FRONT,SIDE}
+
+  // Junctions: car signals on the far left corner of each approach (left-hand
+  // traffic, as in Japan), pedestrian signals at both ends of every zebra.
+  // group 0 runs with avenue traffic, group 1 with cross-street traffic.
+  const props=[],crosswalks=[]
+  const put=(name,x,y,z,yaw=0,group=0)=>props.push({name,x,y,z,yaw,group})
+  for(const c of CROSS){
+    for(const dir of [-1,1]){
+      put('traffic_signal',dir*(AVE+.6),CURB,c+dir*9.4,dir<0?0:Math.PI,0)
+      put('traffic_signal',dir*9.6,CURB,c-dir*(CROSS_HALF+.6),-dir*Math.PI/2,1)
+    }
+    for(const sz of [-1,1]){
+      // Zebra across the avenue, walkers go with the cross street.
+      const z=c+sz*(CROSS_HALF+CROSS_WALK/2)
+      crosswalks.push({x0:-AVE,x1:AVE,z0:z-1.4,z1:z+1.4,along:'x'})
+      for(const sx of [-1,1])put('ped_signal',sx*(AVE+.35),CURB,c+sz*(CROSS_HALF+CROSS_WALK+.35),sx<0?Math.PI/2:-Math.PI/2,1)
+      const l=lanes.length;lane(-AVE-.6,z,AVE+.6,z);Object.assign(lanes[l],{signal:1,y:.04})
+      // Zebra across the cross street, walkers go with the avenue.
+      const x=sz*(AVE+CROSS_WALK/2)
+      crosswalks.push({x0:x-1.4,x1:x+1.4,z0:c-CROSS_HALF,z1:c+CROSS_HALF,along:'z'})
+      for(const s2 of [-1,1])put('ped_signal',x+sz*1.9,CURB,c+s2*(CROSS_HALF+.35),s2<0?0:Math.PI,0)
+      const k=lanes.length;lane(x,c-CROSS_HALF-.6,x,c+CROSS_HALF+.6);Object.assign(lanes[k],{signal:0,y:.04})
+    }
+  }
+  // Street furniture: concrete utility poles, lanterns down the alley, andon
+  // boxes by some shop doors, plant on the roofs.
+  for(let z=-END+20;z<END-10;z+=26)if(clear(z))for(const sx of [-1,1])put('utility_pole',sx*(FRONT-.5),CURB,z+sx*6,sx<0?0:Math.PI)
+  for(let x=ALLEY.x0+4;x<ALLEY.x1-2;x+=4.5)for(const sz of [-1,1])put(r()<.3?'chochin_tall':'chochin',x,3.7,ALLEY.z+sz*(ALLEY.half-.3),0)
+  for(const b of buildings){
+    if(b.end)continue
+    if(r()<.3){
+      const t=.2+r()*.6,a=b.axis==='z'?[b.face>0?b.x0-.7:b.x1+.7,b.z0+(b.z1-b.z0)*t]:[b.x0+(b.x1-b.x0)*t,b.face>0?b.z0-.7:b.z1+.7]
+      put('andon',a[0],CURB,a[1],r()*6.28)
+    }
+    const roof=['ac_unit','ac_unit','water_tank','panel_tank']
+    for(let k=0,n=1+Math.floor(r()*2.6);k<n;k++)
+      put(roof[Math.floor(r()*4)],b.x0+2+r()*(b.x1-b.x0-4),b.h,b.z0+2+r()*(b.z1-b.z0-4),Math.floor(r()*4)*Math.PI/2)
+  }
+  return {roads,walks,alley,buildings,signs,neon,lamps,posters,lanes,props,crosswalks,spawn:{x:2.6,z:150,yaw:0},END,FRONT,SIDE}
 }
 
 // Collision and pavements for the free-roam driver and the walker.

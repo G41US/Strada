@@ -13,3 +13,4 @@
 People models and animations, sign, poster, facade and shop textures are adapted from
 Neon Kaido / cybercity by xikhar (https://github.com/xikhar/cybercity), ISC licence.
 The people were baked into vertex-animation data for WebGL; textures were cropped into atlases.
+Street furniture (traffic and pedestrian signals, utility poles, lanterns, andon, roof units) is from the same project's models.

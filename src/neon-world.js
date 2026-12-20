@@ -8,6 +8,7 @@ import * as T from 'three'
 import {common} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {shade} from './city-world.js'
+import {loadProps,propGeometry} from './neon-props.js'
 import {neonFrame,HALF_X,HALF_Z,CURB} from './neon-district.js'
 
 const NEON=[[1,.18,.62],[.15,.9,1],[1,.82,.15],[.35,1,.35],[1,.25,.15],[.7,.35,1]]
@@ -40,7 +41,7 @@ void main(){
 // (atlas cell, emissive), 3 shop front, 4 emissive colour, 5 paving.
 const districtFrag=/*glsl*/`
 uniform sampler2D facades,signTex,posterTex,shopTex;
-uniform float base;
+uniform float base,signalTime;
 varying vec2 vUv;
 ${neonGLSL}
 void main(){
@@ -71,6 +72,18 @@ void main(){
     c=texture2D(shopTex,uv).rgb*(.35+.9*night);
   }else if(kind<4.5){
     c=vTone.rgb;
+  }else if(kind>7.5){
+    // Lantern paper and andon: lit from inside after dark.
+    c=lit(vTone.rgb,n,P,.1)+vTone.rgb*(glow+1.6*night);
+  }else if(kind>6.5){
+    // Signal lenses, same timing as city-traffic.js signal(): 44 s cycle,
+    // the last 3 s of green are amber; the walk man blinks out his last 6 s.
+    float p=fract(signalTime/44.+vUv.x*.5),left=(1.-p)*44.;
+    float red=1.-step(.5,p),amber=step(.5,p)*step(left,3.),green=step(.5,p)-amber;
+    float walk=green*step(9.,left)+green*(1.-step(9.,left))*step(.5,fract(signalTime*1.6));
+    float t=vUv.y;
+    float on=t<.5?red:t<1.5?amber:t<2.5?green:t<3.5?1.-green:walk;
+    c=vTone.rgb*(on*4.5+.035);
   }else{
     vec2 q=fract(vUv/.6);
     float joint=smoothstep(.02,.06,min(q.x,q.y));
@@ -143,7 +156,7 @@ function wordAtlas(){
 
 export class NeonWorld{
   constructor(u,district,lite,Motor){
-    this.u=u;this.D=district
+    this.u=u;this.D=district;this.lite=lite;this.Motor=Motor
     const root=this.root=new T.Group()
     root.name='Kabukicho-9'
     const [x,z]=neonFrame.toWorld(0,0)
@@ -157,7 +170,7 @@ export class NeonWorld{
     const extra={facades:{value:load('facades.jpg')},signTex:{value:load('signs.jpg')},posterTex:{value:load('posters.jpg')},
       shopTex:{value:load('shops.jpg')},holoTex:{value:load('holo.jpg')},wordTex:{value:new T.CanvasTexture(wordAtlas())},
       neonLight:{value:light},neonXform:{value:new T.Vector4(ox,oz,c,s)},
-      neonRect:{value:new T.Vector4(-HALF_X,-HALF_Z,2*HALF_X,2*HALF_Z)},base:{value:neonFrame.base}}
+      neonRect:{value:new T.Vector4(-HALF_X,-HALF_Z,2*HALF_X,2*HALF_Z)},base:{value:neonFrame.base},signalTime:{value:0}}
     for(const k of ['facades','signTex','posterTex','shopTex','holoTex'])extra[k].value.wrapS=extra[k].value.wrapT=T.RepeatWrapping
     this.uniforms={...u,...extra}
     const material=new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:vertexUV,fragmentShader:common+shade+districtFrag})
@@ -186,6 +199,27 @@ export class NeonWorld{
       }
     }
   }
+  // Moving traffic, posed from neon-traffic.js.
+  traffic(cars){
+    this.moving??=[]
+    while(this.moving.length<cars.length){
+      const t=cars[this.moving.length],car=new this.Motor(this.lite[t.id],this.u,common,t.tint)
+      this.moving.push(car);this.root.add(car)
+    }
+    cars.forEach((t,i)=>{
+      const car=this.moving[i]
+      car.position.set(t.x,0,t.z);car.rotation.y=-t.yaw
+      car.pose(t.wheel,t.steer*.1,0,0,0,t.brake,this.u.lampsOn.value)
+    })
+  }
+  // Kaido's street furniture, loaded on the first visit.
+  async dress(){
+    const names=[...new Set(this.D.props.map(p=>p.name))]
+    const parts=await loadProps(names)
+    const mesh=new T.Mesh(propGeometry(parts,this.D.props),this.material)
+    mesh.frustumCulled=false
+    this.root.add(mesh)
+  }
   // Top-down light map: each sign, shop and lamp paints a soft pool.
   lightMap(){
     const W=512,H=Math.round(512*HALF_Z/HALF_X),cv=document.createElement('canvas');cv.width=W;cv.height=H
@@ -198,6 +232,7 @@ export class NeonWorld{
     }
     for(const s of this.D.signs){const col=NEON[Math.floor(s.hue*6)];const off=s.axis==='z'?[-s.face*1.2,0]:[0,-s.face*1.2];pool(s.p[0]+off[0],s.p[2]+off[1],9,col,.55)}
     for(const n of this.D.neon){const off=n.axis==='z'?[-n.face*3,0]:[0,-n.face*3];pool(n.p[0]+off[0],n.p[2]+off[1],12,NEON[n.color],.35)}
+    for(const p of this.D.props)if(p.name.startsWith('chochin'))pool(p.x,p.z,4,[1,.35,.18],.45)
     for(const l of this.D.lamps)pool(l.x+(l.side===1?2:l.side===-1?-2:0),l.z+(l.side===2?2:0),8,[1,.78,.5],.5)
     for(const b of this.D.buildings){
       if(b.end)continue
@@ -210,6 +245,17 @@ export class NeonWorld{
     const B=new Builder(),D=this.D
     // Pavements and kerbs, alley paving.
     for(const w of [...D.walks,D.alley])B.box(w.x0,-.6,w.z0,w.x1,CURB,w.z1,[0,0,0,5],[0,0,0,5])
+    // Zebra crossings and stop lines, painted just above the asphalt.
+    const paint=[.62,.62,.6,0],up=[0,1,0],y=.015
+    const bar=(x0,z0,x1,z1)=>B.quad([x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0],up,paint)
+    for(const c of D.crosswalks){
+      if(c.along==='x')for(let x=c.x0+.3;x<c.x1-.2;x+=.9)bar(x,c.z0,x+.45,c.z1)
+      else for(let z=c.z0+.3;z<c.z1-.2;z+=.9)bar(c.x0,z,c.x1,z+.45)
+    }
+    for(const zc of [-70,70])for(const dir of [-1,1]){
+      const z=zc-dir*9.2;dir<0?bar(-4,z,0,z+.4):bar(0,z-.4,4,z)
+      const x=-dir*10.2;dir>0?bar(x-.4,zc-4,x,zc):bar(x,zc,x+.4,zc+4)
+    }
     // Buildings: facade walls, a shop front on the street face, roof parapet.
     for(const b of D.buildings){
       const tone=[b.tile,b.seed,0,1],roof=[.05,.05,.06,0]
@@ -269,7 +315,7 @@ export class NeonWorld{
     for(const b of D.buildings){
       if(b.end||(k++%3))continue
       const at=b.axis==='z'?[b.face>0?b.x0-.5:b.x1+.5,b.z0+1]:[b.x0+1,b.face>0?b.z0-.5:b.z1+.5]
-      B.box(at[0]-.45,0,at[1]-.45,at[0]+.45,1.85,at[1]+.45,[.85,.95,1,4],[.2,.2,.22,0],false)
+      B.box(at[0]-.45,0,at[1]-.45,at[0]+.45,1.85,at[1]+.45,[.7,.76,.82,8],[.2,.2,.22,0],false)
     }
     // Skyline ring: dark towers with lit windows and red beacons.
     const r=(i=>()=>(i=(i*48271)%2147483647)/2147483647)(5)
