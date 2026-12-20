@@ -222,8 +222,8 @@ export class Renderer {
     this.cityZone={map:this.cityMap,frame:cityFrame}
     // The drift pad behind the start line, with its drift drivers.
     this.drifters=new Drifters(this.handheld?3:4)
-    this.pad=new PadWorld(this.u,lite,this.drifters)
-    this.scene.add(this.pad.root,this.pad.asphalt)
+    this.pad=new PadWorld(this.u,lite,this.drifters,this.materials)
+    this.scene.add(this.pad.root,this.pad.asphalt,this.pad.cut)
     this.padZone={map:padMap(this.drifters.cars),frame:padFrame,drift:true}
     this.zones=[this.cityZone,this.padZone]
     const inside=(f,x,z,m)=>{const [a,b]=f.toLocal(x,z),[x0,x1,z0,z1]=f.bounds;return a>x0-m&&a<x1+m&&b>z0-m&&b<z1+m}

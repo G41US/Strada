@@ -11,8 +11,8 @@ import {padFrame,W,E,L,CX,CZ,R,DONUT,GAP,PAD_D} from './drift-pad.js'
 const V=T.Vector3
 const red=[.72,.09,.07,0],white=[.9,.89,.86,0],concrete=[.62,.6,.56,0],stone=[.6,.56,.5,4],paint=[.93,.92,.88,0]
 export class PadWorld{
-  constructor(u,lite,drifters){
-    this.u=u;this.lite=lite;this.drifters=drifters
+  constructor(u,lite,drifters,materials){
+    this.u=u;this.lite=lite;this.drifters=drifters;this.materials=materials
     const root=this.root=new T.Group()
     root.name='Drift pad'
     const [x,z]=padFrame.toWorld(0,0)
@@ -49,6 +49,21 @@ export class PadWorld{
     mesh.layers.set(1)
     return mesh
   }
+  rockFace(local,material){
+    const m=this.root.matrixWorld,v=new V(),pos=[],uv=[]
+    for(let i=0;i<local.length;i+=3){
+      const x=local[i],y=local[i+1],z=local[i+2],r=padFrame.toRoad(x,z,0)
+      v.set(x,y,z).applyMatrix4(m);pos.push(v.x,v.y,v.z);uv.push(r.l,r.d)
+    }
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    g.setAttribute('tone',new T.Float32BufferAttribute(new Float32Array(pos.length),3))
+    g.computeVertexNormals()
+    const mesh=new T.Mesh(g,material)
+    mesh.name='Drift pad cuttings';mesh.renderOrder=8;mesh.frustumCulled=false
+    return mesh
+  }
   structures(){
     const list=[],base=padFrame.base,b=1.2
     // Jersey barriers in 3 m red and white sections, open at the exit lane.
@@ -73,20 +88,23 @@ export class PadWorld{
     const pos=[],top=z=>Math.max(.05,padFrame.terrainAbove(E+3,z)+.6)
     for(let z=-L-4;z<L+e;z+=2){
       const a=top(z),b=top(z+2),y0=-2
-      pos.push(E,y0,z+2, E,a,z, E,y0,z, E,y0,z+2, E,b,z+2, E,a,z)
-      pos.push(E,a,z, E+e,b,z+2, E+e,a,z, E,a,z, E,b,z+2, E+e,b,z+2)
+      const X=E+.05
+      pos.push(X,y0,z+2, X,a,z, X,y0,z, X,y0,z+2, X,b,z+2, X,a,z)
+      pos.push(X,a,z, X+e,b,z+2, X+e,a,z, X,a,z, X,b,z+2, X+e,b,z+2)
     }
     // South wall: also follows the ground behind it, so no strip of cut land shows.
     const south=x=>Math.max(.05,padFrame.terrainAbove(x,L+3)+.6),y0=-base-2
     for(let x=-W-e;x<E+e;x+=2){
       const a=south(x),b=south(x+2)
-      pos.push(x+2,y0,L, x,y0,L, x,a,L, x+2,y0,L, x,a,L, x+2,b,L)
-      pos.push(x,a,L, x,a,L+e, x+2,b,L+e, x,a,L, x+2,b,L+e, x+2,b,L)
+      const Z=L+.05
+      pos.push(x+2,y0,Z, x,y0,Z, x,a,Z, x+2,y0,Z, x,a,Z, x+2,b,Z)
+      pos.push(x,a,Z, x,a,Z+e, x+2,b,Z+e, x,a,Z, x+2,b,Z+e, x+2,b,Z)
     }
-    const wall=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3))
-    wall.computeVertexNormals()
     // Floodlight masts along the long sides, heads facing the pad.
-    const parts=[boxes(list),toned(wall,stone)]
+    // The hill and south walls are cut faces in the road's own rock shader,
+    // in world space, so they read as the original cuttings beside the road.
+    this.cut=this.rockFace(pos,this.materials.hill)
+    const parts=[boxes(list)]
     const mast=(x,z,face)=>{
       parts.push(toned(new T.CylinderGeometry(.16,.24,14,8).translate(x,7,z),concrete))
       parts.push(toned(new T.BoxGeometry(2.4,.7,.5).translate(x+face*.3,14,z),[.2,.21,.22,0]))
