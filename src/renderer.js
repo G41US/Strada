@@ -669,7 +669,7 @@ export class Renderer {
     c.updateProjectionMatrix();c.updateMatrixWorld()
     u.mirrorVP.value.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     u.passId.value=1
-    this.visible(d,this.look.enabled||this.incident?267:this.cockpit.root.visible?155:79,267)
+    this.visible(d,this.activeFrame===padFrame?330:this.look.enabled||this.incident?267:this.cockpit.root.visible?155:79,267)
     this.nature.selectPass(1)
     const target=this.mirrorTex
     const rows=this.adaptive&&this.reflectionCrop!==false&&!this.look.enabled&&!this.incident?
@@ -785,7 +785,8 @@ export class Renderer {
     this.optics.expose(this.camera,this.car,time,reframe,still||!!orbit||time===0,this.motion,0,this.lens)
     this.prevView=this.camIndex
     this.force=false
-    this.visible(d,around?this.view.back:74,this.view.ahead)
+    // The pad lies behind the start line: show the original land well behind it too.
+    this.visible(d,this.activeFrame===padFrame?330:around?this.view.back:74,this.view.ahead)
     this.r.setRenderTarget(this.mainTarget)
     const restore=beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
     const cover=this.car.cover
