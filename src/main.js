@@ -370,7 +370,9 @@ export class Strada {
     }
     if(name==='camera'){
       if(s.wrecked&&s.incident){s.incident=null;this.invalidate();return}
-      p.camera=(p.camera+1)%5
+      // The camera button also leaves the free camera.
+      if(this.game.freeOrbit)this.game.freeOrbit=null
+      else p.camera=(p.camera+1)%5
       this.applyPrefs()
     }
     if(name==='next'){

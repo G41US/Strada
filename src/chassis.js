@@ -218,7 +218,10 @@ export function stepChassis(s,input,dt){
   // street axis, the way it follows the mountain road's own heading.
   const grid=course-Math.round(course/(Math.PI/2))*(Math.PI/2)
   const aimAssist=reverse?0:flat?(tour&&!s.drift&&abs(grid)<.32?-straighten*.6*grid:0):(rFeed-straighten*headingError)
-  const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist
+  // After driving off the pad the road's steering aid and stability control
+  // fade in over 1.5 s instead of switching on in one step.
+  const ease=s.ease=Math.min(1,(s.ease??1)+dt/1.5)
+  const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist*ease
   const target=clamp(demand,-inputMax*1.215,inputMax*1.215)
   const low=1-smooth(3,10,speed)
   // Geometric lock, slip compensation, then a stabilizing rack correction.
@@ -282,7 +285,7 @@ export function stepChassis(s,input,dt){
   const roadMoment=(dir*ride.pull+imbalance*ride.track*.5)*(pilot ? .283:.555)*smooth(2,9,speed)
   const yawMoment=(a*fy-b*fy1+roadMoment)/cfg.inertia
   // The drift pad runs with stability and traction control relaxed.
-  const stability=((pilot?3.83:2.47)+4.78*brake)*(1-.878*s.hand)*smooth(3,13,speed)*(s.drift?0:1)
+  const stability=((pilot?3.83:2.47)+4.78*brake)*(1-.878*s.hand)*smooth(3,13,speed)*(s.drift?0:ease)
   const yawSafe=clamp(grip/max(6,speed),.138,2.1)
   const counter=beta*stability*(1.62+smooth(.07,.184,abs(beta))*2.21)
   const corrective=clamp((target-r)*stability+counter,-3.83,3.83)

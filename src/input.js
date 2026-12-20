@@ -1,3 +1,4 @@
+import {OrbitGesture} from './orbit.js'
 import {clamp} from './route.js'
 import {TouchDeck} from './touch.js'
 import {Feedback} from './feedback.js'
@@ -25,6 +26,7 @@ export class Input {
     this.readPads=true
     this.controller=false
     this.values={turn:0,throttle:0,brake:0,hand:0,look:0,back:0}
+    this.freeGesture=new OrbitGesture()
     const unlock=()=>app.audio.start()
     addEventListener('keydown',e=>{
       if(e.metaKey||e.ctrlKey||e.altKey||!app.ready||e.target?.closest?.('input,textarea,select,[contenteditable]'))return
@@ -48,10 +50,29 @@ export class Input {
       if(target&&!app.menu.page){
         e.preventDefault()
         this.deck.begin(e,target)
+      }else if(!app.menu.page&&!e.target.closest?.('button,a,input,select,[data-action],#menu')){
+        // Drag on the open screen to swing a free camera round the car; pinch
+        // to zoom; double-tap (or the camera button) to return to the chase view.
+        const now=performance.now(),last=this.lastTap
+        this.lastTap={t:now,x:e.clientX,y:e.clientY}
+        if(last&&now-last.t<320&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30){app.game.freeOrbit=null;this.lastTap=null;return}
+        if(this.freeGesture.start(e.pointerId,e.clientX,e.clientY))this.freeMoved=false
       }
     })
-    addEventListener('pointermove',e=>this.deck.move(e),{passive:true})
-    for(const ev of ['pointerup','lostpointercapture','pointercancel'])addEventListener(ev,e=>this.deck.end(e.pointerId))
+    addEventListener('pointermove',e=>{
+      this.deck.move(e)
+      if(!this.freeGesture.points.has(e.pointerId))return
+      const g=app.game
+      if(!g.freeOrbit){
+        const p=this.freeGesture.points.get(e.pointerId)
+        if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<8)return
+        g.freeOrbit={azimuth:0,pitch:.22,radius:6.4,height:.75,fov:52}
+      }
+      this.freeGesture.move(g.freeOrbit,e.pointerId,e.clientX,e.clientY)
+      // Pinch also pulls the camera in or out, not just the lens.
+      if(this.freeGesture.points.size===2)g.freeOrbit.radius=Math.min(16,Math.max(3.2,6.4*52/g.freeOrbit.fov))
+    },{passive:true})
+    for(const ev of ['pointerup','lostpointercapture','pointercancel'])addEventListener(ev,e=>{this.deck.end(e.pointerId);this.freeGesture.end(e.pointerId)})
     addEventListener('resize',()=>this.deck.clear())
     addEventListener('gamepaddisconnected',()=>{this.pad=null;this.pressed=[];this.feedback.attach(null)})
     addEventListener('blur',()=>this.clear())

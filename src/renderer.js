@@ -720,10 +720,12 @@ export class Renderer {
     const shutter=this.motion&&!still&&!orbit
     this.updateCar(s,shutter)
     this.cockpit.depthEnabled=this.cabinDepth!==false&&this.adaptive&&!still&&!orbit
-    this.positionCamera(s,orbit)
+    // Free camera: an orbit the player set by dragging, kept while driving.
+    const free=!orbit&&!s.walker&&this.freeOrbit||null
+    this.positionCamera(s,orbit||free)
     this.lens.set(this.camera,this.car,orbit,this.cockpit)
-    this.updateTraffic(s,orbit,shutter)
-    this.rival.update(s,orbit,this.look.rear)
+    this.updateTraffic(s,orbit||free,shutter)
+    this.rival.update(s,orbit||free,this.look.rear)
     // Rain streaks are oriented in road terms; city yaw is absolute.
     this.precipitation.update(s.city?Object.create(s,{yaw:{value:s.frame.heading+s.yaw-heading(d)}}):s,this.camera,this.mainTarget.height)
     if(!s.city||s.frame===padFrame)this.leaves.update(s,this.camera.position)
@@ -747,7 +749,7 @@ export class Renderer {
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
-    const around=!!orbit||this.look.enabled||this.incident
+    const around=!!orbit||!!free||this.look.enabled||this.incident
     this.crinale.update(d,this.view,around)
     this.bridges.update(d,this.view,around)
     this.tunnels.update(d,this.view,around)
