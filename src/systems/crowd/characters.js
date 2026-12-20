@@ -63,7 +63,7 @@ export class CharacterLibrary {
     const load = async (sex) => {
       const [gltf, meta] = await Promise.all([
         ctx.assets.gltf(`models/crowd/${sex}.glb`),
-        fetch(`/models/crowd/${sex}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${import.meta.env.BASE_URL}models/crowd/${sex}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
       if (!gltf || !meta) return;
       await this.prepareTextures(meta);
