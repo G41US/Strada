@@ -8,7 +8,7 @@ import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {loadCityKit} from './city-kit.js'
 import {Motor} from './motor.js'
 import {loadProps,propVertex,signalBatches} from './neon-props.js'
-import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
+import {BLOCKS,BLOCK,ROAD,LANE_WIDTH,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
 const V=T.Vector3
 export const grid=/*glsl*/`
@@ -232,7 +232,7 @@ export class CityWorld{
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     g.setAttribute('tone',new T.Float32BufferAttribute(tone,3))
     const asphalt=new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+roadFrag,uniforms:this.u,
-      defines:{CITY:1,CITY_BLOCK:BLOCK.toFixed(2)}})
+      defines:{CITY:1,CITY_BLOCK:BLOCK.toFixed(2),CITY_LANE:LANE_WIDTH.toFixed(2),CITY_HALF_ROAD:(ROAD/2).toFixed(2)}})
     const mesh=new T.Mesh(g,asphalt)
     mesh.frustumCulled=false
     return mesh

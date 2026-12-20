@@ -7,15 +7,15 @@ import {StreetBlock,unpack,villageSurface,MAP_W,MAP_H} from './villages.js'
 import {binary} from './asset.js'
 import {materialImage} from './surface-images.js'
 import {random} from './route.js'
-import {WALK,CURB,HALF,BLOCKS,ROAD,line} from './city-map.js'
+import {WALK,CURB,HALF,BLOCKS,ROAD,GATE_PIER,line} from './city-map.js'
 import {TERRACE} from './city-link.js'
 
 const V=T.Vector3
 // Atlas tiles (villages.webp, 8 x 8): see the slot numbers in villages.js.
 const PLASTER=0,STONE=1,LIGHT=2,COBBLES=3,SLATE=5,SHUTTER=8,WINDOW=9,CURTAIN=10,SHOP=11,DOOR=12,
-  CREAM=14,DIAMOND=17,BRICK=19,OCHRE=20,DARK=22,HEDGE=23,CONCRETE=61,PANEL=62,ASHLAR=57,PAVING=59
+  DIAMOND=17,BRICK=19,OCHRE=20,DARK=22,HEDGE=23,CONCRETE=61,PANEL=62,ASHLAR=57,PAVING=59
 const signs=[24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,44,45]
-const TILE=2.15
+const TILE=2.15, COPPI=4, IRON=7, ZINC=21
 const white=[1,1,1],stoneTone=[.93,.93,.94],mortar=[.74,.736,.716]
 // Faces that carry no baked occlusion read a white texel of the atlas.
 const open=new Uint16Array([80,32688,80,32688,80,32688,80,32688])
@@ -58,20 +58,60 @@ function opening(block,o,r,n,w,h,depth,slot,reveal,tone){
   const up=new V(0,1,0),back=n.clone().multiplyScalar(-depth)
   const inward=n.clone().negate()
   panel(block,o.clone().add(back),r,up,w,h,slot)
+  const glass=block.faces.at(-1)
+  // When reveals drop out of the far mesh, bring the glass to the wall.
+  closeAtDistance(block,n,depth)
   quad(block,o.clone(),r,inward,w,depth,reveal,tone,true)
   quad(block,o.clone().addScaledVector(up,h).add(back),r,n,w,depth,reveal,tone,true)
   quad(block,o.clone(),inward,up,depth,h,reveal,tone,true)
   quad(block,o.clone().addScaledVector(r,w).add(back),n,up,depth,h,reveal,tone,true)
+  return glass
+}
+
+function closeAtDistance(block,n,depth){
+  const f=block.faces.at(-1)
+  f.flush=f.points.map(p=>p.clone().addScaledVector(n,depth))
+}
+
+const canvas=[[.58,.11,.055],[.065,.27,.19],[.08,.18,.34],[.63,.32,.08]]
+function canopy(block,o,r,n,w,accent){
+  const up=new V(0,1,0),slope=n.clone().multiplyScalar(1.14).addScaledVector(up,-.43)
+  const tip=o.clone().add(slope),len=slope.length()
+  slope.normalize()
+  // Alternating dyed and unbleached canvas, with a short vertical valance.
+  for(let k=0;k<7;k++){
+    const tint=k%2?[1,.93,.78]:accent,x=k*w/7
+    quad(block,tip.clone().addScaledVector(r,x),r,slope.clone().negate(),w/7,len,PLASTER,tint,true)
+    quad(block,o.clone().addScaledVector(r,x),r,slope,w/7,len,PLASTER,tint,true)
+    quad(block,tip.clone().addScaledVector(r,x).addScaledVector(up,-.16),r,up,w/7,.16,PLASTER,tint,true)
+  }
+}
+function balcony(block,at,r,n,a,len,y,flowers){
+  const front=(x,v,d)=>at(x,y+v).addScaledVector(n,d)
+  const up=new V(0,1,0),iron=[.22,.24,.23]
+  box(block,front(a,-.06,1.06),r,n,len,.19,1.06,ASHLAR,stoneTone,true)
+  // A low masonry curb, iron cap rail, verticals and two end returns.
+  box(block,front(a,.13,1.06),r,n,len,.26,.12,ASHLAR,stoneTone,true)
+  box(block,front(a,1.06,1.04),r,n,len,.07,.08,IRON,iron,true)
+  const bars=Math.ceil(len/.36)
+  for(let k=0;k<=bars;k++)quad(block,front(a+k*(len-.046)/bars,.39,1.01),r,up,.046,.67,IRON,iron,true)
+  for(const side of [0,len-.09])box(block,front(a+side,.13,.94),r,n,.09,1,.94,ASHLAR,stoneTone,true)
+  if(flowers){
+    const x=a+len*.5-.6
+    box(block,front(x,.61,1.24),r,n,1.2,.23,.23,OCHRE,[.7,.38,.23],true)
+    box(block,front(x-.03,.84,1.27),r,n,1.26,.21,.27,flowers,white,true)
+  }
 }
 
 // Street facade of a classic palazzo, w metres wide and h tall.
 function palazzo(block,o,r,n,w,h,col,rnd){
   const up=new V(0,1,0),at=(x,y)=>o.clone().addScaledVector(r,x).addScaledVector(up,y)
-  const wall=[PLASTER,LIGHT,OCHRE,CREAM,BRICK][col[3]%5===3?4:(rnd()*4)|0]
+  const wall=[PLASTER,LIGHT,OCHRE,BRICK][(rnd()*4)|0]
   const tone=wall===BRICK?white:col.slice(0,3)
   const base=4.2,storey=3.35,floors=Math.max(1,Math.floor((h-base-.9)/storey))
   const bays=Math.max(1,Math.round(w/3.4)),bay=w/bays
   const sign=signs[(rnd()*signs.length)|0],glass=rnd()<.5?WINDOW:CURTAIN,shutters=rnd()<.6
+  const accent=canvas[sign%canvas.length]
   // Rusticated stone base with shopfronts, doors and painted signs.
   for(let k=0;k<bays;k++){
     const x=k*bay,ww=bay*.72,m=(bay-ww)/2
@@ -80,6 +120,9 @@ function palazzo(block,o,r,n,w,h,col,rnd){
     quad(block,at(x+m,2.95),r,up,ww,base-2.95,STONE,stoneTone)
     quad(block,at(x+m,0),r,up,ww,.3,STONE,stoneTone)
     opening(block,at(x+m,.3),r,n,ww,2.65,.32,k%3===1?DOOR:SHOP,STONE,stoneTone)
+    if(k%3===1){
+      box(block,at(x+m-.08,0).addScaledVector(n,.25),r,n,ww+.16,.15,.25,ASHLAR,stoneTone,true)
+    }else if((k+sign)%2===0)canopy(block,at(x+m-.12,3.02),r,n,ww+.24,accent)
     if(k%3!==1)panel(block,at(x+m,3.08).addScaledVector(n,.05),r,up,ww,.82,k===0?sign:signs[(sign+k*7)%signs.length],white,true)
   }
   box(block,at(0,base-.05).addScaledVector(n,.22),r,n,w,.28,.22,ASHLAR,stoneTone,true)
@@ -87,22 +130,21 @@ function palazzo(block,o,r,n,w,h,col,rnd){
   const ww=1.25,wh=1.95,sill=.85
   for(let f=0;f<floors;f++){
     const y=base+f*storey
+    const terrace=(f%2===0&&f>0&&rnd()<.45)||f===0
+    const middle=Math.floor((bays-1)/2),count=bays%2?1:2
     for(let k=0;k<bays;k++){
       const x=k*bay,m=(bay-ww)/2
-      quad(block,at(x,y),r,up,bay,sill,wall,tone)
+      const door=terrace&&k>=middle&&k<middle+count
+      const low=door ? .14 : sill,high=wh+sill-low
+      quad(block,at(x,y),r,up,bay,low,wall,tone)
       quad(block,at(x,y+sill+wh),r,up,bay,storey-sill-wh,wall,tone)
-      quad(block,at(x,y+sill),r,up,m,wh,wall,tone)
-      quad(block,at(x+m+ww,y+sill),r,up,m,wh,wall,tone)
-      opening(block,at(x+m,y+sill),r,n,ww,wh,.2,glass,ASHLAR,stoneTone)
-      box(block,at(x+m-.12,y+sill-.12).addScaledVector(n,.1),r,n,ww+.24,.12,.1,ASHLAR,stoneTone,true)
-      if(shutters)for(const s of [-1,1])panel(block,at(s<0?x+m-.62:x+m+ww+.02,y+sill).addScaledVector(n,.03),r,up,.6,wh,SHUTTER,[.62,.86,.7],true)
+      quad(block,at(x,y+low),r,up,m,high,wall,tone)
+      quad(block,at(x+m+ww,y+low),r,up,m,high,wall,tone)
+      opening(block,at(x+m,y+low),r,n,ww,high,.2,(k+f+sign)%4===0?CURTAIN:glass,ASHLAR,stoneTone)
+      if(!door)box(block,at(x+m-.12,y+sill-.12).addScaledVector(n,.1),r,n,ww+.24,.12,.1,ASHLAR,stoneTone,true)
+      if(shutters)for(const s of [-1,1])panel(block,at(s<0?x+m-.62:x+m+ww+.02,y+low).addScaledVector(n,.03),r,up,.6,high,SHUTTER,[.62,.86,.7],true)
     }
-    if(f%2===0&&f>0&&rnd()<.45){
-      // Stone balcony across the middle bays.
-      const a=bay*.5,len=w-bay
-      box(block,at(a,y-.05).addScaledVector(n,1.05),r,n,len,.18,1.05,ASHLAR,stoneTone,true)
-      box(block,at(a,y+.13).addScaledVector(n,1.05),r,n,len,.82,.12,ASHLAR,stoneTone,true)
-    }
+    if(terrace)balcony(block,at,r,n,middle*bay+.25,count*bay-.5,y,f===0?48+sign%6:0)
   }
   const top=base+floors*storey
   quad(block,at(0,top),r,up,w,h-top,wall,tone)
@@ -117,7 +159,15 @@ function tower(block,o,r,n,w,h,col,rnd){
   // Lobby glazing between stone piers.
   for(let k=0;k<piers;k++){
     quad(block,at(k*span,0),r,up,.7,lobby,STONE,stoneTone)
-    opening(block,at(k*span+.7,0),r,n,span-.7,lobby-.4,.4,SHOP,STONE,stoneTone)
+    const center=k===Math.floor(piers/2)
+    const pane=opening(block,at(k*span+.7,0),r,n,span-.7,lobby-.4,.4,WINDOW,STONE,stoneTone)
+    pane.w=3
+    for(let j=1;j<=2;j++)
+      box(block,at(k*span+.66+(span-.7)*j/3,.01).addScaledVector(n,-.365),r,n,.08,lobby-.41,.035,IRON,[.25,.26,.27],true)
+    if(center){
+      box(block,at(k*span,3.6).addScaledVector(n,1.65),r,n,span+.7,.24,1.65,PANEL,[.41,.48,.55],true)
+      panel(block,at(k*span+span*.5-.75,0).addScaledVector(n,-.36),r,up,2.2,3.54,DOOR,white,true)
+    }
     quad(block,at(k*span+.7,lobby-.4),r,up,span-.7,.4,STONE,stoneTone)
   }
   for(let f=0;f<floors;f++){
@@ -127,6 +177,9 @@ function tower(block,o,r,n,w,h,col,rnd){
     const back=n.clone().multiplyScalar(-.3)
     quad(block,at(0,y+1.05).add(back),r,up,w,storey-1.05,WINDOW,[.62,.8,.98])
     const g=block.faces.at(-1);g.w=Math.max(1,Math.round(w/1.8));g.h=1
+    closeAtDistance(block,n,.3)
+    for(const side of [0,w])quad(block,at(side,y+1.05).addScaledVector(n,side?-.3:0),
+      n.clone().multiplyScalar(side?1:-1),up,.3,storey-1.05,skin,tone,true)
     quad(block,at(0,y+1.05),r,n.clone().negate(),w,.3,skin,tone,true)
     quad(block,at(0,y+storey).add(back),r,n,w,.3,skin,tone,true)
   }
@@ -136,7 +189,9 @@ function tower(block,o,r,n,w,h,col,rnd){
 }
 // Courtyard and party walls, kept plain.
 function plainWall(block,o,r,w,h,col){
-  quad(block,o,r,new V(0,1,0),w,h,PLASTER,col.slice(0,3))
+  // The packed UV attribute is a signed 16-bit value at 512 units per tile.
+  const parts=Math.ceil(h/(63*TILE)),up=new V(0,1,0)
+  for(let i=0;i<parts;i++)quad(block,o.clone().addScaledVector(up,i*h/parts),r,up,w,h/parts,PLASTER,col.slice(0,3))
 }
 
 function dressBuilding(block,bd,rnd){
@@ -152,8 +207,41 @@ function dressBuilding(block,bd,rnd){
     else if(bd.kind==='tower')tower(block,f.o,f.r,f.n,f.w,h-y,bd.col,rnd)
     else palazzo(block,f.o,f.r,f.n,f.w,h-y,bd.col,rnd)
   }
-  // Roof slab and a low parapet line.
-  quad(block,new V(bd.x0,h,bd.z1),new V(1,0,0),new V(0,0,-1),bd.x1-bd.x0,bd.z1-bd.z0,bd.kind==='tower'?DARK:SLATE,bd.kind==='tower'?[.8,.8,.82]:white)
+  roofline(block,bd)
+}
+
+function roofline(block,{x0,x1,z0,z1,h,roof,kind}){
+  const w=x1-x0,d=z1-z0,office=kind==='tower'
+  const level=(inset,y)=>[new V(x0+inset,y,z1-inset),new V(x1-inset,y,z1-inset),
+    new V(x1-inset,y,z0+inset),new V(x0+inset,y,z0+inset)]
+  function band(a,b,slot,tone){
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4
+      face(block,[a[i],a[j],b[j],b[i]],slot,tone,a[i].distanceTo(a[j])/TILE,a[i].distanceTo(b[i])/TILE)
+    }
+  }
+  function lid(inset,y,slot){
+    face(block,level(inset,y),slot,white,(w-2*inset)/TILE,(d-2*inset)/TILE)
+  }
+  if(office){
+    const cap=h+(roof===1?2.1:3.7)
+    lid(0,h,DARK)
+    band(level(0,h),level(0,h+.72),PANEL,stoneTone)
+    band(level(0,h+.72),level(.32,h+.72),PANEL,white)
+    band(level(.32,h+.72),level(.32,h),DARK,white)
+    const inset=roof===1?8:11
+    band(level(inset,h),level(inset,cap-.45),PANEL,[.57,.63,.69])
+    band(level(inset,cap-.45),level(inset,cap),ZINC,stoneTone)
+    lid(inset,cap,ZINC)
+  }else{
+    const inset=Math.min(w,d)*(.26+.035*(Math.floor(h)%4)),top=h+inset*.36
+    band(level(0,h),level(inset,top),COPPI,[.89,.72,.62])
+    lid(inset,top,SLATE)
+    if(Math.floor(h)%3===0)return
+    const vent=Math.min(w,d)*.425
+    band(level(vent,top),level(vent,top+1.1),BRICK,stoneTone)
+    lid(vent,top+1.1,SLATE)
+  }
 }
 
 // Cobbled or limestone pavement ring with a dressed kerb.
@@ -171,7 +259,7 @@ function pavement(block){
   }
 }
 
-function dress(b,city,touch){
+function dress(b,city,hotel){
   const block=cityBlock(b),rnd=random(9001+b.i*31+b.j*977)
   pavement(block)
   for(const h of b.houses??[]){
@@ -182,7 +270,10 @@ function dress(b,city,touch){
       place(block,id,h.x+ax*along+h.nx*1.6,0,h.z+az*along+h.nz*1.6,h.nx,h.nz)
     })
   }
-  for(const bd of b.items)if(!bd.house)dressBuilding(block,bd,rnd)
+  for(const bd of b.items)if(!bd.house){
+    if(bd===hotel)place(block,'HotelStella0',(bd.x0+bd.x1)/2,0,(bd.z0+bd.z1)/2,0,1)
+    else dressBuilding(block,bd,rnd)
+  }
   if(b.kind==='plaza'){
     // The village chapel, bell tower and fountain on the civic square.
     const cx=block.center.x,cz=block.center.z
@@ -212,7 +303,7 @@ function furnish(blocks,city,blockAt){
   }
   // The village gateway arch over the avenue where the coast road arrives.
   const gate=blockAt(line(BLOCKS)-10,HALF-20)
-  if(gate)place(gate,'Porta',line(BLOCKS),-CURB+.12,HALF-1.2,0,1)
+  if(gate)place(gate,'Porta',line(BLOCKS),-CURB+.12,HALF-1.2,0,1,white,GATE_PIER/6.75)
   for(const d of city.drains){
     const block=blockAt(d.x-d.nx*1,d.z-d.nz*1);if(!block)continue
     place(block,'drain',d.x,-CURB+.004,d.z,d.nx,d.nz)
@@ -261,17 +352,35 @@ function retaining(city,top){
   }
   return b
 }
+// Gzipped pair of SER1 meshes. Share the block draw call and LOD switch.
+async function loadHotel(){
+  const response=await binary('./models/hotel-stella.bin')
+  if(!response.ok)throw new Error('Hotel model unavailable')
+  const stream=response.body.pipeThrough(new DecompressionStream('gzip'))
+  const {kit}=await unpack(await new Response(stream).arrayBuffer(),false)
+  if(!kit.has('HotelStella0')||!kit.has('HotelStella0.far'))throw new Error('Incomplete hotel')
+  return kit
+}
 export async function loadCityKit(u,images,city,renderer,top=null){
-  const [buffer,atlas]=await Promise.all([
+  // Stella faces south and east. Only substitute its matching corner lot.
+  const block=city.blocks.find(b=>b.i===3&&b.j===2&&b.kind==='mid')
+  const lot=block?.items.find(o=>o.x1===block.x1-WALK&&o.z1===block.z1-WALK&&
+    o.x1-o.x0===25&&o.z1-o.z0===24&&Math.abs(o.h-31.858)<.01)
+  const [buffer,atlas,hotel]=await Promise.all([
     binary('./models/villages.bin').then(r=>{if(!r.ok)throw new Error('Village models unavailable');return r.arrayBuffer()}),
-    materialImage('villages.webp',images)
+    materialImage('villages.webp',images),
+    lot&&typeof DecompressionStream!=='undefined'?loadHotel().catch(e=>{
+      console.warn('Using the standard palazzo at Hotel Stella',e)
+      return null
+    }):null
   ])
   const {kit,ao}=await unpack(buffer)
+  if(hotel)for(const [name,model] of hotel)kit.set(name,model)
   const shelter=new T.DataTexture(ao,MAP_W,MAP_H,T.RedFormat)
   shelter.minFilter=shelter.magFilter=T.LinearFilter;shelter.needsUpdate=true
   const material=villageSurface(u,atlas,shelter)
   renderer?.initTexture(atlas)
-  const blocks=city.blocks.map(b=>dress(b,city))
+  const blocks=city.blocks.map(b=>dress(b,city,hotel?lot:null))
   if(top)blocks.push(retaining(city,top))
   const lookup=(x,z)=>blocks.find(k=>{const s=k.source;return x>=s.x0&&x<=s.x1&&z>=s.z0&&z<=s.z1})
   furnish(blocks,city,lookup)

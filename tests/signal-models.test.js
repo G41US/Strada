@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises'
 import * as T from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {CityWorld} from '../src/city-world.js'
-import {buildCity,CURB,ROAD} from '../src/city-map.js'
+import {buildCity,CURB,ROAD,LANE_WIDTH,laneOffset} from '../src/city-map.js'
 import {NeonWorld} from '../src/neon-world.js'
 import {buildDistrict} from '../src/neon-district.js'
 
@@ -38,6 +38,17 @@ test('Porto Sera shares a double mast across every approach and keeps the pole o
   assert.equal(new Set(batches.map(m=>m.geometry)).size,1)
   const [red,amber,green]=lenses(batches[0],[0,1,2],-1)
   assert.ok(red.y>amber.y&&amber.y>green.y)
+  // The two heads hang over the actual lane centres, with unscaled lenses.
+  const {position,tone,uv}=batches[0].geometry.attributes
+  const heads=[new T.Box3(),new T.Box3()]
+  for(let i=0;i<position.count;i++)if(tone.getW(i)===7&&uv.getY(i)===2){
+    const distance=ROAD/2+.8-position.getX(i)
+    heads[distance<LANE_WIDTH?0:1].expandByPoint(new T.Vector3().fromBufferAttribute(position,i))
+  }
+  for(const [lane,box] of heads.entries()){
+    assert.ok(Math.abs(ROAD/2+.8-box.getCenter(new T.Vector3()).x-laneOffset(lane))<.01)
+    assert.ok(Math.abs(box.getSize(new T.Vector3()).x-.3)<.01)
+  }
   const seen=new Set(),matrix=new T.Matrix4(),col=new T.Color()
   for(const mesh of batches){
     assert.ok(mesh.isInstancedMesh&&mesh.frustumCulled)

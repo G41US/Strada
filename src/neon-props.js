@@ -1,6 +1,7 @@
 // Merge small props, instance repeated signal models. Material colours become
 // tones, with the signal group and lamp number passed to both shaders in vUv.
 import * as T from 'three'
+import {asset} from './asset.js'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 // tone.w kinds as in neon-world.js: 0 lit, 4 emissive, 7 signal lens, 8 glows at night.
@@ -14,7 +15,7 @@ function kindOf(name){
 export async function loadProps(names){
   const loader=new GLTFLoader(),parts={}
   await Promise.all(names.map(async n=>{
-    const g=await loader.loadAsync('./neon/models/'+n+'.glb')
+    const g=await loader.loadAsync(asset('./neon/models/'+n+'.glb'))
     g.scene.updateMatrixWorld(true)
     parts[n]=[]
     g.scene.traverse(o=>{

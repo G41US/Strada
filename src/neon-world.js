@@ -243,7 +243,16 @@ export class NeonWorld{
       B.quad(A,Bq,C,D,n,t,[[uA,v],[uB,v],[uB,v],[uA,v]])
     }
     const skin=[b.tile,b.seed,1,1],ledge=[.2,.2,.21,0],glass=[0,b.seed,0,9],dark=[.11,.115,.12,0]
+    // Lower faces are visible when walking below a balcony or sign.
+    const underside=(a,c,y,depth,t)=>{
+      const p=at(a,y,0),q=at(c,y,depth)
+      const x0=Math.min(p[0],q[0]),x1=Math.max(p[0],q[0])
+      const z0=Math.min(p[2],q[2]),z1=Math.max(p[2],q[2])
+      B.quad([x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1],[0,-1,0],t)
+    }
     pane(0,len,FIRST,b.h,.01,skin)
+    underside(.6,len-.6,3.9,.54,[.52,.38,.23,4])
+    if(!this.lite)for(const x of [.5,len-.6])pane(x,x+.1,CURB,3.9,.045,dark)
     const floors=storeys(b.h)
     for(let f=0;f<floors;f++){
       const y=FIRST+f*STOREY
@@ -254,6 +263,15 @@ export class NeonWorld{
         pane(.4,len-.4,y+.2,y+2.6,.02,glass,0,f)
         slab(.3,len-.3,y,y+.2,0,1.2,ledge)
         slab(.3,len-.3,y+.2,y+1.15,1.12,1.2,dark)
+        underside(.3,len-.3,y,1.2,ledge)
+        // A thin end panel at each end, visible from both directions.
+        for(const x of [.31,len-.31]){
+          const a=at(x,y+.2,.01),c=at(x,y+.2,1.12)
+          const d=at(x,y+1.15,1.12),e=at(x,y+1.15,.01)
+          const normal=z?[0,0,n[0]]:[-n[2],0,0]
+          B.quad(a,c,d,e,normal,dark)
+          B.quad(e,d,c,a,normal.map(v=>-v),dark)
+        }
       }else{
         const bays=Math.max(1,Math.round(len/2.8)),bay=len/bays
         for(let k=0;k<bays;k++){
@@ -308,6 +326,11 @@ export class NeonWorld{
       B.box(b.x0,-.6,b.z0,b.x1,b.h,b.z1,tone,roof)
       if(b.end)continue
       this.facade(B,b)
+      if(!this.lite&&b.h>29){
+        const cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2
+        const rx=Math.min(3,(b.x1-b.x0)*.3),rz=Math.min(3,(b.z1-b.z0)*.3)
+        B.box(cx-rx,b.h,cz-rz,cx+rx,b.h+1.6+b.tile*.16,cz+rz,[.1,.12,.15,0],roof)
+      }
       // Shop front: 3.8 m tall panel just proud of the street face.
       const shop=[b.shop,0,0,3]
       const len=b.axis==='z'?b.z1-b.z0:b.x1-b.x0,inset=.6

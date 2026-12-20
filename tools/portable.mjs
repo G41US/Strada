@@ -19,9 +19,9 @@ const initial=html.replace(/src="\.?\/plates\/2\.webp"/,'src="'+poster+'"').repl
   .replace('</body>','').replace('</html>','').trimEnd()
 const kinds={'.png':'image/png','.webp':'image/webp','.mp3':'audio/mpeg','.js':'text/javascript'}
 const order=[]
-for(const dir of ['plates','models','surface','sound']){
+for(const dir of ['plates','models','surface','sound','neon/models']){
   for(const name of (await readdir('dist/'+dir)).sort()){
-    if(!/\.(car|bin|webp|png|mp3)$/.test(name))continue
+    if(!/\.(car|bin|webp|png|mp3|glb)$/.test(name))continue
     order.push(dir+'/'+name)
   }
 }
