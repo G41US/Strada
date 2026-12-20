@@ -261,7 +261,7 @@ export class Menu {
     if(this.page==='route'){
       body='<div class="stack"><div class="kicker">Passo Sera &nbsp; / &nbsp; '+km(24)+'</div><canvas id="routeMap" width="932" height="224"></canvas>'+bookmark+
        (event?'':row('lookouts','Scenic starts','view',icon('arrow',15)))+
-       (event?'':row('padNow','Drift pad','car','Lago di Sera')+row('cityNow','Porto Sera','pin','Free roam'))+
+       (event?'':row('padNow','Drift pad','car','Lago di Sera')+row('cityNow','Porto Sera','pin','Free roam')+row('kaidoNow','Neon Kaido','pin','Night city'))+
        sections.map((v,i)=>row('sector-'+i,v.name,'#0'+(i+1),km(i*4))).join('')+
        '<p class="detail">'+(event?'Finish or leave the event to start from a different section.':'Choose a section to start a new drive there.')+'</p></div>'
       footer=backHint
@@ -331,7 +331,7 @@ export class Menu {
         (this.orbit.aperture?'<button data-action="focus" aria-label="Focus distance" title="Focus distance (G)">'+icon('view',17)+focus[this.orbit.focus]+'</button>':'')+'</div><div class="hints">'+
         ['front','set-sky','download','back'].map((a,i)=>'<button data-action="'+a+'">'+icon(['view','sun','save','close'][i])+' '+['Camera','Light','Save photo','Exit'][i]+'</button>').join('')+'</div>'
     }else{
-      const meta=car.name+'<i></i><span class="dim">'+km(s.d/1000)+'</span>'
+      const meta=car.name+'<i></i><span class="dim">'+km(Math.max(0,s.d)/1000)+'</span>'
       this.root.innerHTML='<div class="panel">'+brand+'<h1>'+labelsMap[this.page]+'</h1>'+body+'</div><div class="breadcrumb">'+meta+'</div>'+footer
     }
     if(this.page==='lobby')this.app.duo.bind()
@@ -511,6 +511,8 @@ export class Menu {
     if(name.startsWith('sector-')){
       this.choice=Number(name.slice(7));this.go('travel');return
     }
+    // Neon Kaido is its own WebGPU game, hosted beside Strada.
+    if(name==='kaidoNow'){if(navigator.gpu)location.href='./kaido/';else app.hud.toast('Neon Kaido needs a browser with WebGPU',2.6);return}
     if(name==='padNow'||name==='cityNow'){app.enterZone(name==='padNow'?'pad':'city');return}
     if(name==='trialNow'){app.restart(0,'trial');return}
     if(name==='freeNow'){app.restart(0,'drive');return}
