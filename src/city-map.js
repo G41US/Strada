@@ -120,7 +120,12 @@ export function buildCity(seed=77){
   for(const t of trees)post(t.x,t.z,.3*t.s*(t.park?1.15:1))
   for(const s of signals)for(const [cx,cz] of [[1,1],[-1,-1],[1,-1],[-1,1]])post(s.x+cx*(ROAD/2+.8),s.z+cz*(ROAD/2+.8),.12)
   for(const sx of [-1,1])post(line(BLOCKS)+sx*6.75,HALF-1.2,.7)
-  return {blocks,buildings,trees,lamps,parked,signals,drains,posts}
+  const city={blocks,buildings,trees,lamps,parked,signals,drains,posts}
+  // The interface every free-roam zone offers to city-drive.js.
+  city.collide=(x,z,r,out)=>collide(city,x,z,r,out)
+  city.onWalk=(x,z)=>onWalk(city,x,z)
+  city.near=(x,z)=>nearParked(city,x,z)
+  return city
 }
 function addBuilding(block,list,b){
   b.x0=Math.min(b.x0,b.x1-2);b.z0=Math.min(b.z0,b.z1-2)

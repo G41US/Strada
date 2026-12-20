@@ -186,8 +186,17 @@ export class ContactTrails{
     const a=cos(s.yaw),b=sin(s.yaw)
     const d=s.d-side*(z*a+x*b)
     const l=s.l+side*(x*a-z*b)
-    const p=roadPoint(d,l,.015-.00117*l*l,this.p)
-    const h=heading(d)+s.yaw
+    // Free-roam zones place the wheel from the zone's own frame.
+    const zone=s.frame
+    let p,h
+    if(zone){
+      const [wx,wz]=zone.toWorld(s.x+side*(x*a-z*b),s.z+side*(z*a+x*b))
+      p=this.p.set(wx,zone.base+(s.y||0)+.015,wz)
+      h=zone.heading+s.yaw
+    }else{
+      p=roadPoint(d,l,.015-.00117*l*l,this.p)
+      h=heading(d)+s.yaw
+    }
     const c=cos(h)*side,v=sin(h)*side
     const wet=(traffic?this.u.damp.value:s.wetness)*(1-.64*tunnelShade(d))
     const puddle=wet*(this.sample?.(l,d)??.28)

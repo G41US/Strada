@@ -48,8 +48,22 @@ export function terrainAbove(x,z){
   }
   return terrainHeight(d,l)-BASE
 }
+export function toRoad(x,z,yaw){
+  const [wx,wz]=toWorld(x,z)
+  let d=GATE,l=0
+  for(let i=0;i<5;i++){
+    const p=roadPoint(d),a=heading(d),dx=wx-p.x,dz=wz-p.z
+    l=Math.cos(a)*dx+Math.sin(a)*dz
+    d+=Math.sin(a)*dx-Math.cos(a)*dz
+  }
+  return {d,l,yaw:yaw+HEADING-heading(d)}
+}
 export function fromRoad(d,l,yaw){
   const p=roadPoint(d,l)
   const [x,z]=toLocal(p.x,p.z)
   return {x,z,yaw:yaw+heading(d)-HEADING}
 }
+
+// The city as a free-roam zone, in the shape drift-pad.js also follows.
+export const cityFrame={name:'city',heading:HEADING,base:BASE,d:GATE,toWorld,toLocal,fromRoad,toRoad,terrainAbove,
+  clip:clipFrame,bounds:[-HALF-1.5,HALF+1.5+TERRACE,-HALF-1.5,HALF+1.5]}

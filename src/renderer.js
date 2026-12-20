@@ -57,8 +57,9 @@ import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix}
 import {buildCity} from './city-map.js'
 import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
-import {GATE,BASE,HEADING,placeCity,toWorld,toLocal,inCity,clipFrame,terrainAbove,TERRACE} from './city-link.js'
-import {HALF} from './city-map.js'
+import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame} from './city-link.js'
+import {padFrame,padMap,Drifters} from './drift-pad.js'
+import {PadWorld} from './drift-world.js'
 import {flatGround} from './crash-road.js'
 
 const V=T.Vector3, M=T.Matrix4
@@ -218,7 +219,15 @@ export class Renderer {
     this.scene.add(city.root,city.streetMesh)
     this.cityMap.traffic=new CityTraffic(this.handheld?26:48)
     this.cityMap.movers=this.cityMap.traffic.cars
-    this.nature.exclude=(x,z)=>inCity(x,z,8)
+    this.cityZone={map:this.cityMap,frame:cityFrame}
+    // The drift pad behind the start line, with its drift drivers.
+    this.drifters=new Drifters(this.handheld?3:4)
+    this.pad=new PadWorld(this.u,lite,this.drifters)
+    this.scene.add(this.pad.root,this.pad.asphalt)
+    this.padZone={map:padMap(this.drifters.cars),frame:padFrame,drift:true}
+    this.zones=[this.cityZone,this.padZone]
+    const inside=(f,x,z,m)=>{const [a,b]=f.toLocal(x,z),[x0,x1,z0,z1]=f.bounds;return a>x0-m&&a<x1+m&&b>z0-m&&b<z1+m}
+    this.nature.exclude=(x,z)=>inside(cityFrame,x,z,8)||inside(padFrame,x,z,8)
     this.cityYaw=0
     this.data[0]=data
     await this.changeCar(0)
@@ -228,11 +237,17 @@ export class Renderer {
     this.stream(0,true)
     notify()
   }
+  // Drift drivers as trail sources: their state carries the pad frame.
+  padPool(){
+    return this.drifters.cars.map((c,i)=>(c.frame=padFrame,c.d=padFrame.d,c.l=0,[c,this.pad.cars[i]]))
+  }
   // The original terrain, rocks, plants and road stop at Porto Sera's
   // footprint: each of their shaders discards fragments inside it.
   clipCity(){
-    const keep=new Set([this.city.root,this.city.streetMesh,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
-    const clip={cityClip:{value:new T.Vector4(...clipFrame)},cityHalf:{value:HALF+1.5},cityEast:{value:TERRACE}}
+    const keep=new Set([this.city.root,this.city.streetMesh,this.pad.root,this.pad.asphalt,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
+    // Two rectangles: Porto Sera (with its terraces) and the drift pad.
+    const clip={clipA:{value:new T.Vector4(...cityFrame.clip)},boundsA:{value:new T.Vector4(...cityFrame.bounds)},
+      clipB:{value:new T.Vector4(...padFrame.clip)},boundsB:{value:new T.Vector4(...padFrame.bounds)}}
     const done=new WeakSet(),main=/void\s+main\s*\(\s*\)\s*\{/
     const patch=m=>{
       if(!m?.isShaderMaterial||done.has(m)||!main.test(m.vertexShader)||!main.test(m.fragmentShader))return
@@ -245,10 +260,11 @@ export class Renderer {
         cityW=(modelMatrix*vec4(position,1.)).xyz;
         #endif
         `)
-      m.fragmentShader='varying vec3 cityW;\nuniform vec4 cityClip;\nuniform float cityHalf,cityEast;\n'+m.fragmentShader.replace(main,`void main(){
-        {vec2 q=cityW.xz-cityClip.xy;
-        float lx=q.x*cityClip.z-q.y*cityClip.w,lz=q.x*cityClip.w+q.y*cityClip.z;
-        if(abs(lz)<cityHalf&&lx>-cityHalf&&lx<cityHalf+cityEast)discard;}
+      m.fragmentShader='varying vec3 cityW;\nuniform vec4 clipA,boundsA,clipB,boundsB;\n'+m.fragmentShader.replace(main,`void main(){
+        {vec2 q=cityW.xz-clipA.xy;vec2 l=vec2(q.x*clipA.z-q.y*clipA.w,q.x*clipA.w+q.y*clipA.z);
+        if(l.x>boundsA.x&&l.x<boundsA.y&&l.y>boundsA.z&&l.y<boundsA.w)discard;
+        q=cityW.xz-clipB.xy;l=vec2(q.x*clipB.z-q.y*clipB.w,q.x*clipB.w+q.y*clipB.z);
+        if(l.x>boundsB.x&&l.x<boundsB.y&&l.y>boundsB.z&&l.y<boundsB.w)discard;}
         `)
       m.needsUpdate=true
     }
@@ -401,10 +417,11 @@ export class Renderer {
   }
   updateCar(s,shutter=false){
     const {d,l,vel}=s
-    const a=s.city?HEADING+s.yaw:heading(d)+(s.yaw||0)
-    if(s.city){
-      const [x,z]=toWorld(s.x,s.z)
-      this.car.position.set(x,BASE+s.y+.009,z)
+    const f=s.frame
+    const a=f?f.heading+s.yaw:heading(d)+(s.yaw||0)
+    if(f){
+      const [x,z]=f.toWorld(s.x,s.z)
+      this.car.position.set(x,f.base+s.y+.009,z)
       this.car.rotation.set(0,-a,0,'YXZ')
     }else{
       this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
@@ -515,20 +532,20 @@ export class Renderer {
     if(cam.view?.enabled)cam.clearViewOffset()
     if(s.walker&&!orbit){
       // On foot: eye height, a soft step bob, Q/E/B to look around.
-      const w=s.walker,[x,z]=toWorld(w.x,w.z),yaw=HEADING+w.yaw+(glance?this.look.angle:0)
-      cam.position.set(x,BASE+w.y+1.64+Math.abs(Math.sin(w.step*1.9))*.035,z)
+      const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.yaw+(glance?this.look.angle:0)
+      cam.position.set(x,f.base+w.y+1.64+Math.abs(Math.sin(w.step*1.9))*.035,z)
       cam.fov=68
       cam.near=.08
       cam.rotation.set(-.05,-yaw,0,'YXZ')
     }else if(orbit&&!seated){
-      if(s.city)orbitCity(cam,this.car.position,HEADING+s.yaw,orbit)
+      if(s.city)orbitCity(cam,this.car.position,s.frame.heading+s.yaw,orbit)
       else orbitCamera(cam,s,this.car.position,orbit)
     }else if(glance&&!driving&&!s.city){
       this.look.position(cam,s,this.car.position,this.camIndex)
     }else if(s.city){
       // Free roam: trail the body's own heading, as on a straight road.
       const look=this.camIndex>=2
-      const travel=HEADING+s.yaw+(Math.abs(vel)>2?(s.slide||0)*.6:0)
+      const travel=s.frame.heading+s.yaw+(Math.abs(vel)>2?(s.slide||0)*.6:0)
       let turn=travel-this.cityYaw
       turn=Math.atan2(Math.sin(turn),Math.cos(turn))
       const dt=clamp((s.time??0)-(this.cityTime??0),0,.1)
@@ -570,7 +587,8 @@ export class Renderer {
     this.shadowTex=plan.target
     if(plan.first){
       const ahead=new V(Math.sin(-this.car.rotation.y),0,-Math.cos(-this.car.rotation.y))
-      const center=this.cityActive?this.car.position.clone().addScaledVector(ahead,28).setY(BASE+3.8):roadPoint(plan.anchor+28,0,3.8)
+      const f=this.activeFrame
+      const center=f?this.car.position.clone().addScaledVector(ahead,28).setY(f.base+3.8):roadPoint(plan.anchor+28,0,3.8)
       const dir=u.sun.value.clone()
       dir.y=mix(.537,.354,u.dusk.value)
       c.position.copy(center).addScaledVector(dir,116)
@@ -583,7 +601,7 @@ export class Renderer {
     this.sky.visible=false
     u.clock.value=plan.phase
     this.r.setRenderTarget(this.shadowTex)
-    this.visible(this.cityActive?GATE:plan.anchor,77,162)
+    this.visible(this.activeFrame?this.activeFrame.d:plan.anchor,77,162)
     c.layers.set(0)
     this.r.render(this.scene,c)
     c.layers.set(3)
@@ -620,8 +638,8 @@ export class Renderer {
     const u=this.u,cam=this.camera,c=this.mirrorCamera
     const dir=new V(Math.sin(heading(d)),0,-Math.cos(heading(d)))
     const lateral=new V(-dir.z,0,dir.x)
-    const normal=this.cityActive?new V(0,1,0):new V(0,1,0).addScaledVector(dir,-grade(d)).addScaledVector(lateral,-bank(d)).normalize()
-    const plane=this.cityActive?new V(0,BASE,0):roadPoint(d)
+    const normal=this.activeFrame?new V(0,1,0):new V(0,1,0).addScaledVector(dir,-grade(d)).addScaledVector(lateral,-bank(d)).normalize()
+    const plane=this.activeFrame?new V(0,this.activeFrame.base,0):roadPoint(d)
     const h=cam.position.clone().sub(plane).dot(normal)
     c.position.copy(cam.position).addScaledVector(normal,-2*h)
     c.up.set(0,1,0).applyQuaternion(cam.quaternion).reflect(normal)
@@ -678,18 +696,19 @@ export class Renderer {
     this.updateTraffic(s,orbit,shutter)
     this.rival.update(s,orbit,this.look.rear)
     // Rain streaks are oriented in road terms; city yaw is absolute.
-    this.precipitation.update(s.city?Object.create(s,{yaw:{value:HEADING+s.yaw-heading(d)}}):s,this.camera,this.mainTarget.height)
-    if(!s.city){
-      this.leaves.update(s,this.camera.position)
-      this.trails.update(s,this.car,this.trafficPool)
-    }
+    this.precipitation.update(s.city?Object.create(s,{yaw:{value:s.frame.heading+s.yaw-heading(d)}}):s,this.camera,this.mainTarget.height)
+    if(!s.city)this.leaves.update(s,this.camera.position)
+    // Skid marks and tyre smoke for the player and, in a zone, its cars.
+    this.trails.update(s,this.car,s.frame===padFrame?this.padPool():s.city?[]:this.trafficPool)
     if(this.city){
-      flatGround(s.city?BASE:null)
-      const p=this.car.position,[x,z]=s.city?[s.x,s.z]:toLocal(p.x,p.z)
+      flatGround(s.frame?s.frame.base:null)
+      const p=this.car.position,[x,z]=s.frame===cityFrame?[s.x,s.z]:toLocal(p.x,p.z)
       this.city.update({x,z},performance.now()/1000)
+      this.pad.update()
     }
-    this.cityActive=!!s.city
-    this.crashes.update(s,this.car,s.city?t=>this.city.trafficCars[this.cityMap.traffic.cars.indexOf(t)]:this.trafficLookup)
+    this.activeFrame=s.frame
+    this.crashes.update(s,this.car,s.frame===padFrame?t=>this.pad.cars[this.drifters.cars.indexOf(t)]:
+      s.city?t=>this.city.trafficCars[this.cityMap.traffic.cars.indexOf(t)]:this.trafficLookup)
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
@@ -704,7 +723,7 @@ export class Renderer {
     this.understory.update(this.nature,around,this.force,this.camera)
     this.riva.update(this.nature,around,this.force,this.camera)
     // City distances come from the odometer: d stays at the gate inside.
-    const mark=s.city?GATE+500+s.odometer:d
+    const mark=s.frame?s.frame.d+5e4+s.odometer:d
     const request=this.sunCache.begin(mark,this.lightMark,this.scale,this.u.clock.value,this.force,still||!!orbit)
     this.sunCache.advance(this.u,mark,this.u.clock.value,!!request)
     if(request)this.shadow(request)

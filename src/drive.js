@@ -8,7 +8,7 @@ import {setup,resetChassis,setRatio,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact,mechanicalDamage,WRECK_DELTA_V} from './contact.js'
 import {resetTraffic,updateTraffic,cruiseControls} from './traffic.js'
 import {scoreRace} from './race.js'
-import {cityTick,enterCity,cityRecover,walkTick} from './city-drive.js'
+import {cityTick,enterZone,cityRecover,walkTick} from './city-drive.js'
 import {GATE} from './city-link.js'
 
 const {abs,ceil,cos,exp,max,min,sin}=Math
@@ -73,7 +73,7 @@ export class Drive {
     const d=mode==='race'?0:clamp(distance,0,LENGTH)
     this.hitHistory.clear()
     this.rails=new RailHistory()
-    Object.assign(this,{city:null,walker:null,flat:false,mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
+    Object.assign(this,{city:null,frame:null,zone:null,drift:false,walker:null,flat:false,mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
       started:false,finished:false,sector:stageAt(d),entry:d,passes:0,
       sectorTimes:[],sectorPeaks:[],legPeak:0,lastGate:0,autopilot:false,valid:d===0,prevHeading:heading(d)})
     if(this.weather!=null)climate(this,this.weather,d)
@@ -88,7 +88,7 @@ export class Drive {
   get timing(){return this.runTime+this.penalty}
   get racing(){return this.mode==='trial'}
   // Free drive continues past the finish into Porto Sera once it is loaded.
-  get openRoad(){return !!this.cityMap&&this.mode==='drive'&&!this.pair}
+  get openRoad(){return !!this.cityZone&&this.mode==='drive'&&!this.pair}
   get competing(){return this.mode==='race'}
   recover(){
     if(this.city)return cityRecover(this)
@@ -270,7 +270,7 @@ export class Drive {
     this.peak=max(this.peak,this.kmh)
     this.legPeak=max(this.legPeak,this.kmh)
     this.prevHeading=heading(this.d)
-    if(this.openRoad&&!this.wrecked&&this.d>=GATE)enterCity(this,this.cityMap)
+    if(this.openRoad&&!this.wrecked&&this.d>=GATE)enterZone(this,this.cityZone)
     else if(!this.wrecked&&!(this.openRoad&&this.d>=LENGTH)&&this.d>=min(LENGTH,(this.sector+1)*STAGE)){
       const split=this.timing-this.lastGate
       this.sectorTimes.push(split)

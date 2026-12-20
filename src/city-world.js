@@ -10,10 +10,10 @@ import {Motor} from './motor.js'
 import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
 const V=T.Vector3
-const grid=/*glsl*/`
+export const grid=/*glsl*/`
 const float PITCH=${PITCH.toFixed(3)},ROAD=${ROAD.toFixed(3)},BLOCK=${BLOCK.toFixed(3)},WALK=${WALK.toFixed(3)},HALF=${HALF.toFixed(3)};
 `
-const vertex=/*glsl*/`
+export const vertex=/*glsl*/`
 attribute vec4 tone;
 varying vec3 P,N,L;
 varying vec4 vTone;
@@ -28,7 +28,7 @@ void main(){
   P=w.xyz;N=normalize(mat3(m)*normal);vTone=tone;
   gl_Position=projectionMatrix*viewMatrix*w;
 }`
-const shade=/*glsl*/`
+export const shade=/*glsl*/`
 uniform sampler2D chip,slate,groves;
 uniform samplerCube probe;
 uniform float lampsOn,signalPhase;
@@ -65,7 +65,7 @@ void main(){
   vec3 c=lit(albedo,N,P,.04);
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
-const plain=/*glsl*/`
+export const plain=/*glsl*/`
 void main(){
   vec3 n=normalize(N);
   vec3 c;
@@ -84,7 +84,7 @@ void main(){
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
 
-function boxes(list){
+export function boxes(list){
   // Five faces per box (no floor); attributes: position, normal, tone, top.
   const pos=[],nor=[],tone=[],top=[]
   const quad=(a,b,c,d,n,t,h)=>{
@@ -105,14 +105,14 @@ function boxes(list){
   return g
 }
 // Re-express a primitive with the tone attribute used by the shaders.
-function toned(g,t){
+export function toned(g,t){
   g=g.index?g.toNonIndexed():g
   const n=g.attributes.position.count,a=new Float32Array(n*4)
   for(let i=0;i<n;i++)a.set(t,i*4)
   g.setAttribute('tone',new T.BufferAttribute(a,4))
   return g
 }
-function merge(parts){
+export function merge(parts){
   const pos=[],nor=[],tone=[]
   for(const g of parts){
     pos.push(...g.attributes.position.array);nor.push(...g.attributes.normal.array);tone.push(...g.attributes.tone.array)

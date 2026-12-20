@@ -217,7 +217,7 @@ export function stepChassis(s,input,dt){
   // City streets run on a grid: Tour gently squares the car to the nearest
   // street axis, the way it follows the mountain road's own heading.
   const grid=course-Math.round(course/(Math.PI/2))*(Math.PI/2)
-  const aimAssist=reverse?0:flat?(tour&&abs(grid)<.32?-straighten*.6*grid:0):(rFeed-straighten*headingError)
+  const aimAssist=reverse?0:flat?(tour&&!s.drift&&abs(grid)<.32?-straighten*.6*grid:0):(rFeed-straighten*headingError)
   const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist
   const target=clamp(demand,-inputMax*1.215,inputMax*1.215)
   const low=1-smooth(3,10,speed)
@@ -255,7 +255,8 @@ export function stepChassis(s,input,dt){
   const [fx0,fy0,lossF,splitF,shareF,frontUse]=axle(fl,fr,driveF-dir*stopF,frontSlip,
     capacity,cfg.corner,priority,modulation,0,stopF>abs(driveF))
   const [fx1,fy1,lossR,splitR,shareR,rearUse]=axle(rl,rr,driveR-dir*stopR,rearSlip,
-    capacity,cfg.corner*1.082,rearPriority*(1-s.hand),modulation,s.hand,serviceR>abs(driveR))
+    // The drift pad runs a looser rear end so the car holds a slide.
+    capacity*(s.drift?.72:1),cfg.corner*1.082,rearPriority*(1-s.hand),modulation,s.hand,serviceR>abs(driveR))
   const fx=fx0*cd-fy0*sd,fy=fy0*cd+fx0*sd
   const ax=fx+fx1, ay=fy+fy1
   const groundX=-GRAVITY*(slope*cy+incline*sy)*smooth(0,1.6,speed)
@@ -274,7 +275,8 @@ export function stepChassis(s,input,dt){
   const imbalance=clamp(split,-splitLimit,splitLimit)
   const roadMoment=(dir*ride.pull+imbalance*ride.track*.5)*(pilot ? .283:.555)*smooth(2,9,speed)
   const yawMoment=(a*fy-b*fy1+roadMoment)/cfg.inertia
-  const stability=((pilot?3.83:2.47)+4.78*brake)*(1-.878*s.hand)*smooth(3,13,speed)
+  // The drift pad runs with stability and traction control relaxed.
+  const stability=((pilot?3.83:2.47)+4.78*brake)*(1-.878*s.hand)*smooth(3,13,speed)*(s.drift?.4:1)
   const yawSafe=clamp(grip/max(6,speed),.138,2.1)
   const counter=beta*stability*(1.62+smooth(.07,.184,abs(beta))*2.21)
   const corrective=clamp((target-r)*stability+counter,-3.83,3.83)
@@ -335,7 +337,7 @@ export function stepChassis(s,input,dt){
   s.wheel=s.rearWheel
   const boost=max(lossF,lossR)
   s.abs=damp(s.abs,brake>.28&&speed>3?clamp(boost*2.6,0,1):0,23,dt)
-  s.tcs=damp(s.tcs,brake<.1&&gas>.1&&s.hand<.5&&speed>.18?clamp(boost*1.6,0,1):0,15,dt)
+  s.tcs=damp(s.tcs,!s.drift&&brake<.1&&gas>.1&&s.hand<.5&&speed>.18?clamp(boost*1.6,0,1):0,15,dt)
   const slip=max(abs(rearSlip),abs(frontSlip))
   const scrub=smooth(.083,.276,slip)
   const lock=s.hand*smooth(2,18,speed)

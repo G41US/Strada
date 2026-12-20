@@ -5,8 +5,7 @@
 import {stepChassis,suspension,resetChassis} from './chassis.js'
 import {mechanicalDamage} from './contact.js'
 import {clamp} from './route.js'
-import {collide,nearParked,onWalk,CURB} from './city-map.js'
-import {GATE,fromRoad} from './city-link.js'
+import {CURB} from './city-map.js'
 
 const {abs,cos,exp,hypot,max,min,sin}=Math
 // Far beyond the mountain route: every roadside table lookup is empty here.
@@ -15,11 +14,18 @@ const WRECK=15
 const contact={}
 const sign=x=>x<0?-1:1
 
-export function enterCity(s,map){
-  const p=fromRoad(s.d,s.l,s.yaw)
-  Object.assign(s,{city:map,flat:true,x:p.x,z:p.z,y:0,yaw:p.yaw,odometer:0,hitCool:0,parkedAt:-9,
-    autopilot:false,passing:null,nearby:[],l:0,d:GATE})
-  s.event('city',true)
+// zone: {map, frame, drift}. The pose comes from the road unless given.
+export function enterZone(s,zone,at=null){
+  const p=at??zone.frame.fromRoad(s.d,s.l,s.yaw)
+  Object.assign(s,{city:zone.map,frame:zone.frame,zone,drift:!!zone.drift,flat:true,x:p.x,z:p.z,y:0,yaw:p.yaw,
+    odometer:0,hitCool:0,parkedAt:-9,autopilot:false,passing:null,nearby:[],l:0,d:zone.frame.d,walker:null})
+  s.event('city',zone.frame.name)
+}
+export function leaveZone(s){
+  const r=s.frame.toRoad(s.x,s.z,s.yaw)
+  Object.assign(s,{city:null,frame:null,zone:null,drift:false,flat:false,walker:null})
+  s.d=clamp(r.d,0,s.limit??24000);s.l=clamp(r.l,-4,4);s.yaw=clamp(r.yaw,-.5,.5)
+  s.event('city',null)
 }
 // Basis of the body on the plane: forward and right unit vectors.
 function basis(s){
@@ -49,7 +55,7 @@ export function walkTick(s,control,dt){
   w.x+=sin(w.yaw)*pace*dt
   w.z-=cos(w.yaw)*pace*dt
   w.step+=abs(pace)*dt
-  const hit=collide(s.city,w.x,w.z,.32,contact)
+  const hit=s.city.collide(w.x,w.z,.32,contact)
   if(hit){w.x+=hit.nx*hit.depth;w.z+=hit.nz*hit.depth}
   // The parked car is solid too: two circles along its body.
   const [fx,fz]=basis(s)
@@ -57,7 +63,7 @@ export function walkTick(s,control,dt){
     const dx=w.x-(s.x+fx*o),dz=w.z-(s.z+fz*o),d=hypot(dx,dz)
     if(d<1.35&&d>1e-4){w.x+=dx/d*(1.35-d);w.z+=dz/d*(1.35-d)}
   }
-  w.y+=((onWalk(s.city,w.x,w.z)?CURB:0)-w.y)*min(1,dt*14)
+  w.y+=((s.city.onWalk(w.x,w.z)?CURB:0)-w.y)*min(1,dt*14)
 }
 export function cityTick(s,control,dt,step){
   const active=control.throttle||control.brake||control.hand||abs(control.turn)>.12
@@ -82,13 +88,14 @@ export function cityTick(s,control,dt,step){
     const dz=s.d-ORIGIN,dx=s.l
     s.z-=dz;s.x+=dx
     s.odometer+=Math.hypot(dx,dz)
-    s.d=GATE;s.l=0
+    s.d=s.frame.d;s.l=0
     solids(s)
     s.lat=0
     suspension(s,h)
   }
-  s.y+=((onWalk(s.city,s.x,s.z)?CURB:0)-s.y)*min(1,dt*18)
+  s.y+=((s.city.onWalk(s.x,s.z)?CURB:0)-s.y)*min(1,dt*18)
   s.peak=max(s.peak,s.kmh)
+  if(s.city.exit?.(s.x,s.z))leaveZone(s)
 }
 export function cityRecover(s){
   const yaw=s.yaw,x=s.x,z=s.z
@@ -96,18 +103,18 @@ export function cityRecover(s){
   Object.assign(s,{x,z,y:0,yaw})
   s.gear=1;s.rpm=clamp(s.setRatio(true),955,s.maxRPM)
   let probe=0
-  while(collide(s.city,s.x,s.z,2.2,contact)&&probe++<40){s.x+=contact.nx*1.5;s.z+=contact.nz*1.5}
+  while(s.city.collide(s.x,s.z,2.2,contact)&&probe++<40){s.x+=contact.nx*1.5;s.z+=contact.nz*1.5}
   s.event('recover',{penalty:0})
 }
 // Two circles cover the body from bumper to bumper. A contact removes
 // the closing velocity, keeps a little restitution and turns the car.
 function solids(s){
-  if(s.time-s.parkedAt>.5){nearParked(s.city,s.x,s.z);s.parkedAt=s.time}
+  if(s.time-s.parkedAt>.5){s.city.near?.(s.x,s.z);s.parkedAt=s.time}
   const [fx,fz,rx,rz]=basis(s)
   const reach=1.32,radius=1.02
   for(const o of [reach,-reach]){
     const px=s.x+fx*o,pz=s.z+fz*o
-    const hit=collide(s.city,px,pz,radius,contact)
+    const hit=s.city.collide(px,pz,radius,contact)
     if(!hit)continue
     s.x+=hit.nx*hit.depth;s.z+=hit.nz*hit.depth
     let wx=fx*s.vel+rx*s.sideVel,wz=fz*s.vel+rz*s.sideVel

@@ -20,7 +20,9 @@ import {Menu} from './menu.js'
 import {Duo} from './duo.js'
 import {AudioDirector,tracks} from './audio.js'
 import {districtAt} from './city-map.js'
-import {toggleWalk} from './city-drive.js'
+import {toggleWalk,enterZone} from './city-drive.js'
+import {DriftScore,spawn as padSpawn} from './drift-pad.js'
+import {spawn as citySpawn} from './city-map.js'
 
 const params=new URLSearchParams(location.search)
 const staging=params.get('test')==='1'
@@ -98,11 +100,15 @@ export class Strada {
     else this.applyDesign()
     this.applyPrefs()
     this.state.cityMap=game.cityMap
+    this.state.cityZone=game.cityZone
+    this.drift=new DriftScore()
     this.cityHud()
     this.state.reset()
     this.journey.begin(this.state)
     // city.html opens on the coast road just before Porto Sera.
     if(params.has('city'))this.state.reset(23990)
+    // ?pad opens straight onto the drift pad behind the start line.
+    if(params.has('pad'))queueMicrotask(()=>this.enterZone('pad'))
     report(.55,'Preparing the light')
     await Promise.all([sample,warmDevice(game,(v,stage)=>report(.55+.4*v,stage),this.prefs.camera===4)])
     report(.97,'Ready at Lago di Sera')
@@ -154,6 +160,14 @@ export class Strada {
       this.invalidate()
     })
   }
+  // Start a free drive inside a zone: the drift pad or Porto Sera.
+  enterZone(name){
+    const g=this.game
+    this.restart(0,'drive')
+    const zone=name==='pad'?g.padZone:g.cityZone
+    enterZone(this.state,zone,{...(name==='pad'?padSpawn:citySpawn)})
+    g.force=true
+  }
   // Inside Porto Sera the route ribbon names the district instead.
   cityHud(){
     const hud=this.hud,update=hud.update.bind(hud),$=id=>document.getElementById(id)
@@ -166,8 +180,17 @@ export class Strada {
     hud.update=(s,now,fps)=>{
       update(s,now,fps)
       hud.root.classList.toggle('inCity',!!s.city)
+      const score=this.driftHud??=Object.assign(document.createElement('div'),{className:'driftScore'})
+      if(!score.parentNode)hud.root.append(score)
+      score.hidden=!s.drift
       if(!s.city)return
       const set=(id,v)=>{const el=$(id);if(el.textContent!==v)el.textContent=v}
+      if(s.drift){
+        const d=this.drift
+        set('place','Lago di Sera');set('next','Drift pad');set('remain','Best '+Math.round(d.best).toLocaleString())
+        score.innerHTML='<b>'+Math.round(d.points+d.run).toLocaleString()+'</b>'+(d.run>0?'<span>+'+Math.round(d.run).toLocaleString()+'  x'+d.chain.toFixed(1)+'  '+Math.round(d.angle*57.3)+'°</span>':'<span>Drift to score</span>')
+        return
+      }
       set('place',districtAt(s.x,s.z));set('next','Porto Sera');set('remain','Free roam')
     }
   }
@@ -366,11 +389,13 @@ export class Strada {
       return
     }
     if(type==='city'){
-      hud.toast(data?'Welcome to Porto Sera':'Passo Sera',2.4)
+      this.drift.reset()
+      hud.toast(data==='city'?'Welcome to Porto Sera':data==='pad'?'Drift pad   /   Space to kick the rear out':'Passo Sera',2.4)
       g.force=true
       return
     }
     this.audio.cue(type,data)
+    if(type==='impact'&&s.drift&&data.deltaV>3)this.drift.crash()
     if(type==='blowout')this.input.feedback.blowout()
     if(type==='impact'){
       hud.expire(Infinity)
@@ -462,8 +487,10 @@ export class Strada {
       if(traffic){
         // One clock for the signals drawn by the renderer and the traffic.
         traffic.update(clamp(seconds,0,.1),now/1000,s.city?s:null)
-        if(s.city)traffic.rules(s,now/1000,m=>this.hud.toast(m,1.6))
+        if(s.frame?.name==='city')traffic.rules(s,now/1000,m=>this.hud.toast(m,1.6))
       }
+      g.drifters?.update(clamp(seconds,0,.1))
+      if(s.drift)this.drift.update(s,clamp(seconds,0,.1))
       this.journey.checkpoint(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)
