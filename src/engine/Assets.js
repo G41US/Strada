@@ -1,3 +1,4 @@
+import { texPath } from './mobile.js';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
@@ -17,7 +18,7 @@ export class Assets {
   texture(path, opts = {}) {
     const key = 'tex:' + path + JSON.stringify(opts);
     if (this.cache.has(key)) return this.cache.get(key);
-    const p = this.texLoader.loadAsync(import.meta.env.BASE_URL + path).then((t) => {
+    const p = this.texLoader.loadAsync(import.meta.env.BASE_URL + texPath(path)).then((t) => {
       t.colorSpace = opts.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       if (opts.repeat) t.repeat.set(opts.repeat[0], opts.repeat[1]);
@@ -34,7 +35,7 @@ export class Assets {
   gltf(path) {
     const key = 'gltf:' + path;
     if (this.cache.has(key)) return this.cache.get(key);
-    const p = this.gltfLoader.loadAsync(import.meta.env.BASE_URL + path).catch((e) => { console.warn('[assets] missing gltf', path, e?.message); return null; });
+    const p = this.gltfLoader.loadAsync(import.meta.env.BASE_URL + texPath(path)).catch((e) => { console.warn('[assets] missing gltf', path, e?.message); return null; });
     this.cache.set(key, p);
     return p;
   }
@@ -42,7 +43,7 @@ export class Assets {
   hdr(path) {
     const key = 'hdr:' + path;
     if (this.cache.has(key)) return this.cache.get(key);
-    const p = this.hdrLoader.loadAsync(import.meta.env.BASE_URL + path).catch(() => null);
+    const p = this.hdrLoader.loadAsync(import.meta.env.BASE_URL + texPath(path)).catch(() => null);
     this.cache.set(key, p);
     return p;
   }

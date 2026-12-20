@@ -1,3 +1,4 @@
+import { fit } from '../../engine/mobile.js';
 // Runtime sign-art atlases rendered with Canvas2D (Windows JP fonts: Yu Gothic / Meiryo / MS Gothic).
 //  - NeonAtlas: linear data mask. R = tube profile (soft core), G = wide halo, B = segment id (per glyph) for broken/flicker.
 //    Tint is applied per-vertex in the shader so one mask can be reused in any colour.
@@ -146,7 +147,7 @@ export class NeonAtlas {
   }
 
   texture() {
-    const t = new THREE.CanvasTexture(this.canvas);
+    const t = new THREE.CanvasTexture(fit(this.canvas));
     t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
     return t;
@@ -178,7 +179,7 @@ export class ColorAtlas {
   }
 
   texture() {
-    const t = new THREE.CanvasTexture(this.canvas);
+    const t = new THREE.CanvasTexture(fit(this.canvas));
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
     return t;
