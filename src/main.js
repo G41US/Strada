@@ -484,12 +484,12 @@ export class Strada {
         if(s.wrecked&&s.wreckTime>wreckDuration)s.recover()
       }
       const traffic=g.cityMap?.traffic
-      if(traffic){
+      if(traffic&&g.nearCity!==false){
         // One clock for the signals drawn by the renderer and the traffic.
         traffic.update(clamp(seconds,0,.1),now/1000,s.city?s:null)
         if(s.frame?.name==='city')traffic.rules(s,now/1000,m=>this.hud.toast(m,1.6))
       }
-      g.drifters?.update(clamp(seconds,0,.1))
+      if(g.nearPad!==false)g.drifters?.update(clamp(seconds,0,.1))
       if(s.drift)this.drift.update(s,clamp(seconds,0,.1))
       this.journey.checkpoint(s)
       this.input.feedback.flush(now)

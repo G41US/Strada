@@ -6,7 +6,9 @@ import {roadPoint,heading,terrainHeight,random} from './route.js'
 
 // The pad's north edge meets the road this far behind the start line.
 export const PAD_D=-6
-export const W=190,E=10,L=110
+// E: the pad's east edge sits on the road's right verge (4.2 m), so the
+// original rock cutting stays whole beside it.
+export const W=190,E=4.2,L=110
 const head=heading(PAD_D),join=roadPoint(PAD_D)
 const c=Math.cos(-head),s=Math.sin(-head)
 // Local frame: x east, z south (behind the start), road centre at x = 0.
@@ -59,7 +61,7 @@ export function padMap(drifters){
     // North barrier, open where the exit lane meets the road.
     if(z<z0+r&&Math.abs(x)>GAP)test(x,z0,0,1,z0+r-z)
     // The exit lane narrows to the road's width between two barrier runs.
-    if(z<z0){if(x>GAP-r)test(GAP,z,-1,0,x-GAP+r);if(x<-GAP+r)test(-GAP,z,1,0,-GAP+r-x)}
+    if(z<z0&&x<-GAP+r)test(-GAP,z,1,0,-GAP+r-x)
     for(const p of drifters)for(const o of [-1.3,1.3]){
       const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o
       const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)

@@ -34,8 +34,8 @@ export class PadWorld{
   surface(){
     const x0=-W,x1=E,z0=-L,z1=L,m=this.root.matrixWorld,v=new V()
     // Plus an apron over the exit gap so the asphalt runs on into the road.
-    const ax=GAP+.6,az=z0-9
-    const local=[[x0,z1],[x1,z1],[x1,z0],[x0,z1],[x1,z0],[x0,z0],[-ax,z0],[ax,z0],[ax,az],[-ax,z0],[ax,az],[-ax,az]]
+    const az=z0-9
+    const local=[[x0,z1],[x1,z1],[x1,z0],[x0,z1],[x1,z0],[x0,z0],[-GAP-.6,z0],[x1,z0],[x1,az],[-GAP-.6,z0],[x1,az],[-GAP-.6,az]]
     const pos=[],uv=[],tone=[]
     for(const [x,z] of local){v.set(x,0,z).applyMatrix4(m);pos.push(v.x,v.y,v.z);uv.push(x,z);tone.push(0,-1,0)}
     const g=new T.BufferGeometry()
@@ -77,15 +77,16 @@ export class PadWorld{
       }
     }
     const x0=-W+b,x1=E-b,z0=-L+b,z1=L-b
-    run(x0,z1,x1,z1);run(x0,z0,x0,z1);run(x1,z0,x1,z1);run(x0,z0,x1,z0,x=>Math.abs(x)<GAP)
-    // The exit lane's barriers run on to the start line.
-    for(const x of [-GAP,GAP])run(x,z0,x,-L+PAD_D-.4)
+    run(x0,z1,x1,z1);run(x0,z0,x0,z1);run(x1,-L+PAD_D-.4,x1,z1);run(x0,z0,x1,z0,x=>x>-GAP)
+    // The exit lane's left barrier runs on to the start line; the east one already does.
+    run(-GAP,z0,-GAP,-L+PAD_D-.4)
     // Quay walls down to the lake on three sides; a wall against the hill.
     const e=1.5
     list.push({x0:-W-e,x1:-W,z0:-L-e,z1:L+e,y0:-base-2,y1:.05,t:stone})
     list.push({x0:-W-e,x1:-8,z0:-L-e,z1:-L,y0:-base-2,y1:.05,t:stone})
     // Hill wall with a continuous sloped coping that follows the ground behind it.
-    const pos=[],top=z=>Math.max(.05,padFrame.terrainAbove(E+3,z)+.6)
+    // A low plinth only fills any step down to the foot of the original cutting.
+    const pos=[],top=z=>Math.max(.05,padFrame.terrainAbove(E+.4,z)+.4)
     for(let z=-L-4;z<L+e;z+=2){
       const a=top(z),b=top(z+2),y0=-2
       const X=E+.05
@@ -110,7 +111,7 @@ export class PadWorld{
       parts.push(toned(new T.BoxGeometry(2.4,.7,.5).translate(x+face*.3,14,z),[.2,.21,.22,0]))
       parts.push(toned(new T.BoxGeometry(2.2,.5,.08).translate(x+face*.56,14,z),[0,0,0,1]))
     }
-    for(let z=-L+20;z<L;z+=55){mast(-W+3.5,z,1);mast(E-3.5,z,-1)}
+    for(let z=-L+20;z<L;z+=55){mast(-W+3.5,z,1);mast(E-.5,z,-1)}
     // Cones where the two circles touch and round the donut.
     for(let k=0;k<6;k++)parts.push(toned(new T.ConeGeometry(.22,.6,10).translate(CX+(k-2.5)*1.8,.3,CZ),[.95,.42,.08,0]))
     for(let k=0;k<10;k++){const a=k/10*Math.PI*2;parts.push(toned(new T.ConeGeometry(.22,.6,10).translate(DONUT.x+Math.cos(a)*3.2,.3,DONUT.z+Math.sin(a)*3.2),[.95,.42,.08,0]))}

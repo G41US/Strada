@@ -42,6 +42,9 @@ export class Landscape {
     return step>=-this.rear&&step<=(kind==='grove'?this.forest:this.ahead)
   }
   warm(at){
+    // The drift pad sits behind the start: keep warming from chunk 0 so the
+    // road ahead stays cached while the car drives about behind it.
+    at=Math.max(0,at)
     if(at===this.at)return
     this.at=at
     this.next=[]

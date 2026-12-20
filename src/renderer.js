@@ -729,11 +729,17 @@ export class Renderer {
     if(!s.city||s.frame===padFrame)this.leaves.update(s,this.camera.position)
     // Skid marks and tyre smoke for the player and, in a zone, its cars.
     this.trails.update(s,this.car,s.frame===padFrame?this.padPool():s.city?[]:this.trafficPool)
+    // The city and the pad are only attached and animated near them: far
+    // away they cost nothing per frame (no matrix walk, no posing).
+    const nearCity=s.frame===cityFrame||!s.frame&&s.d>cityFrame.edge-2500
+    const nearPad=s.frame===padFrame||!s.frame&&s.d<900
+    if(this.city&&nearCity!==this.nearCity){this.nearCity=nearCity;for(const o of [this.city.root,this.city.streetMesh])nearCity?this.scene.add(o):this.scene.remove(o)}
+    if(this.pad&&nearPad!==this.nearPad){this.nearPad=nearPad;for(const o of [this.pad.root,this.pad.asphalt,this.pad.cut])nearPad?this.scene.add(o):this.scene.remove(o)}
     if(this.city){
       flatGround(s.frame?s.frame.base:null)
       const p=this.car.position,[x,z]=s.frame===cityFrame?[s.x,s.z]:toLocal(p.x,p.z)
-      this.city.update({x,z},performance.now()/1000)
-      this.pad.update()
+      if(nearCity)this.city.update({x,z},performance.now()/1000)
+      if(nearPad)this.pad.update()
     }
     this.activeFrame=s.frame
     this.crashes.update(s,this.car,s.frame===padFrame?t=>this.pad.cars[this.drifters.cars.indexOf(t)]:
