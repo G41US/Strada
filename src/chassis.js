@@ -256,7 +256,7 @@ export function stepChassis(s,input,dt){
     capacity,cfg.corner,priority,modulation,0,stopF>abs(driveF))
   const [fx1,fy1,lossR,splitR,shareR,rearUse]=axle(rl,rr,driveR-dir*stopR,rearSlip,
     // The drift pad runs a looser rear end so the car holds a slide.
-    capacity*(s.drift?.72:1),cfg.corner*1.082,rearPriority*(1-s.hand),modulation,s.hand,serviceR>abs(driveR))
+    capacity*(s.drift?.82-.22*gas*smooth(.05,.2,abs(beta)):1),cfg.corner*1.082,rearPriority*(1-s.hand),modulation,s.hand,serviceR>abs(driveR))
   const fx=fx0*cd-fy0*sd,fy=fy0*cd+fx0*sd
   const ax=fx+fx1, ay=fy+fy1
   const groundX=-GRAVITY*(slope*cy+incline*sy)*smooth(0,1.6,speed)
@@ -276,12 +276,12 @@ export function stepChassis(s,input,dt){
   const roadMoment=(dir*ride.pull+imbalance*ride.track*.5)*(pilot ? .283:.555)*smooth(2,9,speed)
   const yawMoment=(a*fy-b*fy1+roadMoment)/cfg.inertia
   // The drift pad runs with stability and traction control relaxed.
-  const stability=((pilot?3.83:2.47)+4.78*brake)*(1-.878*s.hand)*smooth(3,13,speed)*(s.drift?.4:1)
+  const stability=((pilot?3.83:2.47)+4.78*brake)*(1-.878*s.hand)*smooth(3,13,speed)*(s.drift?.15:1)
   const yawSafe=clamp(grip/max(6,speed),.138,2.1)
   const counter=beta*stability*(1.62+smooth(.07,.184,abs(beta))*2.21)
   const corrective=clamp((target-r)*stability+counter,-3.83,3.83)
   const spin=clamp((abs(r)-yawSafe*1.24)*5.58,0,6.6)*sign(r)
-  const yawAcc=yawMoment+corrective-spin*(1-.63*s.hand)
+  const yawAcc=yawMoment+corrective-spin*(1-.63*s.hand)*(s.drift?.25:1)
   const maxSpin=auto ? .32:.986
   // Stability control arrests a developing spin before the car can face
   // backwards in this road corridor, but leaves the driven axle free to slip.

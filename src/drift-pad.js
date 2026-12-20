@@ -144,3 +144,28 @@ export class DriftScore{
   }
   crash(){this.run=0;this.chain=1;this.idle=0}
 }
+
+// Drift handling for the pad, layered on the road chassis after each step.
+// Once the rear is out (handbrake, lift-off or power), throttle holds the
+// slide and keeps the speed up, steering sets the angle: counter-steer to
+// tighten it, steer into the turn to open it. Lift off and grip returns.
+export function driftAssist(s,control,dt,before){
+  const speed=Math.hypot(s.vel,s.sideVel)
+  if(s.vel<4||speed<6||s.wrecked){s.drifting=false;return}
+  const beta=Math.atan2(s.sideVel,s.vel),side=Math.sign(beta)||1,gas=control.throttle||0
+  // Latch into a drift past ~8 degrees with the throttle on; drop out when the
+  // angle collapses or the driver lifts and brakes.
+  if(!s.drifting&&Math.abs(beta)>.14&&(gas>.25||s.hand>.5))s.drifting=true
+  if(s.drifting&&(Math.abs(beta)<.06||gas<.08&&s.hand<.2||control.brake>.5))s.drifting=false
+  if(!s.drifting){s.lastBeta=null;return}
+  const counter=(control.turn||0)*side
+  const want=side*Math.min(1.05,Math.max(.12,.32+.38*gas-.5*counter))
+  // Angle: rotate the body toward the wanted slip (r>0 lowers beta).
+  const rate=s.lastBeta==null?0:beta-s.lastBeta
+  s.lastBeta=beta
+  s.rot=Math.max(-3,Math.min(3,s.rot+(beta-want)*7*dt+rate*2.5))
+  // Speed: a held slide scrubs only a little; throttle drives it on.
+  const keep=Math.max(speed,before*(1-dt*(.35-.25*gas)))+gas*dt*2.2
+  const v=Math.min(keep,32),k=v/speed
+  s.vel*=k;s.sideVel*=k
+}

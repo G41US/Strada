@@ -6,6 +6,7 @@ import {stepChassis,suspension,resetChassis} from './chassis.js'
 import {mechanicalDamage} from './contact.js'
 import {clamp} from './route.js'
 import {CURB} from './city-map.js'
+import {driftAssist} from './drift-pad.js'
 
 const {abs,cos,exp,hypot,max,min,sin}=Math
 // Far beyond the mountain route: every roadside table lookup is empty here.
@@ -83,7 +84,9 @@ export function cityTick(s,control,dt,step){
   for(let i=0;i<n;i++){
     const h=dt/n
     s.d=ORIGIN;s.l=0
+    const before=Math.hypot(s.vel,s.sideVel)
     stepChassis(s,control,h)
+    if(s.drift)driftAssist(s,control,h,before)
     // d grows forward along -Z; l grows to the right along +X.
     const dz=s.d-ORIGIN,dx=s.l
     s.z-=dz;s.x+=dx
