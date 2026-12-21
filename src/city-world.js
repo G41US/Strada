@@ -46,13 +46,14 @@ void main(){
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
 const coneFrag=/*glsl*/`
+uniform vec4 lampOutput[7];
 void main(){
   vec3 n=normalize(N);
   vec3 c=lit(vTone.rgb,n,P,.16);
   // The two pale bands return headlight spill towards the driver.
   vec3 ray=P-playerPos;
   float beam=smoothstep(.89,.99,dot(normalize(ray),playerDir));
-  float band=step(.7,vTone.g)*lampsOn;
+  float band=step(.7,vTone.g)*lampsOn*max(lampOutput[0].x,lampOutput[0].y);
   c+=vTone.rgb*band*beam*max(0.,dot(n,-normalize(ray)))*1.9/(1.+.006*dot(ray,ray));
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
@@ -257,6 +258,7 @@ export class CityWorld{
       const id=i%6,car=new Motor(this.lite[id],this.u,common,0)
       car.traverse(o=>o.layers.set(5))
       car.visible=false
+      car.setParked(true)
       car.pose(0,0,0,0,0,0,0)
       this.parkedCars.push(car)
       world.add(car)

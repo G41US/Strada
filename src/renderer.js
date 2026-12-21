@@ -463,7 +463,12 @@ export class Renderer {
       this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
       this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
     }
-    const brake=s.brakeLight??s.brake??0,light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895,this.u.night.value)
+    // Exiting the car cuts its power. Keep the shared dusk/rain lighting
+    // for other drivers and street furniture.
+    const parked=!!s.walker
+    this.car.setParked(parked)
+    this.reflector.setParked(parked)
+    const brake=parked?0:(s.brakeLight??s.brake??0),light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895,this.u.night.value)
     this.car.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
     setCoat(this.car.params,s)
     this.car.updateAero?.(s)

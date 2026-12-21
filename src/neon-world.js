@@ -190,6 +190,7 @@ export class NeonWorld{
           if(r()<.45||Math.abs(z-70)<14||Math.abs(z+70)<14||Math.abs(z)<6)continue
           const id=Math.floor(r()*lite.length),car=new Motor(lite[id],u,common,Math.floor(r()*8))
           car.position.set(side*4.6,0,z+(r()-.5)*2);car.rotation.y=side>0?0:Math.PI
+          car.setParked(true)
           car.pose(0,0,0,0,0,0,0)
           car.traverse(o=>o.layers.set(5))
           root.add(car);this.parked.push({x:side*4.6,z:car.position.z,yaw:side>0?0:Math.PI})

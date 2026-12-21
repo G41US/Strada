@@ -10,9 +10,13 @@ export function lampField(){
 }
 export function collectLamps(field,hero,neighbours,reflection){
   field[0].copy(hero.sampleLamps?.()??hero.lampHealth??intact)
+  // Mirror lens damage independently of the ignition. The mirror Motor
+  // uses the same parked state, while the road needs zero light output.
+  reflection?.params.mirrorLamps?.value.copy(field[0])
+  if(hero.params?.lampPower?.value===0)field[0].set(0,0,0,0)
   for(let i=1;i<field.length;i++){
     const car=neighbours[i-1]
     field[i].copy(car?.sampleLamps?.()??car?.lampHealth??intact)
+    if(car?.params?.lampPower?.value===0)field[i].set(0,0,0,0)
   }
-  reflection?.params.mirrorLamps?.value.copy(field[0])
 }
