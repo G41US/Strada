@@ -6,6 +6,7 @@ import {stepChassis,suspension,resetChassis,setup} from './chassis.js'
 import {mechanicalDamage} from './contact.js'
 import {clamp} from './route.js'
 import {CURB} from './city-map.js'
+import {moveWalker} from './on-foot.js'
 import {stepCones} from './road-cones.js'
 
 const {abs,cos,exp,hypot,max,min,sin}=Math
@@ -38,39 +39,9 @@ function basis(s){
   const a=sin(s.yaw),b=cos(s.yaw)
   return [a,-b,b,a]
 }
-// On foot in Porto Sera: step out beside the driver's door, walk or run,
-// and get back in within a few metres of the parked car.
-export function toggleWalk(s){
-  if(!s.city||s.wrecked)return false
-  if(s.walker){
-    if(hypot(s.walker.x-s.x,s.walker.z-s.z)>4.5)return false
-    s.walker=null
-    s.event('walk',false)
-    return true
-  }
-  if(abs(s.vel)>2)return false
-  const [,,rx,rz]=basis(s)
-  s.walker={x:s.x-rx*1.75,z:s.z-rz*1.75,y:s.y,yaw:s.yaw,step:0}
-  s.event('walk',true)
-  return true
-}
+export {toggleWalk} from './on-foot.js'
 export function walkTick(s,control,dt){
-  const w=s.walker
-  w.yaw+=clamp(control.turn,-1,1)*1.9*dt
-  const pace=(control.throttle-control.brake)*(control.hand?4.4:1.7)
-  w.x+=sin(w.yaw)*pace*dt
-  w.z-=cos(w.yaw)*pace*dt
-  w.step+=abs(pace)*dt
-  w.pace=pace
-  const hit=s.city.collide(w.x,w.z,.32,contact)
-  if(hit){w.x+=hit.nx*hit.depth;w.z+=hit.nz*hit.depth}
-  // The parked car is solid too: two circles along its body.
-  const [fx,fz]=basis(s)
-  for(const o of [1.3,-1.3]){
-    const dx=w.x-(s.x+fx*o),dz=w.z-(s.z+fz*o),d=hypot(dx,dz)
-    if(d<1.35&&d>1e-4){w.x+=dx/d*(1.35-d);w.z+=dz/d*(1.35-d)}
-  }
-  w.y+=((s.city.onWalk(w.x,w.z)?CURB:0)-w.y)*min(1,dt*14)
+  moveWalker(s,control,dt,CURB)
 }
 // Sample after the collision solver so a wall cannot push the car away
 // from a kerb while leaving a wheel perched on it for another frame.

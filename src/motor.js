@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fitCoach} from './coach-doors.js'
 import {attachAero} from './aero.js'
 import {attachFlex} from './flex.js'
 import {setupArm,moveArm} from './wishbone.js'
@@ -42,7 +43,7 @@ export async function coachData(spec,donor){
   if(!res.ok)throw Error('Body unavailable: '+spec.name)
   const raw=res.body.pipeThrough(new DecompressionStream('gzip'))
   const buf=await new Response(raw).arrayBuffer()
-  return decodeVehicle(buf,spec.id,donor.lite,spec,donor)
+  return fitCoach(decodeVehicle(buf,spec.id,donor.lite,spec,donor))
 }
 
 function decodeVehicle(buf,id,lite,spec,donor){
@@ -296,7 +297,7 @@ void main(){
   vec3 reflection=max(vec3(.0),(env-.227)*1.266+.217)*(1.09+.227*f);
   vec3 color=lit*(1.-.59*coat)+reflection*coat;
 #ifndef LITE
-  if(windowPane)color=mix(cabinView(vLocal,V,reflection,shade)*transmission,
+  if(windowPane&&movingPane<.5)color=mix(cabinView(vLocal,V,reflection,shade)*transmission,
                           reflection*vec3(.923,.968,1.),coat);
 #endif
   color+=sparkle;
@@ -458,6 +459,7 @@ export class Motor extends T.Group{
   // A stationary driver in traffic still has working lights.
   setParked(parked){
     this.params.lampPower.value=parked?0:1
+    if(this.params.cabinOccupied)this.params.cabinOccupied.value=parked?0:1
   }
   poseTraffic(t,lamps,shutter=false){
     // Pooled cars may have come straight from a race or a different

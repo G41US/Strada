@@ -21,6 +21,7 @@ import {Menu} from './menu.js'
 import {Duo} from './duo.js'
 import {AudioDirector,tracks} from './audio.js'
 import {districtAt} from './city-map.js'
+import {atDoor,walkBlock} from './on-foot.js'
 import {toggleWalk,enterZone} from './city-drive.js'
 import {DriftScore,spawn as padSpawn} from './drift-pad.js'
 import {spawn as citySpawn} from './city-map.js'
@@ -182,6 +183,9 @@ export class Strada {
     hud.update=(s,now,fps)=>{
       update(s,now,fps)
       hud.root.classList.toggle('inCity',!!s.city)
+      hud.root.classList.toggle('onFoot',!!s.walker)
+      hud.root.classList.toggle('transferring',!!s.walker?.transfer)
+      $('enterCar').hidden=!atDoor(s)
       hud.root.classList.toggle('hasPlan',!!s.city?.plan)
       const score=this.driftHud??=Object.assign(document.createElement('div'),{className:'driftScore'})
       if(!score.parentNode)hud.root.querySelector('.nextLeg').after(score)
@@ -195,7 +199,7 @@ export class Strada {
         return
       }
       if(s.frame?.name==='neon'){set('place','Kabukichō-9');set('next','Neon district');set('remain','Free roam');return}
-      set('place',districtAt(s.x,s.z));set('next','Porto Sera');set('remain','Free roam')
+      set('place',districtAt(s.walker?.x??s.x,s.walker?.z??s.z));set('next','Porto Sera');set('remain','Free roam')
     }
   }
   installStudio(){
@@ -253,6 +257,7 @@ export class Strada {
     this.prefs.body=body
     this.prefs.concept=body===7
     this.state.select(id,true)
+    this.state.doorMount=this.game.car?.data?.door
     this.prefs.car=id
     this.applyDesign()
     this.save()
@@ -372,7 +377,15 @@ export class Strada {
       this.hud.nextMap=0
     }
     if(name==='recover'&&!s.walker)s.recover()
-    if(name==='walk'&&!toggleWalk(s)&&s.city)this.hud.toast(s.walker?'Walk back to the car':'Stop to get out',1.4)
+    if(name==='walk'&&s.city&&!s.walker?.transfer){
+      s.doorMount=this.game.car?.data?.door
+      if(toggleWalk(s)){
+        this.input.clear()
+        this.game.freeOrbit=null
+        this.game.force=true
+      }else this.hud.toast(walkBlock(s),1.4)
+    }
+    if(s.walker&&['pilot','upshift','downshift','camera'].includes(name))return
     if(name==='upshift'||name==='downshift')s.paddle(name==='upshift'?1:-1)
     if(name==='pilot'){
       if(s.competing)this.hud.toast('Cruise is off during races')
@@ -398,7 +411,9 @@ export class Strada {
   event(type,data){
     const {state:s,hud,game:g}=this
     if(type==='walk'){
-      hud.toast(data?'On foot   /   T to get back in':'Back in the car',2)
+      this.input.clear()
+      hud.toast(data?(this.input.controller?'Left stick to move   /   B to enter':hud.isTouch.matches?
+        'Swipe to look around   /   Hold Run to sprint':'WASD to move   /   Shift to run   /   T to enter'):'Back in the car',2.5)
       g.force=true
       return
     }
@@ -482,7 +497,7 @@ export class Strada {
     const input=this.input.read()
     if(s.pair)this.duo.tickGate()
     if(g.look.update(input,seconds,!!this.menu.page,this.reducedMotion.matches))this.invalidate()
-    const parked=!s.pair&&!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&
+    const parked=!s.walker&&!s.pair&&!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&
       !input.brake&&!input.hand&&!input.throttle&&!input.turn
     const still=!!this.menu.page||parked||this.duo.locked
     if(this.still!==still){
@@ -534,6 +549,9 @@ export class Strada {
         if(this.samples<stillSamples(this.menu.page==='photo'?this.menu.orbit:null))g.refine(s,this.samples++)
         return
       }
+    }
+    if(s.walker?.transfer||canvas.style.opacity){
+      canvas.style.opacity=s.walker?.fade&&!this.menu.page?String(1-s.walker.fade):''
     }
     this.lastDraw=now
     this.dirty=false

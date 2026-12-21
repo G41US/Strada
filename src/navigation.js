@@ -127,7 +127,7 @@ export function zoneCompass(canvas){
   return s=>{
     const plan=s.city.plan
     if(!plans.has(plan))plans.set(plan,raster(plan))
-    const img=plans.get(plan),p=s.walker??s,yaw=s.walker?s.walker.yaw:s.yaw,scale=.62
+    const img=plans.get(plan),p=s.walker??s,yaw=s.walker?.view??p.yaw,scale=.62
     c.setTransform(res,0,0,res,0,0)
     c.clearRect(0,0,200,200)
     c.save()
@@ -135,6 +135,11 @@ export function zoneCompass(canvas){
     c.fillStyle='#0d1418d0';c.fillRect(0,0,200,200)
     c.translate(100,112);c.scale(scale,scale);c.rotate(-yaw);c.translate(-p.x,-p.z)
     c.drawImage(img,plan.bounds[0],plan.bounds[2])
+    if(s.walker){
+      const dx=s.x-p.x,dz=s.z-p.z,k=Math.min(1,124/Math.max(1,Math.hypot(dx,dz)))
+      c.beginPath();c.arc(p.x+dx*k,p.z+dz*k,7,0,TAU)
+      c.fillStyle=gold;c.fill();c.lineWidth=3;c.strokeStyle='#171b1f';c.stroke()
+    }
     c.restore()
     c.save();c.translate(100,112);arrow(c);c.restore()
     c.beginPath();c.arc(100,100,95.46,0,TAU);c.lineWidth=1.01;c.strokeStyle='#fffdf47a';c.stroke()

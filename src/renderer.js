@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {entryPose} from './boarding.js'
 import {boscoData} from './bosco.js'
 import {handheld,SurfaceImages} from './surface-images.js'
 import {prepareCoachView,beginCoachView} from './coach-lod.js'
@@ -22,6 +23,7 @@ import {surfaceMaterials} from './surface.js'
 import {Landscape} from './landscape.js'
 import {corridor} from './road.js'
 import {RoadBands} from './road-bands.js'
+import {swingDoor} from './coach-doors.js'
 import {vehicleData,coachData,Motor,lineup} from './motor.js'
 import {ContactTrails} from './contact-trails.js'
 import {Leaves} from './leaves.js'
@@ -474,12 +476,13 @@ export class Renderer {
     // Exiting the car cuts its power. Keep the shared dusk/rain lighting
     // for other drivers and street furniture.
     const parked=!!s.walker
-    this.car.setParked(parked)
+    this.car.setParked(parked&&!s.walker.seated)
     this.reflector.setParked(parked)
     const brake=parked?0:(s.brakeLight??s.brake??0),light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895,this.u.night.value)
     this.car.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
     setCoat(this.car.params,s)
     this.car.updateAero?.(s)
+    swingDoor(this.car,s.walker?.swing)
     this.car.updateMatrixWorld()
     const buddy=this.reflector
     buddy.position.copy(this.car.position)
@@ -487,6 +490,7 @@ export class Renderer {
     buddy.params.paintRGB.value.copy(this.car.params.paintRGB.value)
     buddy.params.coachFinish.value.copy(this.car.params.coachFinish.value)
     buddy.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
+    swingDoor(buddy,s.walker?.swing)
     buddy.updateMatrixWorld()
     const u=this.u
     u.playerPos.value.copy(this.car.position);u.playerDir.value.set(Math.sin(a),0,-Math.cos(a))
@@ -576,32 +580,35 @@ export class Renderer {
     this.incident=!!cutaway
     if(cutaway)orbit=cutaway
     const seated=orbit?.seat?orbit:null
-    const driving=!s.walker&&(!!seated||this.camIndex===4&&!orbit&&!this.look.rear)
+    const onFoot=s.walker&&!s.walker.seated
+    const driving=!onFoot&&(!!seated||this.camIndex===4&&!orbit&&!this.look.rear)
     cam.near=driving?.077:.222
     const g=grade(d)
     const a=heading(d)
     const speed=smooth(2,70,Math.abs(vel))
     const relAspect=clamp(1.57/aspect,1,2.4)
     if(cam.view?.enabled)cam.clearViewOffset()
-    if(s.walker&&!orbit&&this.avatar&&(s.frame===this.neonZone?.frame||s.frame===cityFrame)){
+    if(onFoot&&!orbit&&this.avatar&&(s.frame===this.neonZone?.frame||s.frame===cityFrame)){
       // Third person on foot in the towns: shoulder camera behind the avatar.
-      const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.yaw+(glance?this.look.angle:0)
+      const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
       const t=this._av??=new T.Vector3()
       t.set(x,f.base+w.y,z)
       this.avatar.mesh.visible=true
       // Baked model faces +z; the walker's yaw 0 heads along local -z.
-      this.avatar.pose(t,-yaw+Math.PI,w.pace||0,this.peopleTime.value)
-      const back=3.2,up=1.9
-      cam.position.set(x-Math.sin(yaw)*back,f.base+w.y+up,z+Math.cos(yaw)*back)
+      this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose)
+      const distance=3.2+.44*(w.swing||0)
+      const back=distance*Math.cos(w.pitch),up=distance*Math.sin(w.pitch)
+      const focus=t.y+1.12-.22*w.bend
+      cam.position.set(x-Math.sin(yaw)*back,focus+up,z+Math.cos(yaw)*back)
       cam.fov=62;cam.near=.08
-      cam.lookAt(x+Math.sin(yaw)*2,f.base+w.y+1.35,z-Math.cos(yaw)*2)
-    }else if(s.walker&&!orbit){
-      // On foot: eye height, a soft step bob, Q/E/B to look around.
-      const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.yaw+(glance?this.look.angle:0)
+      cam.lookAt(x,focus,z)
+    }else if(onFoot&&!orbit){
+      // Keep the same look direction while the player model is loading.
+      const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
       cam.position.set(x,f.base+w.y+1.64+Math.abs(Math.sin(w.step*1.9))*.035,z)
       cam.fov=68
       cam.near=.08
-      cam.rotation.set(-.05,-yaw,0,'YXZ')
+      cam.rotation.set(-w.pitch,-yaw,0,'YXZ')
     }else if(orbit&&!seated){
       if(s.city)orbitCity(cam,this.car.position,s.frame.heading+s.yaw,orbit)
       else orbitCamera(cam,s,this.car.position,orbit)
@@ -664,7 +671,18 @@ export class Renderer {
     this.camPrev.pos.copy(cam.position);this.camPrev.q.copy(cam.quaternion)
     cam.updateProjectionMatrix();cam.updateMatrixWorld()
     this.u.eyePos.value.copy(cam.position)
-    this.car.visible=!!s.walker||!driving&&(!!orbit||glance||this.camIndex<3)
+    this.car.visible=!!onFoot||!driving&&(!!orbit||glance||this.camIndex<3)
+    // Keep the driver visible above the beltline of the open-top 458.
+    const mount=this.car.data?.door
+    if(this.avatar&&!onFoot&&this.car.visible&&mount&&this.car.data.coach.name==='Ferrari'&&
+       s.frame&&(s.frame===cityFrame||s.frame===this.neonZone?.frame)){
+      const pose=mount.seatedPose??=entryPose(1,mount)
+      const t=this._av??=new T.Vector3()
+      this.car.shell.localToWorld(t.set(pose.x,0,pose.z))
+      this.avatar.mesh.visible=true
+      this.avatar.pose(t,Math.PI-s.frame.heading-s.yaw,0,this.peopleTime.value,0,0,pose)
+      this.car.params.cabinOccupied.value=0
+    }
     this.cockpit.root.visible=driving
     if(driving)this.cockpit.update(s,cam,this.car,seated,glance?this.look.angle:0)
   }
@@ -946,7 +964,7 @@ export class Renderer {
     // The pad lies behind the start line: show the original land well behind it too.
     this.visible(d,this.activeFrame===padFrame?330:around?this.view.back:74,this.view.ahead)
     this.r.setRenderTarget(this.mainTarget)
-    const restore=beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
+    const restore=!s.walker&&beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
     const cover=this.car.cover
     if(cover){
       cover.geometry=this.car.shell.geometry

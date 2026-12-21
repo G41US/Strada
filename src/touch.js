@@ -10,6 +10,10 @@ function pedal(gas){
 }
 export function touchLayout(){
   return '<div id="touch">'+
+    '<div class="footMove"><button data-hold="move" aria-label="Move character"><span></span></button></div>'+
+    '<div class="footActions">'+
+    '<button data-do="walk" id="enterCar" hidden aria-label="Enter car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="m3 12 2-6h14l2 6v7h-3v-2H6v2H3zM3 12h18M6 14.5h3m6 0h3"/></svg>Enter</button>'+
+    '<button data-hold="run" aria-label="Hold to run"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="4" r="2"/><path d="m5 11 3-4 6 1 3 4h4M14 8l-4 6 5 2-1 6m-4-8-3 5H2"/></svg>Run</button></div>'+
     '<div class="touchSteer">'+
       '<button class="handSlide" data-hold="steer" aria-label="Slide left and right to steer">'+
         '<span class="meter"><i></i></span><span class="slideGrip">'+icon('steer',31)+'</span>'+icon('left',20)+icon('arrow',20)+'</button>'+
@@ -45,7 +49,7 @@ export class TouchDeck{
   begin(e,node){
     if(this.active.has(e.pointerId))this.end(e.pointerId)
     const type=node.dataset.hold
-    if(type==='steer')for(const contact of this.active.values())if(contact.type===type)return
+    if(type==='steer'||type==='move')for(const contact of this.active.values())if(contact.type===type)return
     const keys=pedalGroup.includes(type)?pedalGroup:steerGroup.includes(type)?steerGroup:null
     const lane=keys?.map(name=>{
       const button=node.parentElement.querySelector('[data-hold="'+name+'"]')
@@ -61,6 +65,15 @@ export class TouchDeck{
   move(e){
     const c=this.active.get(e.pointerId)
     if(!c)return
+    if(c.type==='move'){
+      const b=c.bounds,r=b.width*.32
+      const x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2
+      const length=Math.hypot(x,y),scale=clamp((length/r-.1)/.9,0,1)/(length||1)
+      c.x=x*scale;c.z=-y*scale
+      c.node.style.setProperty('--mx',c.x*r+'px')
+      c.node.style.setProperty('--my',-c.z*r+'px')
+      return
+    }
     if(c.type==='steer'){
       const {width,left}=c.bounds
       const x=(e.clientX-left)*2/Math.max(1,width)-1
@@ -89,7 +102,10 @@ export class TouchDeck{
   lift(node){
     for(const contact of this.active.values())if(contact.node===node)return
     press(node,false)
-    if(node.dataset.hold==='steer'){
+    if(node.dataset.hold==='move'){
+      node.style.removeProperty('--mx')
+      node.style.removeProperty('--my')
+    }else if(node.dataset.hold==='steer'){
       node.style.removeProperty('--shift')
       node.style.removeProperty('--twist')
     }else if(pedalGroup.includes(node.dataset.hold))node.style.removeProperty('--travel')
@@ -107,7 +123,8 @@ export class TouchDeck{
   read(v){
     let left=0,right=0
     for(const c of this.active.values()){
-      if(c.type==='steer')v.turn=c.level
+      if(c.type==='move'){v.moveX=c.x;v.moveZ=c.z}
+      else if(c.type==='steer')v.turn=c.level
       else if(c.type==='left')left=1
       else if(c.type==='right')right=1
       else if(c.type in v)v[c.type]=Math.max(v[c.type],c.level)

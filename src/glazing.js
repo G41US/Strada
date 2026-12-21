@@ -14,6 +14,8 @@ export const cabins=[
 export function attachCabin(params,id){
   const {rail,rake,helm,rest}=cabins[id]
   const [y,z,angle,ratio]=helm
+  params.cabinOccupied={value:1}
+  params.movingPane={value:0}
   params.cabinRail={value:new Vector4(...rail)}
   params.cabinRake={value:new Vector4(...rake)}
   params.cabinColumn={value:new Vector4(y,z,Math.tan(angle),rest)}
@@ -55,6 +57,7 @@ export function attachCabin(params,id){
 export const glazing=/*glsl*/`
 #ifndef LITE
 uniform mat4 modelMatrix;
+uniform float cabinOccupied,movingPane;
 uniform vec4 cabinRail, cabinRake, cabinColumn, cabinMotion;
 uniform vec4 cabinLeft, cabinRight, cabinReach;
 
@@ -201,17 +204,21 @@ void cabinParts(vec3 p,vec3 d,bool vintage,bool track,inout vec2 hit,inout vec3 
 
   // Closed helmet, racing suit, and two sleeved forearms. Rotate the
   // steering index about the actual inclined steering-column pivot.
+  if(cabinOccupied>.5){
   vec3 centre=vec3(-.345+cabinMotion.z,1.062,.232+cabinMotion.w);
   cushion(p-centre,d,vec3(.113,.136,.139),5.,hit,uvw);
   cushion(p-centre+vec3(0,.067,.067),d,vec3(.098,.061,.098),14.,hit,uvw);
   cushion(p-vec3(-.345,.754,.203),d,vec3(.226,.239,.123),4.,hit,uvw);
   cushion(p-vec3(-.345,.736,-.626),d,vec3(.261,track?.15:.172,.173),7.,hit,uvw);
+  }
   vec3 j=p-vec3(-.345,cabinColumn.xy);
   mat2 tilt=mat2(cabinReach.x,cabinReach.y,-cabinReach.y,cabinReach.x);
   j.yz=tilt*j.yz;
   vec3 course=vec3(d.x,tilt*d.yz);
+  if(cabinOccupied>.5){
   glove(j,course,cabinLeft,cabinReach.z,-1.,hit,uvw);
   glove(j,course,cabinRight,cabinReach.w,1.,hit,uvw);
+  }
   if(abs(course.z)>.035){
     float t=-j.z/course.z;
     if(t>0.&&t<hit.x){

@@ -155,3 +155,30 @@
 @media(max-height:360px) and (max-width:670px){
   #hud #signal:not([hidden]){padding:.32em .52em .32em .69em;gap:.48em;max-width:30vw}
 }
+
+/* On foot, reserve open screen space for camera drags. */
+#hud.onFoot :is(.touchSteer,.touchDrive,.touchShift,.instruments,.quick .tapCamera),
+#hud:not(.onFoot) :is(.footMove,.footActions),
+#hud.transferring #touch,#hud.transferring .quick .cityWalk{display:none}
+@media (pointer:coarse){
+  #hud.onFoot .navigator{bottom:calc(var(--safeB) + var(--u)*2.25 + 10px)}
+  #touch .footMove{left:var(--safeL)}
+  #touch .footActions{right:var(--safeR);gap:calc(var(--u)*.28)}
+  #hud.leftPedals .footMove{left:auto;right:var(--safeR)}
+  #hud.leftPedals .footActions{right:auto;left:var(--safeL);flex-direction:row-reverse}
+  #touch [data-hold="move"]{
+    width:calc(2.25*var(--u));height:calc(2.25*var(--u));border-radius:50%;scale:1;
+    background:radial-gradient(circle,#10182065 41%,#1018209c 43%,#10182055 67%,#f5f6f63d 68%,#10182090 70%)
+  }
+  #touch .footMove span{
+    width:37%;height:37%;border-radius:50%;background:#f8f7f0dd;box-shadow:0 2px 12px #0006;
+    transform:translate(var(--mx,0),var(--my,0));transition:transform .13s var(--ease)
+  }
+  #touch .footMove .pressed span{background:var(--gold);transition:none}
+  #touch .footActions button{
+    width:calc(var(--u)*1.32);height:calc(var(--u)*1.32);border-radius:50%;align-content:center;
+    font-size:clamp(10px,calc(var(--u)*.2),14px);font-weight:650;letter-spacing:.06em;text-transform:uppercase;gap:3px
+  }
+  #touch .footActions svg{width:calc(var(--u)*.55)}
+  #touch #enterCar{color:#ffcf69;box-shadow:inset 0 0 0 1.5px #ffcf69,0 2px 10px #0003}
+}
