@@ -102,14 +102,41 @@ void main(){
     // minus the distance along the street segment for zebra crossings.
     if(paint.g<-.5)lane=2.;
   #endif
-  vec2 uv=vec2(coord.x,d);
+  // Only Porto uses two lanes each way. Keep the other districts' cross-sections.
+  #ifdef CITY_LANE
+    const float boundary=2.*CITY_LANE;
+    const float crossingWidth=CITY_HALF_ROAD-.15;
+    const float stopWidth=boundary;
+    float stripeDistance=abs(lane-CITY_LANE);
+    float curbDistance=lane-CITY_HALF_ROAD;
+  #else
+    const float boundary=3.937;
+    const float crossingWidth=3.85;
+    const float stopWidth=3.9;
+    float stripeDistance=lane;
+    float curbDistance=lane-4.588;
+  #endif
+  #ifdef CITY_LANE
+    // One continuous asphalt field across both street axes and the junctions.
+    vec2 uv=P.xz;
+    float along=-paint.b;
+    float road=step(-.5,paint.g);
+    float endDistance=min(along,CITY_BLOCK-along);
+    float span=max(.003,fwidth(along));
+    float across=max(.003,fwidth(coord.x));
+  #else
+    vec2 uv=vec2(coord.x,d);
+  #endif
   if(passId>1.5){
     // Fill the lower hemisphere of the paint probe with local pavement.
     // Avoid reflecting recursively into the road's own mirror texture.
     vec4 chipTex=texture2D(chip,uv*.213);
     vec4 rainTex=texture2D(weather,uv*vec2(.087,.071));
     vec3 pavement=vec3(.305,.3,.296)+(chipTex.b-.5)*.212;
-    float mark=step(abs(lane-3.937),.057)+step(lane,.057)*step(abs(mod(d+5.,9.)-4.5),1.71);
+    float mark=step(abs(lane-boundary),.057)+step(stripeDistance,.057)*step(abs(mod(d+5.,9.)-4.5),1.71);
+    #ifdef CITY_LANE
+      mark=max(mark,step(lane,.065))*step(5.4,min(-paint.b,CITY_BLOCK+paint.b));
+    #endif
     pavement+=vec3(.349,.332,.312)*mark;
     pavement*=1.-rainTex.g*.378*damp;
     pavement*=bounce*.974+keyLight*.379*surfaceLight(P,norm);
@@ -127,18 +154,35 @@ void main(){
   float fine=(rock.b-.5)*.8+(grit.b-.5)*.58;
   float large=(top.r-.5)*.55+(shape.z-.5)*.45;
   float grain=large+fine;
-  float shoulder=smoothstep(3.63,4.52,lane+.19*grain);
-  float sideGutter=smoothstep(3.85,4.334,lane+grain*.07);
+  float shoulder=smoothstep(boundary-.307,boundary+.583,lane+.19*grain);
+  float sideGutter=smoothstep(-.738,-.254,curbDistance+grain*.07);
   float laneWear=.5+.5*sin(lane*3.59+.3+shape.x*.49);
   float wear=smoothstep(.03,1.,laneWear)*smoothstep(.19,.62,lane)*(1.-shoulder);
+  #ifdef CITY_LANE
+    // Each travelled lane carries two polished tyre paths. The parking
+    // strip and the open junction do not share those parallel ruts.
+    float track=abs(abs(mod(lane,CITY_LANE)-CITY_LANE*.5)-.78);
+    float apron=road*smoothstep(0.,6.,endDistance);
+    laneWear=1.-smoothstep(.08,.37+across,track+large*.15);
+    wear=laneWear*(1.-shoulder)*apron*(1.-smoothstep(.12,.65,across));
+    // The low gutter collects rain before the main carriageway.
+    float channel=road*smoothstep(-.52,-.18,curbDistance);
+  #endif
   float inside=max(paint.r,max(paint.g,paint.b));
   float wet=damp*(1.-inside*.442);
   float water=top.g*.95+shape.y*.39+.074*fine+.083*shoulder-wear*.053;
+  #ifdef CITY_LANE
+    water+=channel*.26+.07*wear-.055*road;
+  #endif
   float puddle=smoothstep(.643,.783,water+.029*rain)*wet;
   float moisture=wet*sat(.28+water*.56+fine*.06+laneWear*.035);
   float rough=sat(.643-.31*moisture-.321*puddle);
   float shading=staticShadow(P+norm*.046+sun*.036)*(1.-inside);
-  float shadow=shading*shading;
+  #ifdef CITY_LANE
+    float shadow=shading;
+  #else
+    float shadow=shading*shading;
+  #endif
   vec3 amb=bounce*(.847+.306*norm.y+.055*norm.x)*mix(1.,.377,inside);
   float lampPhase=.5-.5*cos(d*.7853981634);
   float pool=exp(-.094*sq(lane-2.42));
@@ -148,23 +192,60 @@ void main(){
   base+=large*.159+fine*.285;
   base*=1.-.091*wear-.19*moisture-.16*puddle;
   base-=top.a*.131;
+  #ifdef CITY_LANE
+    // Weathered asphalt, a dark drainage course and thin tar joints.
+    float joint=abs(stripeDistance-.21+.03*grain);
+    float seam=(1.-smoothstep(.009,.024+across,joint))*apron;
+    base*=vec3(.875,.902,.934)*(1.-.115*wear-.19*channel);
+    base+=vec3(.038,.032,.024)*shoulder;
+    base*=1.-.27*seam*(1.-smoothstep(.025,.1,across));
+    // Cast-iron utility lids between the tyre paths, two per block.
+    vec2 lidPos=vec2(coord.x-CITY_LANE*.5,abs(along-CITY_BLOCK*.5)-19.);
+    float radius=length(lidPos),aa=max(.003,fwidth(radius));
+    float lid=road*(1.-smoothstep(.35-aa,.35+aa,radius))*(1.-smoothstep(.03,.19,aa));
+    float rim=smoothstep(.29-aa,.29+aa,radius);
+    float grid=sin(lidPos.x*116.)*sin(lidPos.y*116.);
+    float tread=.036*grid*(1.-smoothstep(.009,.042,aa));
+    base=mix(base,vec3(.193,.188,.175)+fine*.13+tread-.11*rim,lid);
+    rough=mix(rough,.28,lid);
+  #endif
   // Worn thermoplastic paint with antialiased edges and intermittent centre line.
   float fw=max(.002,fwidth(coord.x));
   float broken=1.-smoothstep(1.692,1.72+fwidth(d),abs(mod(d+5.,9.)-4.5));
   float x=lane+grain*.008;
-  float edge=1.-smoothstep(.049-fw*.52,.06+fw*.54,abs(x-3.937));
-  float stripe=1.-smoothstep(.05-fw*.45,.062+fw*.57,x);
+  float edge=1.-smoothstep(.049-fw*.52,.06+fw*.54,abs(x-boundary));
+  float stripe=1.-smoothstep(.05-fw*.45,.062+fw*.57,stripeDistance+grain*.008);
   float lines=max(edge,stripe*broken);
+  #ifdef CITY_LANE
+    lines=max(lines,1.-smoothstep(.055-fw*.5,.075+fw*.5,x));
+  #endif
   lines*=smoothstep(-.44,-.16,fine+.41*large-top.a*.57);
   #ifdef CITY
     if(paint.g<-.5)lines=0.;
     else{
       float t=-paint.b,end=min(t,CITY_BLOCK-t);
-      float zebra=step(.8,end)*step(end,4.4)*step(lane,3.85)*step(.5,fract(coord.x*.95+.25));
+      #ifdef CITY_LANE
+      float stripeEdge=abs(fract(coord.x*.95+.25)-.75);
+      float bands=1.-smoothstep(.25-.5*across,.25+.5*across,min(stripeEdge,1.-stripeEdge));
+      bands=mix(bands,.5,smoothstep(.35,1.,across));
+      float zebra=smoothstep(.8-span,.8+span,end)*(1.-smoothstep(4.4-span,4.4+span,end))
+        *(1.-smoothstep(crossingWidth-across,crossingWidth+across,lane))*bands;
+      #else
+      float zebra=step(.8,end)*step(end,4.4)*step(lane,crossingWidth)*step(.5,fract(coord.x*.95+.25));
+      #endif
       float side=(t<CITY_BLOCK*.5?1.:-1.)*(paint.g<-.1?-1.:1.);
-      float stop=step(4.9,end)*step(end,5.3)*step(.1,coord.x*side)*step(lane,3.9);
+      #ifdef CITY_LANE
+      float stop=(1.-smoothstep(.2-span*.5,.2+span*.5,abs(end-5.1)))
+        *smoothstep(.1-across,.1+across,coord.x*side)*(1.-smoothstep(stopWidth-across,stopWidth+across,lane));
+      #else
+      float stop=step(4.9,end)*step(end,5.3)*step(.1,coord.x*side)*step(lane,stopWidth);
+      #endif
       lines=max(lines*step(5.4,end),max(zebra,stop))*smoothstep(-.44,-.16,fine+.41*large-top.a*.57);
     }
+  #endif
+  #ifdef CITY_LANE
+    lines*=1.-wear*.18;
+    rough=mix(rough,.44-.16*moisture,lines);
   #endif
   base=mix(base,vec3(.812,.79,.719)+grain*.29,lines*.83);
   // Depth and footprint of the deck combs are tied to the same bay
@@ -208,9 +289,9 @@ void main(){
     puddle*=1.-bed;
     moisture=mix(moisture,.21,bed);
   }
-  float seal=1.-smoothstep(.006,.015,abs(x-4.106));
+  float seal=1.-smoothstep(.006,.015,abs(curbDistance+.482+grain*.008));
   base*=1.-.15*seal;
-  float occlusion=1.-.44*smoothstep(3.96,4.588,lane)-.109*shoulder;
+  float occlusion=1.-.44*smoothstep(-.628,0.,curbDistance)-.109*shoulder;
   float ao;
   vec3 artificial=localLight(P,playerPos,playerDir,brakePower,max(inside,lampsOn),grain,lampOutput[0],ao);
   if(crashLight.w>0.){
@@ -223,9 +304,18 @@ void main(){
     if(dot(dp,dp)<1089.){
       float a;
       artificial+=localLight(P,car.xyz,axes[i],car.w,max(inside,lampsOn),grain,lampOutput[i+1],a);
-      ao*=a;
+      #ifndef CITY_LANE
+        ao*=a;
+      #endif
     }
   }
+  #ifdef CITY_LANE
+    // Lamp posts are 10, 37 and 64 m from the start of each block.
+    float post=clamp(floor((along-10.)/27.+.5),0.,2.)*27.+10.;
+    float poolDistance=sq(along-post)+sq(curbDistance+1.35);
+    float lampGlow=road*lampsOn*lampsOn*exp(-poolDistance*.033);
+    artificial+=vec3(1.,.695,.386)*lampGlow*(.44+.31*moisture);
+  #endif
   vec2 bump=(rock.rg-.5)*.87+(grit.rg-.5)*.36+(top.br-.5)*.21;
   if(rain>.025&&inside<.88&&dist<24.&&puddle>.02){
     vec2 pulses=rings(uv*1.911,clock*2.37)+rings(uv*2.746-.318,clock*3.13)*.759;
@@ -233,6 +323,9 @@ void main(){
     bump+=pulses*strength*.783;
     artificial+=vec3(.247,.279,.326)*abs(pulses.x+pulses.y)*strength;
   }
+  #ifdef CITY_LANE
+    bump*=1.-.36*wear-.32*lines-.47*lid;
+  #endif
   vec3 nr=normalize(norm+vec3(bump.x,0.,bump.y)*(.273-.208*puddle));
   vec3 halfWay=normalize(v+sun);
   float nH=sat(dot(nr,halfWay));
@@ -256,6 +349,9 @@ void main(){
   vec3 c=base*(amb+sunColor*shadow+artificial*.84)*occlusion;
   c=mix(c,env,reflectivity);
   float spec=.107*pow(nH,53.)+moisture*.287*pow(nH,284.)+puddle*1.91*pow(nH,1441.);
+  #ifdef CITY_LANE
+    spec+=pow(nH,82.)*(.08*wear+.12*lines+.22*lid);
+  #endif
   float quartz=smoothstep(.601,.891,rock.b+.204*grit.b-.163*wear);
   float sparkle=pow(nH,114.)*quartz*(1.-.86*puddle);
   c+=keyLight*(spec+.267*sparkle)*shading;

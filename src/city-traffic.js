@@ -1,11 +1,12 @@
 // Porto Sera traffic: the mountain road's lite fleet driving the grid on
 // the right, turning at junctions and stopping for the signals. Signal
-// timing matches the lenses drawn in city-view.js (44 s cycle).
+// timing matches the lenses drawn in city-world.js (44 s cycle).
 import {random} from './route.js'
-import {BLOCKS,ROAD,PITCH,HALF,line,fleetId} from './city-map.js'
+import {BLOCKS,ROAD,PITCH,HALF,line,fleetId,laneOffset} from './city-map.js'
 
-const LANE=1.95,H=ROAD/2,STOP=5.4,CYCLE=44
-const {abs,atan2,cos,hypot,max,min,sin,round,floor}=Math
+// Stop the car centre 2.5 m behind the 5.3 m stop bar.
+const H=ROAD/2,STOP=7.8,CYCLE=44
+const {abs,atan2,cos,hypot,max,min,sin,floor}=Math
 // Green for north-south while the phase is in its second half, and the
 // opposite for east-west. The last 3 s of each green count as amber.
 export function signal(axis,time){
@@ -13,28 +14,35 @@ export function signal(axis,time){
   return p<.5?'red':(1-p)*CYCLE<3?'amber':'green'
 }
 const yawOf=(fx,fz)=>atan2(fx,-fz)
-const lanePoint=(jx,jz,fx,fz,along)=>[jx+fx*along-fz*LANE,jz+fz*along+fx*LANE]
+const lanePoint=(jx,jz,fx,fz,along,d)=>[jx+fx*along-fz*d,jz+fz*along+fx*d]
 
 export class CityTraffic{
   constructor(count,seed=5){
     this.rnd=random(seed)
     this.cars=[]
-    for(let k=0;k<count;k++)this.cars.push(this.spawn(k))
+    for(let k=0;k<count;k++)this.cars.push(this.spawn())
     this.notice=0
   }
-  spawn(k){
+  clear(c){
+    return !this.cars.some(o=>o!==c&&o.axis===c.axis&&o.li===c.li&&o.dir===c.dir&&o.lane===c.lane&&abs(o.s-c.s)<10)
+  }
+  spawn(){
     const r=this.rnd
-    const axis=r()<.5?0:1,dir=r()<.5?1:-1
-    const li=floor(r()*(BLOCKS+1)),seg=floor(r()*BLOCKS)
-    const s=line(seg)+H+10+r()*(PITCH-ROAD-20)
-    const car={id:fleetId(r),tint:floor(r()*8),axis,dir,li,s,speed:6+r()*6,vmax:10+r()*4,turn:null,x:0,z:0,yaw:0,wheel:0,steer:0,brake:0}
+    let car
+    for(let attempt=0;attempt<16;attempt++){
+      const axis=r()<.5?0:1,dir=r()<.5?1:-1,lane=r()<.5?0:1
+      const li=floor(r()*(BLOCKS+1)),seg=floor(r()*BLOCKS)
+      const s=line(seg)+H+14+r()*(PITCH-ROAD-28)
+      car={id:fleetId(r),tint:floor(r()*8),axis,dir,lane,li,s,speed:6+r()*6,vmax:10+r()*4,turn:null,x:0,z:0,yaw:0,wheel:0,steer:0,brake:0}
+      if(this.clear(car))break
+    }
     this.place(car)
     return car
   }
   forward(c){return c.axis?[c.dir,0]:[0,c.dir]}
   place(c){
-    const [fx,fz]=this.forward(c),j=line(c.li)
-    if(c.axis){c.x=c.s;c.z=j+fx*LANE}else{c.z=c.s;c.x=j-fz*LANE}
+    const [fx,fz]=this.forward(c),j=line(c.li),d=laneOffset(c.lane)
+    if(c.axis){c.x=c.s;c.z=j+fx*d}else{c.z=c.s;c.x=j-fz*d}
     c.yaw=yawOf(fx,fz)
   }
   // Index of the next junction ahead along the current street.
@@ -60,9 +68,11 @@ export class CityTraffic{
       const li=Math.round(((axis?z:x)+HALF-H)/PITCH)
       if(li<0||li>BLOCKS)continue
       const s=axis?x:z,local=((s+HALF-H)%PITCH+PITCH)%PITCH
-      if(Math.abs(s)>HALF-12||local<ROAD+8||local>PITCH-8)continue
+      if(abs(s)>line(BLOCKS)||local<H+14||local>PITCH-H-14)continue
+      const slot={axis,dir:r()<.5?1:-1,lane:r()<.5?0:1,li,s}
+      if(!this.clear(slot))continue
       // A recycled car arrives repaired (crash-fx drops its dents).
-      Object.assign(c,{axis,dir:r()<.5?1:-1,li,s,speed:c.vmax*.8,turn:null,hold:0,repairs:(c.repairs??0)+1})
+      Object.assign(c,{...slot,speed:c.vmax*.8,turn:null,plan:null,committed:false,hold:0,repairs:(c.repairs??0)+1})
       this.place(c)
       return
     }
@@ -75,10 +85,22 @@ export class CityTraffic{
       const edge=valid?line(jIndex)-c.dir*H:c.s+c.dir*1e3
       const toEdge=(edge-c.s)*c.dir
       const light=signal(c.axis,time)
-      if(valid&&light!=='green'&&toEdge>STOP-1.5)target=min(target,max(0,(toEdge-STOP)*.7))
+      const controlled=valid&&jIndex>0&&jIndex<BLOCKS&&c.li>0&&c.li<BLOCKS
+      // Decide before reaching the stop line. A car already over it must
+      // clear the junction even if the signal changes during the crossing.
+      if(valid&&toEdge<30&&!c.plan)c.plan=this.route(c,jIndex)
+      const wait=!c.committed&&((controlled&&light!=='green')||(c.plan&&this.blocked(c,player)))
+      if(wait)target=min(target,max(0,(toEdge-STOP)*.7))
+      if(c.plan&&!c.plan.straight)target=min(target,5.2+max(0,toEdge)*.45)
       target=min(target,this.gap(c,player))
       this.drive(c,target,dt)
-      c.s+=c.speed*c.dir*dt
+      if(wait&&c.speed*dt>=toEdge-STOP){
+        c.s=edge-c.dir*STOP
+        c.speed=0
+      }else{
+        c.s+=c.speed*c.dir*dt
+        if(c.plan&&(edge-c.s)*c.dir<STOP)c.committed=true
+      }
       if(valid&&(edge-c.s)*c.dir<=0)this.enter(c,jIndex)
       else if(!valid&&abs(c.s)>HALF-6){c.dir=-c.dir}
       this.place(c)
@@ -93,7 +115,7 @@ export class CityTraffic{
       const yaw=atan2(dx,-dz)
       c.steer=Math.atan2(Math.sin(yaw-c.yaw),Math.cos(yaw-c.yaw))*6
       c.yaw=yaw
-      if(u>=1){Object.assign(c,t.next);c.turn=null;c.steer=0;this.place(c)}
+      if(u>=1){Object.assign(c,t.next);c.turn=null;c.committed=false;c.steer=0;this.place(c)}
     }
     c.wheel+=c.speed*dt/.33
   }
@@ -102,7 +124,36 @@ export class CityTraffic{
     c.brake=target<c.speed-.4?1:0
     c.speed+=Math.sign(target-c.speed)*min(abs(target-c.speed),a*dt)
   }
+  // Keep parallel flows open. Opposing left turns and cross traffic yield
+  // to a vehicle already past the bar, including at unsignalled T junctions.
+  blocked(c,player){
+    // Don't enter when a stopped queue would leave us blocking the box.
+    const {p,next}=c.plan
+    const exitOccupied=o=>{
+      const dx=o.x-p[4],dz=o.z-p[5],ahead=next.dir*(next.axis?dx:dz)
+      return ahead>=0&&ahead<9&&abs(next.axis?dz:dx)<2.1
+    }
+    if(player&&exitOccupied(player))return true
+    for(const o of this.cars){
+      if(o===c)continue
+      if(exitOccupied(o))return true
+      if(!o.committed)continue
+      const path=o.turn??o.plan
+      if(path.key!==c.plan.key)continue
+      if(c.axis!==o.axis)return true
+      if(c.dir===o.dir){
+        if(c.lane===o.lane)return true
+      }else if(!path.straight||!c.plan.straight)return true
+    }
+    return false
+  }
   enter(c,j){
+    c.turn=c.plan??this.route(c,j)
+    c.s=c.turn.p[c.axis?0:1]
+    c.committed=true
+    c.plan=null
+  }
+  route(c,j){
     const [fx,fz]=this.forward(c)
     const jx=c.axis?line(j):line(c.li),jz=c.axis?line(c.li):line(j)
     const options=[]
@@ -112,17 +163,25 @@ export class CityTraffic{
       const k=gx?(c.axis?j:c.li):(c.axis?c.li:j)
       return (gx||gz)>0?k<BLOCKS:k>0
     }
-    for(const [gx,gz,w] of [[fx,fz,3],[-fz,fx,1.2],[fz,-fx,1]])if(ok(gx,gz))options.push([gx,gz,w])
+    // Right-hand driving. Inner lanes turn left, outer lanes turn right.
+    // At a corner both lanes must bend onto the only remaining street.
+    if(ok(fx,fz))options.push([fx,fz,3])
+    const right=[-fz,fx,1.2],left=[fz,-fx,1]
+    const turn=c.lane===1?right:left
+    if(ok(turn[0],turn[1]))options.push(turn)
+    if(!options.length)options.push(c.lane===1?left:right)
     let pick=options[0],sum=options.reduce((s,o)=>s+o[2],0),r=this.rnd()*sum
     for(const o of options){r-=o[2];if(r<=0){pick=o;break}}
     const [gx,gz]=pick
-    const E=lanePoint(jx,jz,fx,fz,-H),X=lanePoint(jx,jz,gx,gz,H)
+    const d=laneOffset(c.lane)
+    const E=lanePoint(jx,jz,fx,fz,-H,d),X=lanePoint(jx,jz,gx,gz,H,d)
     const straight=gx===fx&&gz===fz
     const C=straight?[(E[0]+X[0])/2,(E[1]+X[1])/2]:[fx?X[0]:E[0],fz?X[1]:E[1]]
     const length=straight?ROAD:hypot(X[0]-E[0],X[1]-E[1])*1.15
     const axis=gx?1:0,dir=gx||gz
     const li=axis===c.axis?c.li:j
-    c.turn={u:0,p:[...E,...C,...X],length,straight,next:{axis,dir,li,s:axis?X[0]:X[1]}}
+    const key=c.axis?c.li*(BLOCKS+1)+j:j*(BLOCKS+1)+c.li
+    return {key,u:0,p:[...E,...C,...X],length,straight,next:{axis,dir,li,s:axis?X[0]:X[1]}}
   }
   // Safe speed for the gap to anything ahead in the same lane.
   gap(c,player){
@@ -145,7 +204,8 @@ export class CityTraffic{
     const junction=onX&&onZ
     if(this.wasStreet!==undefined&&junction&&!this.inJunction){
       const axis=abs(fx)>abs(fz)?1:0
-      if(this.wasStreet===axis&&signal(axis,time)==='red'&&time>this.notice){toast('Red light');this.notice=time+4}
+      const controlled=abs(s.x)<line(BLOCKS)-H&&abs(s.z)<line(BLOCKS)-H
+      if(controlled&&this.wasStreet===axis&&signal(axis,time)==='red'&&time>this.notice){toast('Red light');this.notice=time+4}
     }
     this.inJunction=junction
     this.wasStreet=onX&&!onZ?0:onZ&&!onX?1:undefined

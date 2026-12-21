@@ -6,9 +6,10 @@ import * as T from 'three'
 import {common} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {loadCityKit} from './city-kit.js'
+import {carShadows} from './city-light.js'
 import {Motor} from './motor.js'
 import {loadProps,propVertex,signalBatches} from './neon-props.js'
-import {BLOCKS,BLOCK,ROAD,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
+import {BLOCKS,BLOCK,ROAD,LANE_WIDTH,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
 const V=T.Vector3
 export const grid=/*glsl*/`
@@ -153,7 +154,7 @@ export class CityWorld{
     this.u=u;this.lite=lite;this.base=base
     this.root=new T.Group()
     this.root.name='Porto Sera'
-    this.parkedCars=[];this.trafficCars=[]
+    this.parkedCars=[];this.trafficCars=[];this.neighbours=[]
     this.frame=0
     u.signalPhase??={value:0}
     u.lift??={value:0}
@@ -232,7 +233,7 @@ export class CityWorld{
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     g.setAttribute('tone',new T.Float32BufferAttribute(tone,3))
     const asphalt=new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+roadFrag,uniforms:this.u,
-      defines:{CITY:1,CITY_BLOCK:BLOCK.toFixed(2)}})
+      defines:{CITY:1,CITY_BLOCK:BLOCK.toFixed(2),CITY_LANE:LANE_WIDTH.toFixed(2),CITY_HALF_ROAD:(ROAD/2).toFixed(2)}})
     const mesh=new T.Mesh(g,asphalt)
     mesh.frustumCulled=false
     return mesh
@@ -269,6 +270,54 @@ export class CityWorld{
       car.pose(t.wheel,t.steer*.1,0,0,0,t.brake,this.u.lampsOn.value)
     })
   }
+  // Reuse the same six road-light slots as the mountain route. The city
+  // cars are children of a rotated root, while road vertices are world space.
+  roadLights(localCars){
+    const {cars,axes}=this.u,root=this.root.matrixWorld
+    const lights=cars.value,near=this.neighbours
+    near.length=0
+    for(const car of this.trafficCars){
+      if(!car.visible)continue
+      const distance=car.userData.roadDistance
+      if(distance<35*35)near.push(car)
+    }
+    near.sort((a,b)=>a.userData.roadDistance-b.userData.roadDistance)
+    localCars.length=Math.min(lights.length,near.length)
+    for(let i=0;i<lights.length;i++){
+      const car=near[i],light=lights[i]
+      if(!car){light.set(1e4,0,1e4,0);continue}
+      localCars[i]=car
+      const p=car.position
+      light.set(p.x,p.y,p.z,1).applyMatrix4(root)
+      light.w=car.params.brake.value
+      axes.value[i].set(0,0,-1).applyQuaternion(car.quaternion).transformDirection(root)
+    }
+  }
+  updateShadows(s){
+    const count=this.parkedCars.length+this.trafficCars.length
+    if(!count){if(this.shadows)this.shadows.count=0;return}
+    if(!this.shadows||this.shadows.instanceMatrix.count<count){
+      if(this.shadows){
+        this.shadows.removeFromParent()
+        this.shadows.geometry.dispose()
+        this.shadows.material.dispose()
+        this.shadows.dispose()
+      }
+      this.shadows=carShadows(this.u,count)
+      this.root.add(this.shadows)
+    }
+    const shadows=this.shadows
+    shadows.count=0
+    for(const group of [this.parkedCars,this.trafficCars])for(const car of group){
+      if(!car.visible)continue
+      const dx=car.position.x-s.x,dz=car.position.z-s.z
+      car.userData.roadDistance=dx*dx+dz*dz
+      if(car.userData.roadDistance>105*105)continue
+      car.updateMatrix()
+      shadows.setMatrixAt(shadows.count++,car.matrix)
+    }
+    shadows.instanceMatrix.needsUpdate=true
+  }
   // s: city-local position of the player.
   update(s,time){
     const city=this.city
@@ -276,6 +325,7 @@ export class CityWorld{
     this.parked(city,s)
     this.kit.update(s.x,s.z)
     this.traffic(city)
+    this.updateShadows(s)
   }
   // Car-pose helpers shared by both renderers (city-local to world).
   toWorld(x,y,z,target=new V()){return target.set(x,y,z).applyMatrix4(this.root.matrixWorld)}

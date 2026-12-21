@@ -39,11 +39,11 @@ const lines=[
 const page=html.replace('</head>','  '+lines.join('\n  ')+'\n</head>')
 assert(page.includes('<canvas id="world"')&&page.includes('og:image'))
 const keep=new Set()
-for(const dir of ['assets','models','sound','surface','plates']){
+for(const dir of ['assets','models','sound','surface','plates','neon/models']){
   await mkdir(path.join(dist,dir),{recursive:true})
   const names=await readdir(path.join(input,dir))
   for(const name of names){
-    assert(/^[a-zA-Z0-9_-]+\.(bin|car|webp|png|mp3|js|css)$/.test(name),name)
+    assert(/^[a-zA-Z0-9_-]+\.(bin|car|webp|png|mp3|js|css|glb)$/.test(name),name)
     if(dir==='assets')assert(page.includes('./assets/'+name))
     const file=path.join(dir,name)
     assert((await stat(path.join(input,file))).size<24*1024*1024)

@@ -4,9 +4,11 @@
 import {random} from './route.js'
 import {widths} from './villages.js'
 
-// Streets use the mountain road's own cross-section: two 3.9 m lanes and
-// a shoulder each side for kerbside parking.
-export const BLOCKS=9, BLOCK=84, ROAD=12, WALK=4.5, CURB=.15
+// Two through lanes per direction. Keep parking outside the moving lanes.
+export const LANE_WIDTH=3.5, PARKING=2.5
+export const BLOCKS=9, BLOCK=84, ROAD=2*(2*LANE_WIDTH+PARKING), WALK=4.5, CURB=.15
+export const laneOffset=lane=>(lane+.5)*LANE_WIDTH
+export const GATE_PIER=ROAD/2+.75
 export const PITCH=BLOCK+ROAD
 export const SPAN=BLOCKS*PITCH+ROAD
 export const HALF=SPAN/2
@@ -84,7 +86,7 @@ export function buildCity(seed=77){
     for(let k=0;k<3;k++)trees.push({x:ix0+depth+4+rnd()*(inner-2*depth-8),z:iz0+depth+4+rnd()*(inner-2*depth-8),s:.7+rnd()*.4,park:true})
   }
   // Street furniture along every block edge. Lamps and trees stand at the
-  // kerb; parked cars use the outer lane, never across an intersection.
+  // kerb; parked cars use the parking strip, never across an intersection.
   for(const b of blocks){
     const edges=[
       {ax:b.x0,az:b.z0,bx:b.x1,bz:b.z0,nx:0,nz:-1},{ax:b.x0,az:b.z1,bx:b.x1,bz:b.z1,nx:0,nz:1},
@@ -97,8 +99,8 @@ export function buildCity(seed=77){
       }
       for(let t=12;t<len-12;t+=6.4){
         if(rnd()<.62)continue
-        // Kerbside on the shoulder, 1.15 m off the kerb.
-        parked.push({x:e.ax+tx*t+e.nx*1.15,z:e.az+tz*t+e.nz*1.15,yaw:Math.atan2(tx,-tz)+(rnd()<.5?0:Math.PI),id:fleetId(rnd),tint:(rnd()*8)|0})
+        // Centre parked vehicles between the edge line and kerb.
+        parked.push({x:e.ax+tx*t+e.nx*PARKING/2,z:e.az+tz*t+e.nz*PARKING/2,yaw:Math.atan2(tx,-tz)+(rnd()<.5?0:Math.PI),id:fleetId(rnd),tint:(rnd()*8)|0})
       }
     }
   }
@@ -119,7 +121,7 @@ export function buildCity(seed=77){
   for(const l of lamps)post(l.x,l.z,.17)
   for(const t of trees)post(t.x,t.z,.3*t.s*(t.park?1.15:1))
   for(const s of signals)for(const [cx,cz] of [[1,1],[-1,-1],[1,-1],[-1,1]])post(s.x+cx*(ROAD/2+.8),s.z+cz*(ROAD/2+.8),.12)
-  for(const sx of [-1,1])post(line(BLOCKS)+sx*6.75,HALF-1.2,.7)
+  for(const sx of [-1,1])post(line(BLOCKS)+sx*GATE_PIER,HALF-1.2,GATE_PIER*1.15/6.75)
   const city={blocks,buildings,trees,lamps,parked,signals,drains,posts}
   // The interface every free-roam zone offers to city-drive.js.
   city.collide=(x,z,r,out)=>collide(city,x,z,r,out)
@@ -157,7 +159,17 @@ function villageRow(b,rnd){
     }
     const gap=row.length>1?(e.len-used)/(row.length-1):0
     let t=.4
-    for(const [name,sx,w] of row){
+    // Break up identical neighbouring frontages without changing lot widths,
+    // alley spacing or the random stream that lays out subsequent blocks.
+    let previous
+    for(const [original,scale,w] of row){
+      let name=original
+      if(name===previous){
+        const matches=villa.filter(id=>id!==previous&&Math.abs(w/widths[id]-1)<.1)
+        if(matches.length)name=matches[(b.i+3*b.j+b.houses.length)%matches.length]
+      }
+      previous=name
+      const sx=name===original?scale:w/widths[name]
       const c=t+w/2,x=e.ox+e.ax*c,z=e.oz+e.az*c
       const h={id:name,x,z,nx:e.nx,nz:e.nz,sx,sy:.95+rnd()*.12,sz:.95+rnd()*.14,tone:houseTones[(rnd()*houseTones.length)|0]}
       b.houses.push(h)
@@ -242,5 +254,5 @@ export function collide(city,x,z,r,out={}){
 export function nearParked(city,x,z,reach=40){
   city.parkedNear=city.parked.filter(p=>Math.abs(p.x-x)<reach&&Math.abs(p.z-z)<reach)
 }
-export const ENTRY={x:HALF-ROAD/2+1.95,z:HALF}
-export const spawn={x:line(4)+1.95,z:line(6)-20,yaw:0}
+export const ENTRY={x:HALF-ROAD/2+laneOffset(0),z:HALF}
+export const spawn={x:line(4)+laneOffset(0),z:line(6)-20,yaw:0}

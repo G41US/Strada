@@ -32,7 +32,8 @@ export function villageSurface(u,atlas,shelter){
         vec3 p=position;
         N=normal;
         Tint=info.rgb/220.;
-        tile=mod(info.a,64.);
+        // 68/69 carry baked linear colours from Blender (opaque / glass).
+        tile=info.a==68.||info.a==69.?info.a:mod(info.a,64.);
         occupied=step(128.,info.a);
         repeatUV=uv/512.;
         localLamp=0.;
@@ -63,6 +64,7 @@ export function villageSurface(u,atlas,shelter){
         vec2 f=clamp(fract(repeatUV),vec2(spread),vec2(1.-spread));
         vec2 uv0=st+(f*376.+4.)/3072.;
         vec4 im=textureGrad(village,uv0,clamp(dx,-.133,.133)*.12239583,clamp(dy,-.133,.133)*.12239583);
+        if(tile==68.||tile==69.)im=vec4(1.,1.,1.,0.);
         vec3 n=safeNorm(N);
         vec3 V=safeNorm(cameraPosition-P);
         vec3 wall=im.rgb*(tile==14.?mix(vec3(1.),Tint,1.-im.a):Tint);
@@ -101,7 +103,7 @@ export function villageSurface(u,atlas,shelter){
           col+=.165*wet*ground*bounce*shade*shelter*(.55+.45*sunShaft(R));
           col+=wall*vec3(.454,.286,.121)*localLamp*dusk*shelter;
         }
-        if(tile==9. || tile==10. || tile==11. || tile==15. || tile==17.){
+        if(tile==9. || tile==10. || tile==11. || tile==15. || tile==17. || tile==69.){
           // Reflections are view dependent. Frames, curtain folds and display
           // shelving use the opaque portion of the atlas mask.
           vec3 R=reflect(-V,n);
@@ -130,7 +132,7 @@ export function villageSurface(u,atlas,shelter){
 
 // SER1 is written from Blender's evaluated triangle, vertex, and UV data.
 // Position and UV are signed 16-bit fixed point, normals signed 8-bit.
-export async function unpack(buffer){
+export async function unpack(buffer,lighting=true){
   const dv=new DataView(buffer),decode=new TextDecoder()
   if(decode.decode(new Uint8Array(buffer,0,4))!=='SER1')throw new Error('Unsupported village model data')
   const kit=new Map(),num=dv.getUint32(4,true)
@@ -155,6 +157,7 @@ export async function unpack(buffer){
     kit.set(name,{points,normal,uv,data,indices,count})
     offset+=n*2
   }
+  if(!lighting)return {kit}
   const ao=new Uint8Array(MAP_W*MAP_H).fill(255)
   if(offset+12<buffer.byteLength&&typeof DecompressionStream!=='undefined'){
     const rows=dv.getUint32(offset+4,true),width=dv.getUint32(offset+8,true)
@@ -269,7 +272,7 @@ export class StreetBlock {
       indices[i++]=v+2;indices[i++]=v+3;indices[i++]=v
       if(f.shelter)shelter.set(f.shelter,v*2)
       for(let j=0;j<4;j++,v++){
-        const p=f.points[j],b=v*3,c=v*4
+        const p=(!near&&f.flush?f.flush:f.points)[j],b=v*3,c=v*4
         points[b]=p.x-center.x;points[b+1]=p.y-center.y;points[b+2]=p.z-center.z
         radius2=Math.max(radius2,points[b]*points[b]+(points[b+1]-4)**2+points[b+2]*points[b+2])
         normal[b]=Math.round(f.n.x);normal[b+1]=Math.round(f.n.y);normal[b+2]=Math.round(f.n.z)
