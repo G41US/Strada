@@ -42,7 +42,7 @@ test('garage switches bodies, mirrors and paint slots while retaining the matchi
   }}
   const menu=Object.assign(Object.create(Menu.prototype),{root,app,page:'garage',index:0})
   menu.build()
-  assert.equal(menu.items.filter(i=>i.dataset.action.startsWith('car-')).length,8)
+  assert.equal(menu.items.filter(i=>i.dataset.action.startsWith('car-')).length,4+serie.length)
   for(const c of serie){
     await menu.act('car-'+c.id)
     assert.ok(root.innerHTML.includes(c.name+'</div>'))

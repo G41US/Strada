@@ -14,3 +14,7 @@ People models and animations, sign, poster, facade and shop textures are adapted
 Neon Kaido / cybercity by xikhar (https://github.com/xikhar/cybercity), ISC licence.
 The people were baked into vertex-animation data for WebGL; textures were cropped into atlases.
 Street furniture (traffic and pedestrian signals, utility poles, lanterns, andon, roof units) is from the same project's models.
+
+## Ferrari 458 Italia
+
+Body model "Ferrari 458 Italia" by vicent091036 on Sketchfab (https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6), as distributed with the three.js examples (examples/models/gltf/ferrari.glb). Simplified and fitted to the Corsa 6S running gear for Strada. Ferrari names and designs are trademarks of Ferrari S.p.A.; this is a fan project with no affiliation.
