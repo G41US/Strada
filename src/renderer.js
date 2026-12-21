@@ -818,6 +818,7 @@ export class Renderer {
       for(const o of [this.neon.root,this.neon.asphalt])nearNeon?this.scene.add(o):this.scene.remove(o)
       if(nearNeon&&!this.people){
         this.neon.dress().catch(e=>console.warn('props',e))
+        this.neon.streetlights().then(()=>{this.force=true}).catch(e=>console.warn('streetlights',e))
         this.neon.roadCones(this.neonDistrict).catch(e=>console.warn('road cones',e))
       }
       if(nearNeon&&!this.people)this.people=(this.peopleData??=loadPeople()).then(data=>{

@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {CityWorld} from '../src/city-world.js'
 import {buildCity,CURB,ROAD,LANE_WIDTH,laneOffset} from '../src/city-map.js'
 import {NeonWorld} from '../src/neon-world.js'
-import {buildDistrict,CROSS} from '../src/neon-district.js'
+import {buildDistrict,CROSS,neonMap} from '../src/neon-district.js'
 
 // Use the actual GLBs and Three loader without a web server or a GPU.
 function localModels(t){
@@ -145,4 +145,43 @@ test('a fallen cone and its shadow move once and the other instances keep their 
   const version=mesh.instanceMatrix.version
   world.updateCones()
   assert.equal(mesh.instanceMatrix.version,version)
+})
+
+test('night streetlights share geometry, have live optics and keep footpaths clear',async t=>{
+  localModels(t)
+  const D=buildDistrict(),root=new T.Group(),map=neonMap(D)
+  await NeonWorld.prototype.streetlights.call({D,root,material:new T.ShaderMaterial()})
+  for(const [name,count] of Object.entries({Arco:38,Linea:20,Corte:5})){
+    const batches=root.children.filter(o=>o.name===name)
+    assert.ok(batches.every(m=>m.isInstancedMesh&&m.geometry===batches[0].geometry))
+    assert.equal(batches.reduce((n,m)=>n+m.count,0),count)
+    const g=batches[0].geometry,{position,tone}=g.attributes
+    g.computeBoundingBox()
+    assert.ok(Math.abs(g.boundingBox.min.y)<.001)
+    const lens=new T.Box3()
+    for(let i=0;i<tone.count;i++)if(tone.getW(i)===10)lens.expandByPoint(new T.Vector3().fromBufferAttribute(position,i))
+    assert.ok(!lens.isEmpty()&&lens.min.y>3)
+    for(const p of D.lamps.filter(p=>p.name===name)){
+      assert.ok(map.onWalk(p.x,p.z))
+      assert.equal(p.y,CURB)
+      const h=map.collide(p.x,p.z,.32)
+      assert.ok(h?.depth>.5&&Math.hypot(h.nx,h.nz)>.99)
+      if(name!=='Corte')assert.ok(!map.onWalk(p.x+Math.cos(p.yaw)*lens.max.x,p.z-Math.sin(p.yaw)*lens.max.x))
+      for(const l of D.lanes){
+        const nearest=(v,a,b)=>Math.max(Math.min(a,b),Math.min(v,Math.max(a,b)))
+        const dx=nearest(p.x,l.x0,l.x1)-p.x,dz=nearest(p.z,l.z0,l.z1)-p.z
+        // 40 cm of lateral variation, 32 cm walker radius and 20 cm post radius.
+        assert.ok(Math.hypot(dx,dz)>.92)
+      }
+    }
+  }
+})
+
+test('the night streetlight map switches with the lenses without uploading every frame',()=>{
+  const tex=new T.Texture(),seen=[]
+  const world={uniforms:{streetPower:{value:1},neonLight:{value:tex}},lightMap(on){seen.push(on);return {on}}}
+  for(const on of [true,false,false,true,true])NeonWorld.prototype.switchLights.call(world,on)
+  assert.deepEqual(seen,[false,true])
+  assert.equal(tex.version,2)
+  assert.equal(tex.image.on,true)
 })
