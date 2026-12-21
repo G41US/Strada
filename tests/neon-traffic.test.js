@@ -22,3 +22,25 @@ test('Kabukichō-9 traffic stops for the lights and never stalls in a junction',
 test('Walkers only start across on their green',()=>{
   for(let time=0;time<88;time+=.5)for(const axis of [0,1])if(walkGo(axis,time))assert.equal(signal(axis,time),'green')
 })
+
+test('both lanes make continuous left U-turns into the right half of each street',()=>{
+  const traffic=new NeonTraffic(12)
+  for(const car of traffic.cars){
+    const {street,dir}=car
+    traffic.cars=[car]
+    car.s=dir*street.end
+    traffic.place(car)
+    const x0=car.x,z0=car.z
+    traffic.uturn(car)
+    for(let i=0;i<600&&car.turn;i++){
+      const {x,z,yaw}=car
+      traffic.update(1/60,0,null)
+      const dx=car.x-x,dz=car.z-z
+      assert.ok(Math.hypot(dx,dz)<.12)
+      assert.ok(dx*Math.sin(yaw)-dz*Math.cos(yaw)>0)
+    }
+    assert.equal(car.dir,-dir)
+    assert.equal(car.x,street.axis?x0:-x0)
+    assert.equal(car.z,street.axis?2*street.c-z0:z0)
+  }
+})

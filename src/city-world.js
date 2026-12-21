@@ -46,13 +46,17 @@ void main(){
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
 const coneFrag=/*glsl*/`
+uniform vec4 lampOutput[7];
 void main(){
   vec3 n=normalize(N);
   vec3 c=lit(vTone.rgb,n,P,.16);
+  #ifdef NEON_STREET
+    c+=vTone.rgb*(.085+.65*neonGlow(P,0.));
+  #endif
   // The two pale bands return headlight spill towards the driver.
   vec3 ray=P-playerPos;
   float beam=smoothstep(.89,.99,dot(normalize(ray),playerDir));
-  float band=step(.7,vTone.g)*lampsOn;
+  float band=step(.7,vTone.g)*lampsOn*max(lampOutput[0].x,lampOutput[0].y);
   c+=vTone.rgb*band*beam*max(0.,dot(n,-normalize(ray)))*1.9/(1.+.006*dot(ray,ray));
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
@@ -180,9 +184,10 @@ export class CityWorld{
     if(city.repairs?.cones.length)this.roadCones(city).catch(e=>console.warn('road cones',e))
     this.signalHeads(city).catch(e=>console.warn('signals',e))
   }
-  async roadCones(city){
+  async roadCones(city,neon=''){
     const parts=await loadProps(['road_cone'])
-    const material=new T.ShaderMaterial({uniforms:this.u,vertexShader:propVertex,fragmentShader:common+grid+shade+coneFrag})
+    const material=new T.ShaderMaterial({uniforms:neon?this.uniforms:this.u,defines:neon?{NEON_STREET:1}:{},
+      vertexShader:propVertex,fragmentShader:common+grid+shade+neon+coneFrag})
     const cones=city.repairs.cones
     this.coneSlots=new Map()
     this.cones=cones
@@ -257,6 +262,7 @@ export class CityWorld{
       const id=i%6,car=new Motor(this.lite[id],this.u,common,0)
       car.traverse(o=>o.layers.set(5))
       car.visible=false
+      car.setParked(true)
       car.pose(0,0,0,0,0,0,0)
       this.parkedCars.push(car)
       world.add(car)

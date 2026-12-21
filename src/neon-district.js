@@ -2,6 +2,8 @@
 // of the start line. It is a free-roam zone like Porto Sera: one avenue with
 // two cross streets and a back alley, tall blocks dressed with the Neon Kaido
 // signage, people on the pavements, reached from the Route menu.
+import {ROAD,LANE_WIDTH,PARKING,CURB,laneOffset} from './city-map.js'
+import {nightRepairs} from './city-repairs.js'
 import {padFrame} from './drift-pad.js'
 
 // Local frame: x east, z south, y up from the platform; the pad's axes,
@@ -22,13 +24,15 @@ export const neonFrame={
 }
 
 // Street plan (metres). Avenue along z, cross streets along x, one alley.
-export const AVE=6,WALK=4.5,CURB=.15
+export {CURB}
+export const AVE=ROAD/2,WALK=4.5,BAY=2*LANE_WIDTH+PARKING/2
+export const STOP=AVE+5.1,TURN_CLEAR=12
 // Upper storeys start above the shops.
 export const FIRST=4.5,STOREY=3.3
 export const storeys=h=>Math.max(1,Math.floor((h-FIRST-1)/STOREY))
-export const CROSS=[-70,70],CROSS_HALF=5,CROSS_WALK=3
+export const CROSS=[-70,70],CROSS_HALF=AVE,CROSS_WALK=WALK
 export const ALLEY={z:0,half:2.4,x0:-70,x1:-AVE-WALK}
-const END=212,FRONT=AVE+WALK,DEPTH=27,SIDE=132
+export const END=212,FRONT=AVE+WALK,DEPTH=27,SIDE=132
 
 function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
@@ -36,6 +40,27 @@ export function buildDistrict(){
   const r=rng(9)
   const roads=[{x0:-AVE,x1:AVE,z0:-END,z1:END}]
   for(const z of CROSS)roads.push({x0:-SIDE,x1:SIDE,z0:z-CROSS_HALF,z1:z+CROSS_HALF})
+  // Break the road at the junction edges. Only one plane covers each
+  // intersection, with no overlapping paint or mismatched contact heights.
+  const segments=[]
+  function street(axis,centre,start,end,terminal,work){
+    segments.push({axis,centre,start,length:end-start,half:AVE,terminal,work})
+  }
+  const [north,south]=CROSS
+  street(0,0,-END,north-AVE,-1)
+  street(0,0,north+AVE,south-AVE,0,[1,87])
+  street(0,0,south+AVE,END,1,[-1,41])
+  for(const z of CROSS){
+    street(1,z,-SIDE,-AVE,-1,z===north?[-1,61]:null)
+    street(1,z,AVE,SIDE,1)
+  }
+  const repairs=nightRepairs(segments,BAY)
+  const parked=[],pick=rng(77)
+  for(let z=-END+18;z<END-16;z+=11)for(const side of [-1,1]){
+    const p={x:side*BAY,z:z+(pick()-.5)*2,yaw:side<0?Math.PI:0}
+    if(pick()<.45||CROSS.some(c=>Math.abs(p.z-c)<STOP+4)||Math.abs(p.z)<7||repairs.reserved(p))continue
+    parked.push({...p,id:Math.floor(pick()*6),tint:Math.floor(pick()*8)})
+  }
   // Avenue pavements stop at the cross streets, so cross traffic meets no kerb.
   const walks=[]
   for(const [z0,z1] of [[-END,CROSS[0]-CROSS_HALF],[CROSS[0]+CROSS_HALF,CROSS[1]-CROSS_HALF],[CROSS[1]+CROSS_HALF,END]])
@@ -110,43 +135,49 @@ export function buildDistrict(){
     // Posters at street level.
     if(r()<.55)posters.push({p:facePoint(.15+r()*.7,2.4,.04),w:1.6,h:2.3,axis:b.axis,face:b.face,cell:Math.floor(r()*8)})
   }
-  // Street lamps every 18 m along the avenue kerbs, staggered.
+  // The arm on each GLB points along +X. Origins sit on the pavement.
+  const lamp=(name,x,z,yaw)=>lamps.push({name,x,y:CURB,z,yaw,group:0})
   const clear=z=>CROSS.every(c=>Math.abs(z-c)>CROSS_HALF+CROSS_WALK+3)
   for(let z=-END+10;z<END-6;z+=18){
-    if(clear(z))lamps.push({x:-AVE-.6,z,side:1})
-    if(clear(z+9))lamps.push({x:AVE+.6,z:z+9,side:-1})
+    if(clear(z))lamp('Arco',-AVE-.6,z,0)
+    if(clear(z+9))lamp('Arco',AVE+.6,z+9,Math.PI)
   }
-  for(const zc of CROSS)for(let x=-SIDE+10;x<SIDE-6;x+=22)if(Math.abs(x)>FRONT+4)lamps.push({x,z:zc-CROSS_HALF-.6,side:2})
+  for(const z of CROSS)for(let x=-SIDE+10;x<SIDE-6;x+=22){
+    if(Math.abs(x)>FRONT+4)lamp('Linea',x,z-CROSS_HALF-.6,-Math.PI/2)
+  }
+  // Use the gaps between the wall lanterns. Keep the walking path open.
+  const gaps=[-18.75,-27.75,-41.25,-50.25,-63.75]
+  gaps.forEach((x,i)=>lamp('Corte',x,ALLEY.z+(i%2?-1.65:1.65),0))
   // Pedestrian lanes: two per avenue pavement, one per cross-street pavement, the alley.
   const lanes=[]
   const lane=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0);lanes.push({x0,z0,x1,z1,length:len,nx:(z1-z0)/len,nz:-(x1-x0)/len,y:CURB})}
   for(const w of walks){
-    if(w.dir==='z'){lane(w.x0+1.3,w.z0+2,w.x0+1.3,w.z1-2);lane(w.x1-1.1,w.z0+2,w.x1-1.1,w.z1-2)}
+    if(w.dir==='z'){lane(w.x0+1.65,w.z0+2,w.x0+1.65,w.z1-2);lane(w.x1-1.65,w.z0+2,w.x1-1.65,w.z1-2)}
     else{const z=(w.z0+w.z1)/2;lane(w.x0+1,z,w.x1-1,z)}
   }
   lane(alley.x0+2,ALLEY.z,alley.x1-1,ALLEY.z)
 
-  // Junctions: car signals on the far left corner of each approach (left-hand
-  // traffic, as in Japan), pedestrian signals at both ends of every zebra.
+  // Junctions: car signals on the far right corner of each approach,
+  // pedestrian signals at both ends of every zebra.
   // group 0 runs with avenue traffic, group 1 with cross-street traffic.
   const props=[],crosswalks=[]
   const put=(name,x,y,z,yaw=0,group=0)=>props.push({name,x,y,z,yaw,group})
   for(const c of CROSS){
     for(const dir of [-1,1]){
-      put('traffic_signal',dir*(AVE+.6),CURB,c+dir*9.4,dir<0?0:Math.PI,0)
-      put('traffic_signal',dir*9.6,CURB,c-dir*(CROSS_HALF+.6),-dir*Math.PI/2,1)
+      put('traffic_signal',-dir*(AVE+.6),CURB,c+dir*(CROSS_HALF+CROSS_WALK+1),dir<0?0:Math.PI,0)
+      put('traffic_signal',dir*(AVE+WALK+1),CURB,c+dir*(CROSS_HALF+.6),-dir*Math.PI/2,1)
     }
     for(const sz of [-1,1]){
       // Zebra across the avenue, walkers go with the cross street.
-      const z=c+sz*(CROSS_HALF+CROSS_WALK/2)
-      crosswalks.push({x0:-AVE,x1:AVE,z0:z-1.4,z1:z+1.4,along:'x'})
-      for(const sx of [-1,1])put('ped_signal',sx*(AVE+.35),CURB,c+sz*(CROSS_HALF+CROSS_WALK+.35),sx<0?Math.PI/2:-Math.PI/2,1)
-      const l=lanes.length;lane(-AVE-.6,z,AVE+.6,z);Object.assign(lanes[l],{signal:1,y:.04})
+      const z=c+sz*(CROSS_HALF+2.6)
+      crosswalks.push({x0:-AVE,x1:AVE,z0:z-1.8,z1:z+1.8,along:'x'})
+      for(const sx of [-1,1])put('ped_signal',sx*(AVE+.35),CURB,z+sz*1.9,sx<0?Math.PI/2:-Math.PI/2,1)
+      const l=lanes.length;lane(-AVE-.6,z,AVE+.6,z);Object.assign(lanes[l],{signal:1,y:0,kerb:CURB})
       // Zebra across the cross street, walkers go with the avenue.
-      const x=sz*(AVE+CROSS_WALK/2)
-      crosswalks.push({x0:x-1.4,x1:x+1.4,z0:c-CROSS_HALF,z1:c+CROSS_HALF,along:'z'})
+      const x=sz*(AVE+2.6)
+      crosswalks.push({x0:x-1.8,x1:x+1.8,z0:c-CROSS_HALF,z1:c+CROSS_HALF,along:'z'})
       for(const s2 of [-1,1])put('ped_signal',x+sz*1.9,CURB,c+s2*(CROSS_HALF+.35),s2<0?0:Math.PI,0)
-      const k=lanes.length;lane(x,c-CROSS_HALF-.6,x,c+CROSS_HALF+.6);Object.assign(lanes[k],{signal:0,y:.04})
+      const k=lanes.length;lane(x,c-CROSS_HALF-.6,x,c+CROSS_HALF+.6);Object.assign(lanes[k],{signal:0,y:0,kerb:CURB})
     }
   }
   // Street furniture: concrete utility poles, lanterns down the alley, andon
@@ -173,16 +204,25 @@ export function buildDistrict(){
     for(let k=0,n=1+Math.floor(r()*2.6);k<n;k++)
       put(roof[Math.floor(r()*4)],b.x0+2+r()*(b.x1-b.x0-4),b.h,b.z0+2+r()*(b.z1-b.z0-4),Math.floor(r()*4)*Math.PI/2)
   }
-  return {roads,walks,alley,buildings,signs,neon,lamps,posters,lanes,props,crosswalks,spawn:{x:2.6,z:150,yaw:0},END,FRONT,SIDE}
+  return {roads,repairs,parked,walks,alley,buildings,signs,neon,lamps,posters,lanes,props,crosswalks,spawn:{x:laneOffset(0),z:146,yaw:0},END,FRONT,SIDE}
 }
 
 // Collision and pavements for the free-roam driver and the walker.
 export function neonMap(D){
   const {buildings,walks,alley}=D
-  const map={buildings}
+  const map={buildings,repairs:D.repairs}
+  const slabs=[...walks,alley]
+  map.kerbHeight=(x,z,radius)=>{
+    let gap=CURB*(2*radius-CURB)
+    for(const w of slabs){
+      const dx=Math.max(0,w.x0-x,x-w.x1),dz=Math.max(0,w.z0-z,z-w.z1)
+      gap=Math.min(gap,dx*dx+dz*dz)
+    }
+    return Math.max(0,CURB+Math.sqrt(radius*radius-gap)-radius)
+  }
   map.collide=(x,z,r,out={})=>{
     let best=0
-    const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;Object.assign(out,{x:px,z:pz,nx,nz,depth,ref:null})}}
+    const test=(px,pz,nx,nz,depth,ref=null)=>{if(depth>best){best=depth;Object.assign(out,{x:px,z:pz,nx,nz,depth,ref})}}
     if(x<-HALF_X+r)test(-HALF_X,z,1,0,-HALF_X+r-x)
     if(x>HALF_X-r)test(HALF_X,z,-1,0,x-HALF_X+r)
     if(z<-HALF_Z+r)test(x,-HALF_Z,0,1,-HALF_Z+r-z)
@@ -196,9 +236,18 @@ export function neonMap(D){
         test(x,z,f[1],f[2],f[0]+r)
       }else if(d<r)test(cx,cz,dx/d,dz/d,r-d)
     }
+    // Both vehicle probes and the on-foot avatar collide with the plinth.
+    for(const p of D.lamps){
+      const dx=x-p.x,dz=z-p.z,reach=r+.2
+      if(Math.abs(dx)>=reach||Math.abs(dz)>=reach)continue
+      const d=Math.hypot(dx,dz)
+      if(d>=reach)continue
+      const nx=d?dx/d:1,nz=d?dz/d:0
+      test(p.x+.2*nx,p.z+.2*nz,nx,nz,reach-d)
+    }
     for(const p of map.movers??[])for(const o of [-1.3,1.3]){
       const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o,dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
-      if(d<r+1&&d>1e-4)test(px+dx/d,pz+dz/d,dx/d,dz/d,r+1-d)
+      if(d<r+1&&d>1e-4)test(px+dx/d,pz+dz/d,dx/d,dz/d,r+1-d,p.vmax?p:null)
     }
     return best>0?out:null
   }

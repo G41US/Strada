@@ -12,6 +12,19 @@ const works=[
   [1,2,1,1,47],[1,4,5,1,32],[0,2,7,1,51],[1,7,3,-1,39]
 ]
 
+function markSite(axis,point,bay,t,r,sites,cones){
+  sites.push({axis,...point(bay,t)})
+  for(const across of [-.88,.88])for(const station of [-3.25,-1.1,1.1,3.25]){
+    cones.push({...point(bay+across,t+station),yaw:r()*1.57,group:0,name:'road_cone',y:0})
+  }
+}
+function reservedBay(sites,p){
+  return sites.some(s=>{
+    const dx=Math.abs(p.x-s.x),dz=Math.abs(p.z-s.z)
+    return (s.axis?dz:dx)<1.5&&(s.axis?dx:dz)<6.5
+  })
+}
+
 export function streetRepairs(seed,{BLOCKS,BLOCK,ROAD,LANE_WIDTH,line,blockMin}){
   const pitch=BLOCK+ROAD,half=ROAD/2,origin=line(0)
   const key=(axis,i,j)=>(axis*(BLOCKS+1)+i)*BLOCKS+j
@@ -31,10 +44,7 @@ export function streetRepairs(seed,{BLOCKS,BLOCK,ROAD,LANE_WIDTH,line,blockMin})
     if(site){
       const side=site[3],t=site[4],bay=side*(half+2*LANE_WIDTH)/2
       add(WORK,bay,t,.68,2.55,-.044)
-      sites.push({axis,...point(bay,t)})
-      for(const across of [-.88,.88])for(const station of [-3.25,-1.1,1.1,3.25]){
-        cones.push({...point(bay+across,t+station),yaw:r()*1.57,group:0,name:'road_cone',y:0})
-      }
+      markSite(axis,point,bay,t,r,sites,cones)
     }
     // The approach past Hotel Stella and the route north from the spawn
     // each show a sunken wheel track, a cracked hole and a separate repair.
@@ -75,13 +85,49 @@ export function streetRepairs(seed,{BLOCKS,BLOCK,ROAD,LANE_WIDTH,line,blockMin})
     }
     return 0
   }
-  function reserved(p){
-    return sites.some(s=>{
-      const dx=Math.abs(p.x-s.x),dz=Math.abs(p.z-s.z)
-      return (s.axis?dz:dx)<1.5&&(s.axis?dx:dz)<6.5
-    })
+  return {segments,at,height,cones,sites,reserved:p=>reservedBay(sites,p)}
+}
+
+// The night district has seven unequal sections. Each ends at a junction
+// or a turnaround. Stations and lateral offsets are in local metres.
+export function nightRepairs(segments,bay){
+  const cones=[],sites=[],r=random(902)
+  for(const section of segments){
+    const {axis,centre,start,length,work}=section
+    const point=(offset,t)=>axis?{x:start+t,z:centre+offset}:{x:centre+offset,z:start+t}
+    const row=section.row=[]
+    function add(type,offset,t,rx,rz,depth){
+      row.push({type,offset,t,rx,rz,depth,age:r(),...point(offset,t)})
+    }
+    if(work){
+      const [side,t]=work
+      add(WORK,side*bay,t,.68,2.55,-.044)
+      markSite(axis,point,side*bay,t,r,sites,cones)
+    }
+    for(let k=0;k<4;k++){
+      const t=length*(.15+k*.23)+(r()-.5)*7
+      if(work&&Math.abs(work[1]-t)<10)continue
+      const lane=(r()<.5?1.75:5.25)*(r()<.5?-1:1)
+      const wheel=lane+(r()<.5?-.8:.8)
+      if(k===1)add(HOLE,wheel,t,.35+r()*.24,.48+r()*.31,-.045-r()*.04)
+      else if(k===2)add(DENT,wheel,t,.76,1.2+r()*.9,-.018-r()*.018)
+      else add(PATCH,lane,t,.84+r()*.49,1.25+r()*1.74,.005+r()*.006)
+    }
+    row.sort((a,b)=>a.t-b.t)
   }
-  return {segments,at,height,cones,sites,reserved}
+  function height(x,z){
+    for(const section of segments){
+      const {axis,centre,start,length,row,half}=section
+      const u=(axis?z:x)-centre,t=(axis?x:z)-start
+      if(Math.abs(u)>half||t<0||t>length)continue
+      for(const f of row){
+        const a=(u-f.offset)/f.rx,b=(t-f.t)/f.rz
+        if(Math.abs(a)<1.4&&Math.abs(b)<1.4)return relief(f,profile(f,a,b))
+      }
+    }
+    return 0
+  }
+  return {segments,cones,sites,height,reserved:p=>reservedBay(sites,p)}
 }
 
 // Negative relief is cut into the actual road mesh. The tyre sampler uses

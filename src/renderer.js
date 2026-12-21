@@ -240,10 +240,10 @@ export class Renderer {
     // Kabukichō-9, the neon district out on the lake (attached only while inside).
     this.neonDistrict=buildDistrict()
     this.peopleTime={value:0}
-    this.neon=new NeonWorld(this.u,this.neonDistrict,lite,Motor)
+    this.neon=new NeonWorld(this.u,this.neonDistrict,lite,Motor,this.handheld)
     this.neonZone={map:neonMap(this.neonDistrict),frame:neonFrame}
     this.neonTraffic=new NeonTraffic(this.handheld?12:18)
-    this.neonZone.map.movers=[...this.neon.parked,...this.neonTraffic.cars]
+    this.neonZone.map.movers=[...this.neonDistrict.parked,...this.neonTraffic.cars]
     const D=this.neonDistrict
     this.neonZone.map.plan={bounds:[-142,142,-230,230],draw:g=>{
       g.fillStyle='#14161c';g.fillRect(-140,-228,280,456)
@@ -463,7 +463,12 @@ export class Renderer {
       this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
       this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
     }
-    const brake=s.brakeLight??s.brake??0,light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895,this.u.night.value)
+    // Exiting the car cuts its power. Keep the shared dusk/rain lighting
+    // for other drivers and street furniture.
+    const parked=!!s.walker
+    this.car.setParked(parked)
+    this.reflector.setParked(parked)
+    const brake=parked?0:(s.brakeLight??s.brake??0),light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895,this.u.night.value)
     this.car.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
     setCoat(this.car.params,s)
     this.car.updateAero?.(s)
@@ -811,7 +816,11 @@ export class Renderer {
     if(this.neon&&nearNeon!==this.nearNeon){
       this.nearNeon=nearNeon
       for(const o of [this.neon.root,this.neon.asphalt])nearNeon?this.scene.add(o):this.scene.remove(o)
-      if(nearNeon&&!this.people)this.neon.dress().catch(e=>console.warn('props',e))
+      if(nearNeon&&!this.people){
+        this.neon.dress().catch(e=>console.warn('props',e))
+        this.neon.streetlights().then(()=>{this.force=true}).catch(e=>console.warn('streetlights',e))
+        this.neon.roadCones(this.neonDistrict).catch(e=>console.warn('road cones',e))
+      }
       if(nearNeon&&!this.people)this.people=(this.peopleData??=loadPeople()).then(data=>{
         const extra={neonLight:this.neon.uniforms.neonLight,neonXform:this.neon.uniforms.neonXform,neonRect:this.neon.uniforms.neonRect,
           peopleGlow:{value:1},peopleTime:this.peopleTime}
@@ -828,7 +837,7 @@ export class Renderer {
       this.neon.uniforms.signalTime.value=clock%(44*1000)
       const w=s.walker
       this.neonTraffic.update(step,clock%(44*1000),w?{x:w.x,z:w.z}:{x:s.x,z:s.z})
-      this.neon.traffic(this.neonTraffic.cars)
+      this.neon.traffic(this.neonTraffic.cars,w??s)
       this.crowd?.update(step,clock%(44*1000))
     }
     this.peopleTime.value=performance.now()/1000%10000
@@ -859,9 +868,11 @@ export class Renderer {
     if(this.activeFrame!==s.frame)this.force=true
     this.activeFrame=s.frame
     this.crashes.update(s,this.car,s.frame===padFrame?t=>this.pad.cars[this.drifters.cars.indexOf(t)]:
+      nearNeon?t=>this.neon.trafficCars[this.neonTraffic.cars.indexOf(t)]:
       s.city?t=>this.city.trafficCars[this.cityMap.traffic.cars.indexOf(t)]:this.trafficLookup)
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     if(s.frame===cityFrame)this.city.roadLights(this.localCars)
+    if(nearNeon)this.neon.roadLights(this.localCars)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
     const around=!!orbit||!!free||this.look.enabled||this.incident

@@ -5,11 +5,14 @@
 // skyline ring. Signs light their surroundings through one top-down light
 // map instead of real lights, which keeps the cost flat however many there are.
 import * as T from 'three'
-import {common} from './light.js'
+import {common,vehicleShadow} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
-import {shade} from './city-world.js'
+import {CityWorld,shade} from './city-world.js'
 import {loadProps,propGeometry,propVertex,signalBatches} from './neon-props.js'
-import {neonFrame,HALF_X,HALF_Z,CURB,FIRST,STOREY,storeys} from './neon-district.js'
+import {LANE_WIDTH} from './city-map.js'
+import {repairedStrip} from './city-repairs.js'
+import {WALK_CLEARANCE} from './neon-traffic.js'
+import {neonFrame,HALF_X,HALF_Z,CURB,FIRST,STOREY,storeys,AVE,CROSS} from './neon-district.js'
 
 const NEON=[[1,.18,.62],[.15,.9,1],[1,.82,.15],[.35,1,.35],[1,.25,.15],[.7,.35,1]]
 const WORDS=['カラオケ','ホテル','ラーメン','パチンコ','居酒屋','BAR 24h','クラブ','焼肉']
@@ -30,7 +33,7 @@ float nhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 // (atlas cell, emissive), 3 shop front, 4 emissive colour, 5 paving.
 const districtFrag=/*glsl*/`
 uniform sampler2D facades,signTex,posterTex,shopTex;
-uniform float base,signalTime;
+uniform float base,signalTime,streetPower;
 varying vec2 vUv;
 ${neonGLSL}
 void main(){
@@ -38,26 +41,32 @@ void main(){
   float kind=vTone.w,lift=P.y-base;
   vec3 glow=neonGlow(P,lift)*(.55+.45*max(0.,n.y));
   vec3 c;
-  if(kind<.5){
+  if(kind>10.5){
+    c=lit(vTone.rgb,n,P,.45)+vTone.rgb*(.34*streetPower+glow*.84);
+  }else if(kind>9.5){
+    c=mix(lit(vTone.rgb,n,P,.1),vTone.rgb*1.56,streetPower);
+  }else if(kind<.5){
     c=lit(vTone.rgb,n,P,.3)+vTone.rgb*glow;
   }else if(kind<1.5){
     vec2 g=vUv/vec2(2.7,3.4),f=fract(g);
     bool win=vUv.y>4.2&&f.x>.18&&f.x<.82&&f.y>.28&&f.y<.86&&vTone.b<.5;
-    float tile=vTone.r;
+    float tile=floor(vTone.r+.5);
     vec2 t=fract(vUv/vec2(9.,9.));
     vec3 albedo=texture2D(facades,vec2(mod(tile,4.)+t.x,1.-floor(tile/4.)+t.y)*vec2(.25,.5)).rgb*.62;
     if(win){
-      float h=nhash(floor(g)+vTone.g);
+      float h=nhash(floor(g)+floor(vTone.g*10.+.5));
       vec3 room=h>.62?mix(vec3(1.,.72,.42),vec3(.55,.78,1.),step(.86,h)):vec3(0.);
       c=vec3(.018,.02,.026)+room*(.55+.45*nhash(floor(g)*1.7))*night+glow*.25;
     }else c=lit(albedo,n,P,.1)+albedo*glow;
   }else if(kind<2.5){
-    vec2 uv=vec2(mod(vTone.g,4.)+vUv.x,1.-floor(vTone.g/4.)+vUv.y)*vec2(.25,.5);
+    float signId=floor(vTone.g+.5);
+    vec2 uv=vec2(mod(signId,4.)+vUv.x,1.-floor(signId/4.)+vUv.y)*vec2(.25,.5);
     vec3 e=vTone.r<.5?texture2D(signTex,uv).rgb:texture2D(posterTex,uv).rgb;
-    float flick=vTone.r<.5?.85+.15*step(.02,fract(sin(vTone.g*7.1+floor(clock*9.))*91.3)):1.;
+    float flick=vTone.r<.5?.85+.15*step(.02,fract(sin(signId*7.1+floor(clock*9.))*91.3)):1.;
     c=e*vTone.b*flick;
   }else if(kind<3.5){
-    vec2 uv=vec2((mod(vTone.r,2.)+vUv.x)*.5,(2.-floor(vTone.r/2.)+vUv.y)/3.);
+    float shop=floor(vTone.r+.5);
+    vec2 uv=vec2((mod(shop,2.)+vUv.x)*.5,(2.-floor(shop/2.)+vUv.y)/3.);
     c=texture2D(shopTex,uv).rgb*(.35+.9*night);
   }else if(kind<4.5){
     c=vTone.rgb;
@@ -65,8 +74,9 @@ void main(){
     // Glass: dark by day with a sky sheen, rooms lit at random after dark.
     vec3 v=normalize(cameraPosition-P);
     float fres=pow(1.-max(0.,dot(n,v)),3.);
-    vec2 cell=vec2(floor(vUv.x/2.3),vUv.y);
-    float h=nhash(cell+vTone.g);
+    // Snap interpolated IDs before hashing so each room stays lit as a unit.
+    vec2 cell=floor(vec2(vUv.x/2.3,vUv.y+.5));
+    float h=nhash(cell+floor(vTone.g*10.+.5));
     vec3 room=h>.5?mix(vec3(1.,.74,.45),vec3(.6,.8,1.),step(.85,h))*(.4+.6*nhash(cell*1.3)):vec3(0.);
     c=vec3(.025,.03,.036)+mist*(.12+.5*fres)*(1.-night)+room*night+glow*.2;
   }else if(kind>7.5){
@@ -74,10 +84,11 @@ void main(){
     c=lit(vTone.rgb,n,P,.1)+vTone.rgb*(glow+1.6*night);
   }else if(kind>6.5){
     // Signal lenses, same timing as city-traffic.js signal(): 44 s cycle,
-    // the last 3 s of green are amber; the walk man blinks out his last 6 s.
+    // amber lasts 3 s. The walk light flashes during clearance.
     float p=fract(signalTime/44.+vUv.x*.5),left=(1.-p)*44.;
     float red=1.-step(.5,p),amber=step(.5,p)*step(left,3.),green=step(.5,p)-amber;
-    float walk=green*step(9.,left)+green*(1.-step(9.,left))*step(.5,fract(signalTime*1.6));
+    float steady=step(${WALK_CLEARANCE.toFixed(1)},left);
+    float walk=green*mix(step(.5,fract(signalTime*1.6)),1.,steady);
     float t=vUv.y;
     float on=t<.5?red:t<1.5?amber:t<2.5?green:t<3.5?1.-green:walk;
     c=vTone.rgb*(on*4.5+.035);
@@ -85,7 +96,7 @@ void main(){
     vec2 q=fract(vUv/.6);
     float joint=smoothstep(.02,.06,min(q.x,q.y));
     vec3 albedo=mix(vec3(.16,.16,.17),vec3(.34,.33,.33)*(.85+.3*nhash(floor(vUv/.6))),joint);
-    c=lit(albedo,n,P,.6)+albedo*glow*1.4;
+    c=(lit(albedo,n,P,.6)+albedo*glow*1.4)*playerShadow(P);
   }
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
@@ -98,7 +109,7 @@ varying vec2 vUv;
 void main(){
   vec3 c;
   if(vTone.w<.5){
-    float row=floor(vTone.g/2.),col=mod(vTone.g,2.);
+    float word=floor(vTone.g+.5),row=floor(word/2.),col=mod(word,2.);
     vec4 t=texture2D(wordTex,(vec2(col,3.-row)+vUv)*vec2(.5,.25));
     int k=int(vTone.r+.5);
     vec3 hue=k==0?vec3(1.,.18,.62):k==1?vec3(.15,.9,1.):k==2?vec3(1.,.82,.15):k==3?vec3(.35,1.,.35):k==4?vec3(1.,.25,.15):vec3(.7,.35,1.);
@@ -151,10 +162,12 @@ function wordAtlas(){
   return cv
 }
 
-export class NeonWorld{
-  constructor(u,district,lite,Motor){
-    this.u=u;this.D=district;this.lite=lite;this.Motor=Motor
-    const root=this.root=new T.Group()
+export class NeonWorld extends CityWorld{
+  roadCones(city){return super.roadCones(city,neonGLSL)}
+  constructor(u,district,lite,Motor,touch=false){
+    super(u,lite,neonFrame.base)
+    this.D=district;this.touch=touch
+    const root=this.root
     root.name='Kabukicho-9'
     const [x,z]=neonFrame.toWorld(0,0)
     root.position.set(x,neonFrame.base,z)
@@ -167,10 +180,10 @@ export class NeonWorld{
     const extra={facades:{value:load('facades.jpg')},signTex:{value:load('signs.jpg')},posterTex:{value:load('posters.jpg')},
       shopTex:{value:load('shops.jpg')},holoTex:{value:load('holo.jpg')},wordTex:{value:new T.CanvasTexture(wordAtlas())},
       neonLight:{value:light},neonXform:{value:new T.Vector4(ox,oz,c,s)},
-      neonRect:{value:new T.Vector4(-HALF_X,-HALF_Z,2*HALF_X,2*HALF_Z)},base:{value:neonFrame.base},signalTime:{value:0}}
+      neonRect:{value:new T.Vector4(-HALF_X,-HALF_Z,2*HALF_X,2*HALF_Z)},base:{value:neonFrame.base},signalTime:{value:0},streetPower:{value:1}}
     for(const k of ['facades','signTex','posterTex','shopTex','holoTex'])extra[k].value.wrapS=extra[k].value.wrapT=T.RepeatWrapping
     this.uniforms={...u,...extra}
-    const material=new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:propVertex,fragmentShader:common+shade+districtFrag})
+    const material=new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:propVertex,fragmentShader:common+vehicleShadow+shade+districtFrag})
     this.material=material
     const scene=this.scenery(),mesh=new T.Mesh(scene,material)
     mesh.frustumCulled=false
@@ -182,34 +195,34 @@ export class NeonWorld{
     this.cables=this.wires();root.add(this.cables)
     this.asphalt=this.roads()
     // Parked cars along the kerbs from the lite traffic models.
-    this.parked=[]
-    if(lite&&Motor){
-      const r=(i=>()=>(i=(i*16807)%2147483647)/2147483647)(77)
-      for(let z=-196;z<196;z+=11){
-        for(const side of [-1,1]){
-          if(r()<.45||Math.abs(z-70)<14||Math.abs(z+70)<14||Math.abs(z)<6)continue
-          const id=Math.floor(r()*lite.length),car=new Motor(lite[id],u,common,Math.floor(r()*8))
-          car.position.set(side*4.6,0,z+(r()-.5)*2);car.rotation.y=side>0?0:Math.PI
-          car.pose(0,0,0,0,0,0,0)
-          car.traverse(o=>o.layers.set(5))
-          root.add(car);this.parked.push({x:side*4.6,z:car.position.z,yaw:side>0?0:Math.PI})
-        }
-      }
+    if(lite&&Motor)for(const p of district.parked){
+      const car=new Motor(lite[p.id],u,common,p.tint)
+      car.position.set(p.x,0,p.z);car.rotation.y=-p.yaw
+      car.setParked(true)
+      car.pose(0,0,0,0,0,0,0)
+      car.traverse(o=>o.layers.set(5))
+      root.add(car);this.parkedCars.push(car)
     }
   }
-  // Moving traffic, posed from neon-traffic.js.
-  traffic(cars){
-    this.moving??=[]
-    while(this.moving.length<cars.length){
-      const t=cars[this.moving.length],car=new this.Motor(this.lite[t.id],this.u,common,t.tint)
-      car.traverse(o=>o.layers.set(5))
-      this.moving.push(car);this.root.add(car)
-    }
-    cars.forEach((t,i)=>{
-      const car=this.moving[i]
-      car.position.set(t.x,0,t.z);car.rotation.y=-t.yaw
-      car.pose(t.wheel,t.steer*.1,0,0,0,t.brake,this.u.lampsOn.value)
-    })
+  traffic(cars,player){
+    super.traffic({traffic:{cars}})
+    this.switchLights(this.u.night.value>.1||this.u.dusk.value>.85)
+    this.updateCones()
+    this.updateShadows(player)
+  }
+  // Update the shared light map only at sunset and dawn. The same texture
+  // feeds the road, pedestrians and walls, including the reflected pass.
+  switchLights(on){
+    const {streetPower,neonLight}=this.uniforms
+    if(streetPower.value===Number(on))return
+    streetPower.value=Number(on)
+    this.lightCanvas=this.lightMap(on)
+    neonLight.value.image=this.lightCanvas
+    neonLight.value.needsUpdate=true
+  }
+  async streetlights(){
+    const parts=await loadProps([...new Set(this.D.lamps.map(l=>l.name))],true)
+    for(const mesh of signalBatches(parts,this.D.lamps,this.material,96))this.root.add(mesh)
   }
   // Kaido's street furniture, loaded on the first visit.
   async dress(){
@@ -240,7 +253,8 @@ export class NeonWorld{
     const pane=(s0,s1,y0,y1,out,t,u0=0,v=0)=>{
       const A=at(flip?s0:s1,y0,out),Bq=at(flip?s1:s0,y0,out),C=at(flip?s1:s0,y1,out),D=at(flip?s0:s1,y1,out)
       const uA=flip?u0:u0+s1-s0,uB=flip?u0+s1-s0:u0
-      B.quad(A,Bq,C,D,n,t,[[uA,v],[uB,v],[uB,v],[uA,v]])
+      const top=t[3]===1?v+y1-y0:v
+      B.quad(A,Bq,C,D,n,t,[[uA,v],[uB,v],[uB,top],[uA,top]])
     }
     const skin=[b.tile,b.seed,1,1],ledge=[.2,.2,.21,0],glass=[0,b.seed,0,9],dark=[.11,.115,.12,0]
     // Lower faces are visible when walking below a balcony or sign.
@@ -252,7 +266,7 @@ export class NeonWorld{
     }
     pane(0,len,FIRST,b.h,.01,skin)
     underside(.6,len-.6,3.9,.54,[.52,.38,.23,4])
-    if(!this.lite)for(const x of [.5,len-.6])pane(x,x+.1,CURB,3.9,.045,dark)
+    if(!this.touch)for(const x of [.5,len-.6])pane(x,x+.1,CURB,3.9,.045,dark)
     const floors=storeys(b.h)
     for(let f=0;f<floors;f++){
       const y=FIRST+f*STOREY
@@ -285,7 +299,7 @@ export class NeonWorld{
     slab(-.2,len+.2,b.h-.5,b.h,0,.35,ledge)
   }
   // Top-down light map: each sign, shop and lamp paints a soft pool.
-  lightMap(){
+  lightMap(on=true){
     const W=512,H=Math.round(512*HALF_Z/HALF_X),cv=document.createElement('canvas');cv.width=W;cv.height=H
     const g=cv.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalCompositeOperation='lighter'
     const px=x=>(x+HALF_X)/(2*HALF_X)*W,pz=z=>(z+HALF_Z)/(2*HALF_Z)*H,pr=m=>m/(2*HALF_X)*W
@@ -297,7 +311,13 @@ export class NeonWorld{
     for(const s of this.D.signs){const col=NEON[Math.floor(s.hue*6)];const off=s.axis==='z'?[-s.face*1.2,0]:[0,-s.face*1.2];pool(s.p[0]+off[0],s.p[2]+off[1],9,col,.55)}
     for(const n of this.D.neon){const off=n.axis==='z'?[-n.face*3,0]:[0,-n.face*3];pool(n.p[0]+off[0],n.p[2]+off[1],12,NEON[n.color],.35)}
     for(const p of this.D.props)if(p.name.startsWith('chochin'))pool(p.x,p.z,4,[1,.35,.18],.45)
-    for(const l of this.D.lamps)pool(l.x+(l.side===1?2:l.side===-1?-2:0),l.z+(l.side===2?2:0),8,[1,.78,.5],.5)
+    if(on)for(const l of this.D.lamps){
+      if(l.name==='Linea'){
+        pool(l.x,l.z+2.35,9,[1,.81,.535],.93)
+        pool(l.x,l.z-.55,4,[1,.43,.11],.6)
+      }else if(l.name==='Corte')pool(l.x,l.z,6,[1,.47,.16],.85)
+      else pool(l.x+Math.cos(l.yaw)*3.4,l.z,10,[.81,.918,1],.96)
+    }
     for(const b of this.D.buildings){
       if(b.end)continue
       const t=.5,p=b.axis==='z'?[b.face>0?b.x0-2:b.x1+2,b.z0+(b.z1-b.z0)*t]:[b.x0+(b.x1-b.x0)*t,b.face>0?b.z0-2:b.z1+2]
@@ -309,24 +329,13 @@ export class NeonWorld{
     const B=new Builder(),D=this.D
     // Pavements and kerbs, alley paving.
     for(const w of [...D.walks,D.alley])B.box(w.x0,-.6,w.z0,w.x1,CURB,w.z1,[0,0,0,5],[0,0,0,5])
-    // Zebra crossings and stop lines, painted just above the asphalt.
-    const paint=[.62,.62,.6,0],up=[0,1,0],y=.015
-    const bar=(x0,z0,x1,z1)=>B.quad([x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0],up,paint)
-    for(const c of D.crosswalks){
-      if(c.along==='x')for(let x=c.x0+.3;x<c.x1-.2;x+=.9)bar(x,c.z0,x+.45,c.z1)
-      else for(let z=c.z0+.3;z<c.z1-.2;z+=.9)bar(c.x0,z,c.x1,z+.45)
-    }
-    for(const zc of [-70,70])for(const dir of [-1,1]){
-      const z=zc-dir*9.2;dir<0?bar(-4,z,0,z+.4):bar(0,z-.4,4,z)
-      const x=-dir*10.2;dir>0?bar(x-.4,zc-4,x,zc):bar(x,zc,x+.4,zc+4)
-    }
     // Buildings: facade walls, a shop front on the street face, roof parapet.
     for(const b of D.buildings){
       const tone=[b.tile,b.seed,0,1],roof=[.05,.05,.06,0]
       B.box(b.x0,-.6,b.z0,b.x1,b.h,b.z1,tone,roof)
       if(b.end)continue
       this.facade(B,b)
-      if(!this.lite&&b.h>29){
+      if(!this.touch&&b.h>29){
         const cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2
         const rx=Math.min(3,(b.x1-b.x0)*.3),rz=Math.min(3,(b.z1-b.z0)*.3)
         B.box(cx-rx,b.h,cz-rz,cx+rx,b.h+1.6+b.tile*.16,cz+rz,[.1,.12,.15,0],roof)
@@ -371,14 +380,6 @@ export class NeonWorld{
       const [x,y,z]=p.p,t=[1,p.cell,.55,2]
       if(p.axis==='z'){const n=[p.face>0?-1:1,0,0];if(p.face<0)B.quad([x,y-p.h/2,z+p.w/2],[x,y-p.h/2,z-p.w/2],[x,y+p.h/2,z-p.w/2],[x,y+p.h/2,z+p.w/2],n,t);else B.quad([x,y-p.h/2,z-p.w/2],[x,y-p.h/2,z+p.w/2],[x,y+p.h/2,z+p.w/2],[x,y+p.h/2,z-p.w/2],n,t)}
       else{const n=[0,0,p.face>0?-1:1];if(p.face<0)B.quad([x-p.w/2,y-p.h/2,z],[x+p.w/2,y-p.h/2,z],[x+p.w/2,y+p.h/2,z],[x-p.w/2,y+p.h/2,z],n,t);else B.quad([x+p.w/2,y-p.h/2,z],[x-p.w/2,y-p.h/2,z],[x-p.w/2,y+p.h/2,z],[x+p.w/2,y+p.h/2,z],n,t)}
-    }
-    // Street lamps: pole, arm, warm head.
-    for(const l of D.lamps){
-      const pole=[.07,.07,.08,0],head=[1,.8,.55,4]
-      B.box(l.x-.08,0,l.z-.08,l.x+.08,7.2,l.z+.08,pole)
-      const ax=l.side===1?1.8:l.side===-1?-1.8:0,az=l.side===2?1.8:0
-      B.box(Math.min(l.x,l.x+ax)-.05,7.1,Math.min(l.z,l.z+az)-.05,Math.max(l.x,l.x+ax)+.05,7.25,Math.max(l.z,l.z+az)+.05,pole)
-      B.box(l.x+ax-.25,6.95,l.z+az-.25,l.x+ax+.25,7.1,l.z+az+.25,head,pole)
     }
     // Vending machines by some shops.
     let k=0
@@ -431,24 +432,40 @@ export class NeonWorld{
     const l=new T.LineSegments(g,new T.LineBasicMaterial({color:0x0a0a0c}));l.frustumCulled=false
     return l
   }
-  // Streets in the mountain road's own asphalt shader (junction, no paint),
-  // with the district's light map added. World space, layer 1 like the road.
+  // Share the asphalt, damage and markings with Porto. The second
+  // section component flags a dead end at the start (-1) or end (+1).
   roads(){
-    const m=this.root.matrixWorld,v=new T.Vector3(),pos=[],uv=[],tone=[]
-    const D=this.D
-    for(const r of D.roads){
-      const q=[[r.x0,r.z1],[r.x1,r.z1],[r.x1,r.z0],[r.x0,r.z1],[r.x1,r.z0],[r.x0,r.z0]]
-      for(const [x,z] of q){v.set(x,0,z).applyMatrix4(m);pos.push(v.x,v.y,v.z);uv.push(x,z);tone.push(0,-1,0)}
+    const pos=[],uv=[],tone=[],damage=[],section=[],indices=[]
+    const v=new T.Vector3(),m=this.root.matrixWorld
+    for(const {axis,centre,start,length,half,row,terminal} of this.D.repairs.segments){
+      function emit(u,t,y=0,x=0,z=0,kind=0,d=0){
+        const a=centre+u,b=start+t,id=pos.length/3
+        v.set(axis?b:a,y,axis?a:b).applyMatrix4(m)
+        pos.push(v.x,v.y,v.z);uv.push(u,b)
+        tone.push(0,axis?-.25:0,-t);damage.push(x,z,kind,d)
+        section.push(length,terminal)
+        return id
+      }
+      repairedStrip(row,half,length,emit,(a,b,c)=>indices.push(a,axis?c:b,axis?b:c),this.touch)
+    }
+    for(const centre of CROSS){
+      const i=pos.length/3
+      for(const [x,z] of [[-AVE,AVE],[AVE,AVE],[AVE,-AVE],[-AVE,-AVE]]){
+        v.set(x,0,centre+z).applyMatrix4(m)
+        pos.push(v.x,v.y,v.z);uv.push(x,centre+z);tone.push(0,-1,0)
+        damage.push(0,0,0,0);section.push(2*AVE,0)
+      }
+      indices.push(i,i+1,i+2,i,i+2,i+3)
     }
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-    g.setAttribute('normal',new T.Float32BufferAttribute(pos.map((_,i)=>i%3===1?1:0),3))
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     g.setAttribute('tone',new T.Float32BufferAttribute(tone,3))
-    const end=roadFrag.lastIndexOf('gl_FragColor=vec4(aerial(c,P),1.);')
-    const lit=roadFrag.slice(0,end)+'c+=neonGlow(P,0.)*.22;\n  '+roadFrag.slice(end)
-    const mesh=new T.Mesh(g,new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+neonGLSL+lit,uniforms:this.uniforms,
-      defines:{CITY:1,CITY_BLOCK:'84.0'}}))
+    g.setAttribute('damage',new T.Float32BufferAttribute(damage,4))
+    g.setAttribute('section',new T.Float32BufferAttribute(section,2))
+    g.setIndex(indices);g.computeVertexNormals()
+    const mesh=new T.Mesh(g,new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+neonGLSL+roadFrag,uniforms:this.uniforms,
+      defines:{CITY:1,NEON_STREET:1,CITY_LANE:LANE_WIDTH.toFixed(2),CITY_HALF_ROAD:AVE.toFixed(2)}}))
     mesh.frustumCulled=false
     mesh.layers.set(1)
     return mesh

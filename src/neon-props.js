@@ -6,13 +6,14 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 // tone.w kinds as in neon-world.js: 0 lit, 4 emissive, 7 signal lens, 8 glows at night.
 const LENS={M_lensR:0,M_lensY:1,M_lensG:2,M_pedR:3,M_pedG:4}
+const STREET_OPTICS=new Set(['Arco LED','Linea LED','Amber opal'])
 function kindOf(name){
   if(name in LENS)return 7
   if(name==='Lens')return 4
   if(name==='Paper')return 8
   return 0
 }
-export async function loadProps(names){
+export async function loadProps(names,streetlights=false){
   const loader=new GLTFLoader(),parts={}
   await Promise.all(names.map(async n=>{
     const g=await loader.loadAsync(asset('./neon/models/'+n+'.glb'))
@@ -22,7 +23,7 @@ export async function loadProps(names){
       if(!o.isMesh)return
       const geo=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrixWorld)
       if(!geo.attributes.normal)geo.computeVertexNormals()
-      const m=o.material,name=m.name,kind=kindOf(name)
+      const m=o.material,name=m.name,kind=streetlights?(STREET_OPTICS.has(name)?10:11):kindOf(name)
       const c=kind===7||kind===4?(m.emissive?.getHex()?m.emissive:m.color):m.color
       parts[n].push({geo,kind,name,rgb:[c.r,c.g,c.b],lens:LENS[name]??0})
     })

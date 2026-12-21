@@ -81,7 +81,7 @@ uniform vec3 paintRGB,tunnelHue;
 uniform float odometer,damp,rain;
 uniform sampler2D beads;
 uniform samplerCube probe;
-uniform float brake, lamps, interiorShade, reverse;
+uniform float brake, lamps, interiorShade, reverse, lampPower;
 #ifdef LITE
 uniform vec4 mirrorLamps;
 #endif
@@ -343,8 +343,10 @@ void main(){
     float t=vHeat*patina;
     color+=vec3(1.48*t,.686*t*t,.113*t*t*t);
   }
-  if(m==9)color+=vec3(1.,.139,.074)*(1.34+brake*1.56);
-  if(m==8)color+=vec3(1.,.073,.04)*(.16+brake*2.7);
+  // A parked car still reflects the sky in its lenses. Suppress even the
+  // daytime light pipes and position lights, independent of weather.
+  if(m==9)color+=lampPower*vec3(1.,.139,.074)*(1.34+brake*1.56);
+  if(m==8)color+=lampPower*vec3(1.,.073,.04)*(.16+brake*2.7);
   // The headlamp has a dark convex lens over a reflective cup. Only
   // the small focal image and light pipes are tagged as emitters.
   if(m==1&&wheelFinish.w<2.5&&vLocal.z< -1.54&&abs(vLocal.x)>.38&&vLocal.y>.53){
@@ -357,9 +359,9 @@ void main(){
     float rim=1.-smoothstep(.73,.88,incidence);
     vec3 tint=wheelFinish.w>1.5?vec3(.219,.185,.126):vec3(.074,.173,.266);
     color=color*(.591+.25*f)+(.061+.219*rim)*vec3(.41,.44,.68)*occ;
-    color+=tint*(.48+1.69*lamps)*caustic;
+    color+=lampPower*tint*(.48+1.69*lamps)*caustic;
   }
-  if(m==10){
+  if(m==10&&lampPower>.5){
     if(vLocal.z< -1.38&&wheelFinish.w<2.5){
       // Narrow forward lobe, a slower roll-off on a raised lamp at
       // oblique angles. Keep the glass edges beneath the white point.
@@ -385,14 +387,14 @@ void main(){
   #else
     float tag=surfaceTag;
   #endif
-  if(m==9 || (m==8 && brake>.1)) tag+=.116;
+  if(lampPower>.5&&(m==9 || (m==8 && brake>.1))) tag+=.116;
   gl_FragColor=vec4(aerial(color,P),tag);
 }`
 export class Motor extends T.Group{
   constructor(data,common,lib,tint,sharedLayout){
     super()
     this.data=data
-    const uniforms=this.params={...common,paintRGB:{value:paint(tint)},brake:{value:0},lamps:{value:0},reverse:{value:0},interiorShade:{value:1}}
+    const uniforms=this.params={...common,paintRGB:{value:paint(tint)},brake:{value:0},lamps:{value:0},lampPower:{value:1},reverse:{value:0},interiorShade:{value:1}}
     uniforms.coachFinish={value:new T.Vector4(0,0,0,data.id)}
     if(data.lite)uniforms.mirrorLamps={value:new T.Vector4(1,1,1,1)}
     if(!data.lite){
@@ -429,6 +431,10 @@ export class Motor extends T.Group{
   setDesign(order){
     const [livery,clearcoat,rims]=designFor(order)
     this.params.coachFinish.value.set(livery,clearcoat,rims,this.data.id)
+  }
+  // A stationary driver in traffic still has working lights.
+  setParked(parked){
+    this.params.lampPower.value=parked?0:1
   }
   poseTraffic(t,lamps,shutter=false){
     // Pooled cars may have come straight from a race or a different
