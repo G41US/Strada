@@ -3,6 +3,7 @@
 // two cross streets and a back alley, tall blocks dressed with the Neon Kaido
 // signage, people on the pavements, reached from the Route menu.
 import {ROAD,LANE_WIDTH,PARKING,CURB,laneOffset} from './city-map.js'
+import {cityFleetSize} from './serie.js'
 import {nightRepairs} from './city-repairs.js'
 import {padFrame} from './drift-pad.js'
 
@@ -59,7 +60,7 @@ export function buildDistrict(){
   for(let z=-END+18;z<END-16;z+=11)for(const side of [-1,1]){
     const p={x:side*BAY,z:z+(pick()-.5)*2,yaw:side<0?Math.PI:0}
     if(pick()<.45||CROSS.some(c=>Math.abs(p.z-c)<STOP+4)||Math.abs(p.z)<7||repairs.reserved(p))continue
-    parked.push({...p,id:Math.floor(pick()*6),tint:Math.floor(pick()*8)})
+    parked.push({...p,id:Math.floor(pick()*cityFleetSize),tint:Math.floor(pick()*8)})
   }
   // Avenue pavements stop at the cross streets, so cross traffic meets no kerb.
   const walks=[]

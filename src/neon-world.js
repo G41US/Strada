@@ -1,3 +1,4 @@
+import {citySlot} from './serie.js'
 // Kabukichō-9's scenery in Strada's own WebGL shaders, light enough for a
 // phone: streets in the road's wet asphalt (so the mirror pass paints neon
 // streaks on them), pavements, blocks with textured facades and lit windows,
@@ -196,7 +197,7 @@ export class NeonWorld extends CityWorld{
     this.asphalt=this.roads()
     // Parked cars along the kerbs from the lite traffic models.
     if(lite&&Motor)for(const p of district.parked){
-      const car=new Motor(lite[p.id],u,common,p.tint)
+      const car=new Motor(lite[citySlot(p.id,lite)],u,common,p.tint)
       car.position.set(p.x,0,p.z);car.rotation.y=-p.yaw
       car.setParked(true)
       car.pose(0,0,0,0,0,0,0)

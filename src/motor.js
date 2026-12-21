@@ -31,6 +31,21 @@ export async function vehicleData(id,lite=false){
   const res=await binary('./models/'+id+(lite?'-lite':'')+'.car')
   if(!res.ok) throw Error('Vehicle '+id+' unavailable')
   const buf=await res.arrayBuffer()
+  return decodeVehicle(buf,id,lite)
+}
+
+// A coachbuilt packet has one indexed STR1 body. Reuse the matching
+// rolling assembly so steering, brake travel and the tyre rig stay intact.
+export async function coachData(spec,donor){
+  if(spec.chassis!==donor.id)throw Error('Mismatched coach chassis')
+  const res=await binary('./models/'+spec.name+(donor.lite?'-lite':'')+'.bin')
+  if(!res.ok)throw Error('Body unavailable: '+spec.name)
+  const raw=res.body.pipeThrough(new DecompressionStream('gzip'))
+  const buf=await new Response(raw).arrayBuffer()
+  return decodeVehicle(buf,spec.id,donor.lite,spec,donor)
+}
+
+function decodeVehicle(buf,id,lite,spec,donor){
   if(new Uint32Array(buf,0,1)[0]!==0x31525453) throw Error('Invalid vehicle data')
   const [offset,radius,frontRadius,rear,front,tail]=new Float32Array(buf,4,6)
   let p=28
@@ -53,6 +68,14 @@ export async function vehicleData(id,lite=false){
     g.setIndex(new T.BufferAttribute(idx,1))
     g.computeBoundingSphere()
     return g
+  }
+  if(spec){
+    const body=group()
+    if(p!==buf.byteLength||offset!==donor.offset||radius!==donor.radius||
+        frontRadius!==donor.frontRadius||front!==donor.front||rear!==donor.rear||tail!==donor.tail)
+      throw Error('Invalid mounting points: '+spec.name)
+    return {id:donor.id,variant:id,coach:spec,label:spec.name,lite,offset,radius,frontRadius,
+      front,rear,tail,body,wheel:donor.wheel,calipers:donor.calipers}
   }
   const variant=id
   const label=bodies[id]??localVehicles[id-3]??lineup[id]?.name

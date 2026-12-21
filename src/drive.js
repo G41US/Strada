@@ -47,8 +47,8 @@ export class Drive {
     this.mode='drive'
     this.reset()
   }
-  select(i){
-    const changed=i!==this.carId
+  select(i,replaceBody=false){
+    const changed=replaceBody||i!==this.carId
     if(changed&&this.competing&&this.started&&!this.finished)return
     if(changed&&!this.racing){
       // A replacement body keeps the road position and wheel motion.

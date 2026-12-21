@@ -1,6 +1,7 @@
 // Kabukichō-9 traffic: right-hand lanes on the avenue and the
 // two cross streets, stopping at the stop lines on red and amber, U-turning
 // at the dead ends. Same 44 s signal clock as Porto Sera (city-traffic.js).
+import {cityFleetSize} from './serie.js'
 import {signal} from './city-traffic.js'
 import {laneOffset} from './city-map.js'
 import {AVE,CROSS,CROSS_HALF,END,SIDE,STOP,TURN_CLEAR} from './neon-district.js'
@@ -23,7 +24,7 @@ export class NeonTraffic{
       const n=this.cars.filter(c=>c.street===street&&c.dir===dir).length
       const lane=n%2
       const s=-dir*(street.end-12-Math.floor(n/2)*34-lane*15)
-      const c={street,dir,lane,s,speed:0,vmax:9+(k*7%5),id:k%6,tint:k*3%8,turn:null,x:0,z:0,yaw:0,wheel:0,steer:0,brake:0}
+      const c={street,dir,lane,s,speed:0,vmax:9+(k*7%5),id:k%cityFleetSize,tint:k*3%8,turn:null,x:0,z:0,yaw:0,wheel:0,steer:0,brake:0}
       this.place(c);this.cars.push(c)
     }
   }

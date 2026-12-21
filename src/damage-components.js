@@ -1,5 +1,6 @@
 // Pure geometry analysis shared by the vehicle damage worker and the
 // synchronous fallback. Keep the payload free of renderer dependencies.
+import {serie} from './serie.js'
 const {abs,min,max}=Math
 
 // The mirror casings, chrome and indicators are joined as a sequence
@@ -10,6 +11,9 @@ const housings=[
   [.827,.876,1.024,-.459,-.247],[.904,1.026,1.159,-.746,-.619],
   [.951,1.109,1.242,-.836,-.711],[.878,1.065,1.250,-.761,-.634]
 ]
+
+// Serie uses the same mirror mounts as Livia and Rocca.
+for(const spec of serie)housings[spec.id]=housings[3+spec.chassis]
 
 // Identify self-contained components against pristine vertex data. Never
 // assume a particular triangle number or touch a shared body index. If a
