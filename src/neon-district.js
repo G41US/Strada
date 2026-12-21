@@ -57,7 +57,7 @@ export function buildDistrict(){
   const repairs=nightRepairs(segments,BAY)
   const parked=[],pick=rng(77)
   for(let z=-END+18;z<END-16;z+=11)for(const side of [-1,1]){
-    const p={x:side*BAY,z:z+(pick()-.5)*2,yaw:side>0?Math.PI:0}
+    const p={x:side*BAY,z:z+(pick()-.5)*2,yaw:side<0?Math.PI:0}
     if(pick()<.45||CROSS.some(c=>Math.abs(p.z-c)<STOP+4)||Math.abs(p.z)<7||repairs.reserved(p))continue
     parked.push({...p,id:Math.floor(pick()*6),tint:Math.floor(pick()*8)})
   }
@@ -151,15 +151,15 @@ export function buildDistrict(){
   }
   lane(alley.x0+2,ALLEY.z,alley.x1-1,ALLEY.z)
 
-  // Junctions: car signals on the far left corner of each approach (left-hand
-  // traffic, as in Japan), pedestrian signals at both ends of every zebra.
+  // Junctions: car signals on the far right corner of each approach,
+  // pedestrian signals at both ends of every zebra.
   // group 0 runs with avenue traffic, group 1 with cross-street traffic.
   const props=[],crosswalks=[]
   const put=(name,x,y,z,yaw=0,group=0)=>props.push({name,x,y,z,yaw,group})
   for(const c of CROSS){
     for(const dir of [-1,1]){
-      put('traffic_signal',dir*(AVE+.6),CURB,c+dir*(CROSS_HALF+CROSS_WALK+1),dir<0?0:Math.PI,0)
-      put('traffic_signal',dir*(AVE+WALK+1),CURB,c-dir*(CROSS_HALF+.6),-dir*Math.PI/2,1)
+      put('traffic_signal',-dir*(AVE+.6),CURB,c+dir*(CROSS_HALF+CROSS_WALK+1),dir<0?0:Math.PI,0)
+      put('traffic_signal',dir*(AVE+WALK+1),CURB,c+dir*(CROSS_HALF+.6),-dir*Math.PI/2,1)
     }
     for(const sz of [-1,1]){
       // Zebra across the avenue, walkers go with the cross street.
@@ -198,7 +198,7 @@ export function buildDistrict(){
     for(let k=0,n=1+Math.floor(r()*2.6);k<n;k++)
       put(roof[Math.floor(r()*4)],b.x0+2+r()*(b.x1-b.x0-4),b.h,b.z0+2+r()*(b.z1-b.z0-4),Math.floor(r()*4)*Math.PI/2)
   }
-  return {roads,repairs,parked,walks,alley,buildings,signs,neon,lamps,posters,lanes,props,crosswalks,spawn:{x:-laneOffset(0),z:150,yaw:0},END,FRONT,SIDE}
+  return {roads,repairs,parked,walks,alley,buildings,signs,neon,lamps,posters,lanes,props,crosswalks,spawn:{x:laneOffset(0),z:146,yaw:0},END,FRONT,SIDE}
 }
 
 // Collision and pavements for the free-roam driver and the walker.

@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {CityWorld} from '../src/city-world.js'
 import {buildCity,CURB,ROAD,LANE_WIDTH,laneOffset} from '../src/city-map.js'
 import {NeonWorld} from '../src/neon-world.js'
-import {buildDistrict} from '../src/neon-district.js'
+import {buildDistrict,CROSS} from '../src/neon-district.js'
 
 // Use the actual GLBs and Three loader without a web server or a GPU.
 function localModels(t){
@@ -91,6 +91,14 @@ test('Kabukicho keeps horizontal heads and walk signs on their assigned crossing
     if(name==='traffic_signal'){
       const [r,y,g]=lenses(mesh,[0,1,2],1)
       assert.ok(r.x<y.x&&y.x<g.x)
+      for(const p of places){
+        const lens=y.clone().applyAxisAngle(new T.Vector3(0,1,0),p.yaw)
+        const side=p.group?p.z-CROSS[Number(p.z>0)]:p.x
+        const offset=side+(p.group?lens.z:lens.x)
+        const right=p.group?-Math.sin(p.yaw):Math.cos(p.yaw)
+        assert.ok(side*right>ROAD/2)
+        assert.ok(Math.abs(offset*right-laneOffset(1))<.01)
+      }
     }else{
       const [stop,walk]=lenses(mesh,[3,4],1)
       assert.ok(stop.y>walk.y)

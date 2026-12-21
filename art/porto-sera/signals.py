@@ -232,10 +232,10 @@ def symbol(cx, cz, k, label):
                 end = xs.pop(0)
             add(label, [(cx + (i + u) * 0.0086, -0.175, cz + (j + v) * 0.0086) for i, u, v in [(start, -0.5, -0.5), (end, 0.5, -0.5), (end, 0.5, 0.5), (start, -0.5, 0.5)]], [(0, 1, 2, 3)], lmats[k])
 
-def mast(length):
+def mast(length, direction=1):
     post(0, 0.332, 6.58, True)
-    ring((0, 0.332, 6.26), (1, 0, 0), [(0, 0.115), (0.23, 0.115), (1.37, 0.092), (length - 0.04, 0.067), (length, 0.055)], steel, 20, True, True, 'Arm')
-    rod((0, 0.332, 5.103), (1.585, 0.332, 6.25), 0.056, iron, 16, 'Arm')
+    ring((0, 0.332, 6.26), (direction, 0, 0), [(0, 0.115), (0.23, 0.115), (1.37, 0.092), (length - 0.04, 0.067), (length, 0.055)], steel, 20, True, True, 'Arm')
+    rod((0, 0.332, 5.103), (1.585 * direction, 0.332, 6.25), 0.056, iron, 16, 'Arm')
     for za in [5.106, 6.26]:
         rod((0, 0.332, za - 0.155), (0, 0.332, za + 0.155), 0.132, iron, 20, 'Arm')
 
@@ -285,9 +285,11 @@ save('PortoSignal', 0.332, True)
 
 # Neon district, horizontal unit.
 start('02_Horizontal')
-mast(4.75)
-signal(4, 5.45, traffic, None, gold, None, True)
-for x in [4 - 0.389, 4 + 0.389]:
+mast(5.6, direction=-1)
+# Place the head above the outer lane. Keep the red lens on the left.
+centre = 5.25 - 10.1
+signal(centre, 5.45, traffic, None, gold, None, True)
+for x in [centre - 0.389, centre + 0.389]:
     rod((x, 0, 5.64), (x, 0, 5.82), 0.029, iron, 16, 'Hang')
     rod((x, 0, 5.64), (x, 0, 5.68), 0.052, gold, 16, 'Hang')
     rod((x, 0, 5.8), (x, 0.332, 5.8), 0.036, iron, 16, 'Hang')

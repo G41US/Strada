@@ -262,9 +262,6 @@ void main(){
       float zebra=step(.8,end)*step(end,4.4)*step(lane,crossingWidth)*step(.5,fract(coord.x*.95+.25));
       #endif
       float side=(t<CITY_BLOCK*.5?1.:-1.)*(paint.g<-.1?-1.:1.);
-      #ifdef NEON_STREET
-        side=-side; // Left-hand traffic in Kabukichō-9.
-      #endif
       #ifdef CITY_LANE
       float stop=(1.-smoothstep(.2-span*.5,.2+span*.5,abs(end-5.1)))
         *smoothstep(.1-across,.1+across,coord.x*side)*(1.-smoothstep(stopWidth-across,stopWidth+across,lane));

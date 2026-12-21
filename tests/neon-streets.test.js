@@ -85,13 +85,17 @@ test('night work sites leave both lanes clear and a passing driver can knock the
   assert.ok(s.vel<1&&s.damage>0)
 })
 
-test('traffic keeps left, impacts identify the moving car and pedestrians have time to clear',()=>{
+test('traffic keeps right, impacts identify the moving car and pedestrians have time to clear',()=>{
   const D=buildDistrict(),map=neonMap(D)
+  assert.equal(D.spawn.x,laneOffset(0))
+  assert.equal(D.spawn.yaw,0)
+  for(const p of D.parked)assert.ok(p.x*Math.cos(p.yaw)>0)
   for(const count of [12,18]){
     map.movers=new NeonTraffic(count).cars
     for(const car of map.movers){
+      assert.ok(Math.hypot(car.x-D.spawn.x,car.z-D.spawn.z)>6)
       const d=car.street.axis?car.street.c-car.z:car.x
-      assert.equal(d,car.dir*laneOffset(car.lane))
+      assert.equal(d,-car.dir*laneOffset(car.lane))
       assert.equal(map.collide(car.x,car.z,.8)?.ref,car)
     }
   }

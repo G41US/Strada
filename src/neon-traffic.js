@@ -1,4 +1,4 @@
-// Kabukichō-9 traffic: left-hand lanes (as in Japan) on the avenue and the
+// Kabukichō-9 traffic: right-hand lanes on the avenue and the
 // two cross streets, stopping at the stop lines on red and amber, U-turning
 // at the dead ends. Same 44 s signal clock as Porto Sera (city-traffic.js).
 import {signal} from './city-traffic.js'
@@ -29,9 +29,9 @@ export class NeonTraffic{
   }
   place(c){
     const {axis,c:line}=c.street,offset=laneOffset(c.lane)
-    // Left-hand lane: left of travel is (-right).
-    if(axis===0){c.x=c.dir*offset;c.z=c.s;c.yaw=c.dir<0?0:Math.PI}
-    else{c.x=c.s;c.z=line-c.dir*offset;c.yaw=c.dir*Math.PI/2}
+    // Use the same right-hand rule on the avenue and across it.
+    if(axis===0){c.x=-c.dir*offset;c.z=c.s;c.yaw=c.dir<0?0:Math.PI}
+    else{c.x=c.s;c.z=line+c.dir*offset;c.yaw=c.dir*Math.PI/2}
   }
   update(dt,time,player){
     for(const c of this.cars){
@@ -56,11 +56,11 @@ export class NeonTraffic{
         this.drive(c,min(target*.45,this.gap(c,player)),dt)
         t.u=min(1,t.u+c.speed*dt/t.length)
         // Concentric half circles return each lane to its own offset.
-        const a=t.u*Math.PI,along=c.dir*(c.street.end+t.radius*sin(a)),side=c.dir*t.radius*cos(a)
+        const a=t.u*Math.PI,along=c.dir*(c.street.end+t.radius*sin(a)),side=-c.dir*t.radius*cos(a)
         const cross=c.street.axis===1
         c.x=cross?along:side
         c.z=cross?c.street.c-side:along
-        const yaw=t.yaw+a
+        const yaw=t.yaw-a
         c.steer=atan2(sin(yaw-c.yaw),cos(yaw-c.yaw))*6
         c.yaw=yaw
         if(t.u>=1){c.turn=null;c.steer=0;c.dir=-c.dir;this.place(c)}
