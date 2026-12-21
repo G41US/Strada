@@ -77,7 +77,7 @@ void main(){
 
 // One copy of each model, split into spatial batches for frustum culling.
 // Each instance carries its traffic axis in the red channel (0 or 1).
-export function signalBatches(parts,placements,material,cellSize=Infinity){
+export function signalBatches(parts,placements,material,cellSize=Infinity,bind){
   const cells=new Map(),models=new Map()
   for(const p of placements){
     const key=[p.name,Math.floor(p.x/cellSize),Math.floor(p.z/cellSize)].join(':')
@@ -93,6 +93,7 @@ export function signalBatches(parts,placements,material,cellSize=Infinity){
     cell.forEach((p,i)=>{
       mesh.setMatrixAt(i,m.makeRotationY(p.yaw).setPosition(p.x,p.y,p.z))
       mesh.setColorAt(i,axis.setRGB(p.group,0,0))
+      bind?.(p,mesh,i)
     })
     mesh.computeBoundingSphere()
     meshes.push(mesh)

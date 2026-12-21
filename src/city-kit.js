@@ -379,6 +379,7 @@ export async function loadCityKit(u,images,city,renderer,top=null){
   const shelter=new T.DataTexture(ao,MAP_W,MAP_H,T.RedFormat)
   shelter.minFilter=shelter.magFilter=T.LinearFilter;shelter.needsUpdate=true
   const material=villageSurface(u,atlas,shelter)
+  material.defines.CITY_PAVING=1
   renderer?.initTexture(atlas)
   const blocks=city.blocks.map(b=>dress(b,city,hotel?lot:null))
   if(top)blocks.push(retaining(city,top))

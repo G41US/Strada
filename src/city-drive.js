@@ -2,10 +2,11 @@
 // state. The road chassis integrates in its own (d,l) frame; with s.flat
 // that frame is a level, straight plane, so each step simply carries the
 // distance travelled into city-local x/z. Yaw is city-local while inside.
-import {stepChassis,suspension,resetChassis} from './chassis.js'
+import {stepChassis,suspension,resetChassis,setup} from './chassis.js'
 import {mechanicalDamage} from './contact.js'
 import {clamp} from './route.js'
 import {CURB} from './city-map.js'
+import {stepCones} from './road-cones.js'
 
 const {abs,cos,exp,hypot,max,min,sin}=Math
 // Far beyond the mountain route: every roadside table lookup is empty here.
@@ -24,6 +25,10 @@ export function enterZone(s,zone,at=null){
 export function leaveZone(s){
   const r=s.frame.toRoad(s.x,s.z,s.yaw)
   Object.assign(s,{city:null,frame:null,zone:null,drift:false,flat:false,walker:null,ease:0})
+  s.y=0
+  const ride=s.ride
+  s.groundRate=ride.ground=ride.groundPitch=ride.groundRoll=ride.kerbHit=0
+  for(const w of ride.wheels)w.kerb=w.lift=0
   // No clamping: the exit lane already lines the car up with the road.
   s.d=clamp(r.d,0,s.limit??24000);s.l=r.l;s.yaw=r.yaw
   s.event('city',null)
@@ -67,6 +72,34 @@ export function walkTick(s,control,dt){
   }
   w.y+=((s.city.onWalk(w.x,w.z)?CURB:0)-w.y)*min(1,dt*14)
 }
+// Sample after the collision solver so a wall cannot push the car away
+// from a kerb while leaving a wheel perched on it for another frame.
+function pavement(s,dt){
+  const ride=s.ride,cfg=setup[s.carId],cy=cos(s.yaw),sy=sin(s.yaw)
+  let rise=0,hit=0
+  for(const w of ride.wheels){
+    const x=s.x+w.x*cy-w.z*sy,z=s.z+w.z*cy+w.x*sy
+    const height=s.city.kerbHeight?s.city.kerbHeight(x,z,cfg.radius):(s.city.onWalk(x,z)?CURB:0)
+    const dh=height-w.kerb
+    rise+=max(0,dh)*w.load
+    hit=max(hit,abs(dh)/dt)
+    w.kerb=height
+  }
+  const [fl,fr,rl,rr]=ride.wheels
+  const front=(fl.kerb+fr.kerb)*.5,rear=(rl.kerb+rr.kerb)*.5
+  ride.groundPitch=(front-rear)/cfg.wb
+  ride.groundRoll=(fr.kerb+rr.kerb-fl.kerb-rl.kerb)*.5/ride.track
+  ride.ground=front+fl.z*ride.groundPitch
+  // Work done lifting the car reduces speed, with a compliance allowance
+  // for crawling up under power. A parked or level car gets no impulse.
+  if(rise>0){
+    const speed=hypot(s.vel,s.sideVel)
+    const scale=Math.sqrt(1-2*9.81*rise/(9+speed*speed))
+    s.vel*=scale;s.sideVel*=scale
+  }
+  ride.kerbHit=max(ride.kerbHit*exp(-dt*16),min(1,hit*.42)*min(1,hypot(s.vel,s.sideVel)))
+  s.curb=max(s.curb,ride.kerbHit)
+}
 export function cityTick(s,control,dt,step){
   const active=control.throttle||control.brake||control.hand||abs(control.turn)>.12
   s.time+=dt
@@ -92,10 +125,11 @@ export function cityTick(s,control,dt,step){
     s.odometer+=Math.hypot(dx,dz)
     s.d=s.frame.d;s.l=0
     solids(s)
+    if(s.city.repairs?.cones)stepCones(s,s.city.repairs.cones,setup[s.carId],h)
+    if(!s.drift)pavement(s,h)
     s.lat=0
     suspension(s,h)
   }
-  s.y+=((s.city.onWalk(s.x,s.z)?CURB:0)-s.y)*min(1,dt*18)
   s.peak=max(s.peak,s.kmh)
   if(s.city.exit?.(s.x,s.z))leaveZone(s)
 }

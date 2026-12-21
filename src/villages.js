@@ -5,7 +5,7 @@ import * as T from 'three'
 import {binary} from './asset.js'
 import {materialImage} from './surface-images.js'
 import {towns,heading,curve,grade,bank,roadPoint,random,clamp} from './route.js'
-import {common} from './light.js'
+import {common,vehicleShadow} from './light.js'
 
 const V=T.Vector3, cm=(r,g=r,b=r)=>[r,g,b]
 const STONE=1, LIMESTONE=2, COBBLES=3, IRON=7, PLATFORM=57
@@ -49,7 +49,7 @@ export function villageSurface(u,atlas,shelter){
         P=(modelMatrix*vec4(p,1.)).xyz;
         gl_Position=projectionMatrix*(modelViewMatrix*vec4(p,1.));
       }`,
-    fragmentShader:common+`
+    fragmentShader:common+vehicleShadow+`
       uniform sampler2D village,shadowAtlas,luce,tramonto;
       varying vec3 P,N,Tint;
       varying vec2 repeatUV,shadeUV;
@@ -124,6 +124,9 @@ export function villageSurface(u,atlas,shelter){
           float spec=pow(sat(dot(r,sun)),tile==3.?27.:65.);
           col+=spec*shade*keyLight*(tile==3.?.255:.43);
         }
+        #ifdef CITY_PAVING
+          if(tile==3.||tile==59.||tile==1.)col*=playerShadow(P);
+        #endif
         if(tile==63.)col=wall*(.753+.542*dusk);
         gl_FragColor=vec4(aerial(col,P),1.);
       }`

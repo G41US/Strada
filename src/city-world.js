@@ -3,7 +3,7 @@
 // kit buildings, parked cars and moving traffic. Everything sits in root,
 // a frame placed by the caller (beside Punta Stella in the full game).
 import * as T from 'three'
-import {common} from './light.js'
+import {common,vehicleShadow} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {repairedStrip} from './city-repairs.js'
 import {loadCityKit} from './city-kit.js'
@@ -71,7 +71,7 @@ vec3 lit(vec3 albedo,vec3 n,vec3 p,float gloss){
   return c;
 }
 `
-const pavement=/*glsl*/`
+const pavement=vehicleShadow+/*glsl*/`
 void main(){
   vec2 q=mod(L.xz+HALF-ROAD,PITCH);
   float edge=min(min(q.x,BLOCK-q.x),min(q.y,BLOCK-q.y));
@@ -90,7 +90,7 @@ void main(){
     float stone=texture2D(slate,floor(P.xz/s)*.13).r;
     albedo=mix(vec3(.4,.39,.37),vec3(.62,.6,.56)*(.88+.24*stone),joint);
   }
-  vec3 c=lit(albedo,N,P,.04);
+  vec3 c=lit(albedo,N,P,.04)*playerShadow(P);
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
 export const plain=/*glsl*/`
@@ -183,8 +183,48 @@ export class CityWorld{
   async roadCones(city){
     const parts=await loadProps(['road_cone'])
     const material=new T.ShaderMaterial({uniforms:this.u,vertexShader:propVertex,fragmentShader:common+grid+shade+coneFrag})
-    for(const mesh of signalBatches(parts,city.repairs.cones,material,2*PITCH))this.root.add(mesh)
-    this.root.add(coneShadows(this.u,city.repairs.cones))
+    const cones=city.repairs.cones
+    this.coneSlots=new Map()
+    this.cones=cones
+    this.coneGround=coneShadows(this.u,cones)
+    this.root.add(this.coneGround)
+    const bind=(p,mesh,index)=>this.coneSlots.set(p,{mesh,index,version:0})
+    for(const mesh of signalBatches(parts,cones,material,2*PITCH,bind)){
+      // Keep moving cones out of the baked building shadows.
+      mesh.layers.set(5)
+      this.root.add(mesh)
+    }
+    this.updateCones()
+  }
+  updateCones(){
+    if(!this.coneSlots)return
+    const cones=this.cones
+    let matrix,tip,changed
+    for(let i=0;i<cones.length;i++){
+      const p=cones[i]
+      if(!p.version)continue
+      const slot=this.coneSlots.get(p)
+      if(slot.version===p.version)continue
+      slot.version=p.version
+      matrix??=new T.Matrix4()
+      tip??=new T.Matrix4()
+      changed??=new Set()
+      const {mesh,index}=slot
+      matrix.makeRotationY(p.yaw).multiply(tip.makeRotationX(p.tilt)).setPosition(p.x,p.y,p.z)
+      mesh.setMatrixAt(index,matrix)
+      changed.add(mesh)
+      // Move the contact shadow underneath the sleeve as it falls over.
+      const span=Math.sin(p.tilt),fade=1-.8*Math.min(1,(p.motion?.hop??0)/.24)
+      matrix.makeRotationY(p.yaw).setPosition(p.x,p.ground+.002,p.z)
+      matrix.multiply(tip.makeTranslation(0,0,.25*span))
+      matrix.multiply(tip.makeScale(fade,1,fade*(1+.96*span)))
+      this.coneGround.setMatrixAt(i,matrix)
+      changed.add(this.coneGround)
+    }
+    if(changed)for(const mesh of changed){
+      mesh.instanceMatrix.needsUpdate=true
+      mesh.computeBoundingSphere()
+    }
   }
   // The double mast is rooted at the collision post. Its arm projects along
   // +X and both heads face -Z, towards approaching right-hand traffic.
@@ -355,6 +395,7 @@ export class CityWorld{
   update(s,time){
     const city=this.city
     this.u.signalPhase.value=(time/44)%1
+    this.updateCones()
     this.parked(city,s)
     this.kit.update(s.x,s.z)
     this.traffic(city)

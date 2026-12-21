@@ -129,6 +129,7 @@ export function buildCity(seed=77){
   // The interface every free-roam zone offers to city-drive.js.
   city.collide=(x,z,r,out)=>collide(city,x,z,r,out)
   city.onWalk=(x,z)=>onWalk(city,x,z)
+  city.kerbHeight=kerbHeight
   city.near=(x,z)=>nearParked(city,x,z)
   return city
 }
@@ -195,6 +196,18 @@ export function blockAt(city,x,z){
   if(i<0||j<0||i>=BLOCKS||j>=BLOCKS)return null
   const b=city.blocks[j*BLOCKS+i]
   return x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1?b:null
+}
+// A round tyre rolls up the outside corner before its centre crosses
+// the vertical face. The closest block also covers diagonal approaches.
+export function kerbHeight(x,z,radius){
+  const i=Math.floor((x+HALF-ROAD/2)/PITCH),j=Math.floor((z+HALF-ROAD/2)/PITCH)
+  if(i<0||j<0||i>=BLOCKS||j>=BLOCKS)return 0
+  const u=x-blockMin(i),v=z-blockMin(j)
+  const dx=Math.max(0,-u,u-BLOCK),dz=Math.max(0,-v,v-BLOCK)
+  const gap=dx*dx+dz*dz
+  if(!gap)return CURB
+  if(gap>=CURB*(2*radius-CURB))return 0
+  return CURB+Math.sqrt(radius*radius-gap)-radius
 }
 export const onWalk=(city,x,z)=>!!blockAt(city,x,z)
 export function districtAt(x,z){
