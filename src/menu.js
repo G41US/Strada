@@ -185,7 +185,7 @@ export class Menu {
     const labelsMap={lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
     const km=km=>(km*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
     const spec=coachFor(s.carId,p.body),base=lineup[s.carId]
-    const car=spec?{...base,name:spec.name,year:'Serie',type:spec.kind+' · '+base.name+' chassis · '+base.type}:p.concept&&s.carId===1?{...lineup[1],name:'Concetto',year:'Concept',type:lineup[1].type+' · Model by Eric Chadwick, CC BY 4.0'}:lineup[s.carId]
+    const car=spec?{...base,...spec.car,name:spec.kind}:p.concept&&s.carId===1?{...lineup[1],name:'Concetto',year:'Concept',type:lineup[1].type+' · Model by Eric Chadwick, CC BY 4.0'}:lineup[s.carId]
     const mark=this.app.journey.option(s)
     const bookmark=mark?row('bookmark','Saved drive','pin',km(mark/1000)):''
     const times=s.sectorTimes.length?row('splits','Sector times','flag'):''
@@ -244,7 +244,7 @@ export class Menu {
     if(this.page==='garage'){
       const paint=p.paints[paintSlot(s.carId,p.body)]
       body='<div class="stack"><div class="kicker">Verona &nbsp; / &nbsp; '+car.year+'</div><div class="subhead">'+car.name+'</div><div class="detail">'+car.type+'</div>'+
-       stats([['Power',car.power+' hp'],['Curb weight',car.weight.toLocaleString('en-US')+' kg'],['Top speed',Math.round(car.speed*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')]])+
+       stats([['Power',car.power+' hp'],...car.torque?[['Torque',p.imperial?Math.round(car.torque*.7376)+' lb-ft':car.torque+' N·m']]:[],['Curb weight',car.weight.toLocaleString('en-US')+' kg'],['Top speed',Math.round(car.speed*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')]])+
        '<div class="kicker">'+colours[paint][0]+'</div><div class="swatches">'+colours.map(([label,hex],i)=>'<button data-action="paint-'+i+'" aria-label="'+label+'" title="'+label+'" class="swatch '+(i===paint?'on':'')+'" style="--color:'+hex+'"></button>').join('')+'</div>'+
        lineup.map((v,i)=>row('car-'+i,v.name,'#0'+(i+1),s.carId===i&&!p.concept&&!spec?icon('check'):'')).join('')+
        row('car-concept','Concetto','#04',p.concept?icon('check'):'')+

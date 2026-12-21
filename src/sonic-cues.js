@@ -447,7 +447,7 @@ export class AcousticCues{
     const span=ranges(s.d,bridges,11)
     const speed=abs(s.vel)
     if(!span||speed<1.6||prev==null||abs(s.d-prev)>14)return
-    const cfg=setup[s.carId]
+    const cfg=s.cfg??setup[s.carId]
     const pos=cfg.wb*(1-cfg.front)
     const wheels=s.ride?.wheels
     for(let i=0;i<2;i++){

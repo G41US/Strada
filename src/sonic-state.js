@@ -73,7 +73,7 @@ export async function readSurface(maps){
 // and aero. 102–110 carry mechanical damage and wheel rates.
 export class SonicState{
   constructor(){
-    this.packet=new Float32Array(111)
+    this.packet=new Float32Array(112)
     this.sites=new Roadside()
     this.packet[0]=926
     this.packet[10]=this.packet[19]=this.packet[44]=1
@@ -142,7 +142,7 @@ export class SonicState{
     const speed=clamp(vel/65,0,1.44)
     const back=s.gear<0
     const fraction=s.shiftLength>0?s.shift/s.shiftLength:0
-    const cfg=setup[s.carId]
+    const cfg=s.cfg??setup[s.carId]
     p[0]=clamp(s.rpm,600,cfg.redline+200)
     p[1]=back?(s.reverseHold>.39?s.brake:0):s.throttle
     p[2]=s.driveLoad
@@ -186,6 +186,7 @@ export class SonicState{
     const film=min(1.07,speed*1.7)
     p[20]=spray*film
     p[29]=s.carId
+    p[111]=s.cfg?.voice??s.carId
     p[30]=bias*film
     p[31]=planted?w[1].load+w[3].load-w[0].load-w[2].load:clamp(-s.ay*.054,-.67,.67)
     p[32]=clamp(abs(s.heaveRate)*2.1+abs(s.rollRate)*.24+abs(s.pitchRate)*.33+abs(1-s.normalG)*.67,0,1)

@@ -2,6 +2,7 @@
 // -Z north (the physics forward axis at zero yaw). Everything here is
 // deterministic, so the scene, collision and minimap always agree.
 import {cityFleetSize} from './serie.js'
+import {entering} from './zone-tunnel.js'
 import {random} from './route.js'
 import {streetRepairs} from './city-repairs.js'
 import {widths} from './villages.js'
@@ -129,6 +130,9 @@ export function buildCity(seed=77){
     drains:drains.filter(p=>!repairs.reserved(p)),posts,repairs}
   // The interface every free-roam zone offers to city-drive.js.
   city.collide=(x,z,r,out)=>collide(city,x,z,r,out)
+  // The expressway tunnel to Kabukichō-9, at the north end of the eastern avenue.
+  city.tunnel={x:line(BLOCKS),wall:-HALF,f:1}
+  city.link=(x,z)=>entering(city.tunnel,x,z)?'neon':null
   city.onWalk=(x,z)=>onWalk(city,x,z)
   city.kerbHeight=kerbHeight
   city.near=(x,z)=>nearParked(city,x,z)

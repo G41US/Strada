@@ -67,8 +67,8 @@ vec3 localLight(vec3 w,vec3 p,vec3 axis,float brake,float lamps,float grain,vec4
   float fall=exp(-abs(q.y+2.25)*1.46);
   float streak=exp(-abs(q.y+2.644)*.596-rr*rr*23.42);
   vec3 tail=vec3(1.,.049,.021)*(fall*exp(-rr*rr*4.)+.39*streak)*(.187+.591*brake);
-  vec3 head=vec3(1.,.943,.788)*(.088+.56*lamps);
-  float cone=smoothstep(1.1,3.8,q.y)*(1.-smoothstep(5.,34.,q.y))*exp(-rr*rr/(.27+q.y*q.y*.037));
+  vec3 head=vec3(1.,.943,.788)*(.088+1.45*lamps);
+  float cone=smoothstep(1.1,3.8,q.y)*(1.-smoothstep(8.,48.,q.y))*exp(-rr*rr/(.27+q.y*q.y*.037));
   // Light from the far lamp fades into each cone as the beams overlap.
   float overlap=.215+.134*max(0.,q.y);
   float project=smoothstep(-overlap,overlap,q.x);
@@ -372,15 +372,6 @@ void main(){
       #endif
     }
   }
-  #ifdef CITY_LANE
-    #ifndef NEON_STREET
-    // Lamp posts are 10, 37 and 64 m from the start of each block.
-    float post=clamp(floor((along-10.)/27.+.5),0.,2.)*27.+10.;
-    float poolDistance=sq(along-post)+sq(curbDistance+1.35);
-    float lampGlow=road*lampsOn*lampsOn*exp(-poolDistance*.033);
-    artificial+=vec3(1.,.695,.386)*lampGlow*(.44+.31*moisture);
-    #endif
-  #endif
   vec2 bump=(rock.rg-.5)*.87+(grit.rg-.5)*.36+(top.br-.5)*.21;
   if(rain>.025&&inside<.88&&dist<24.&&puddle>.02){
     vec2 pulses=rings(uv*1.911,clock*2.37)+rings(uv*2.746-.318,clock*3.13)*.759;
@@ -415,6 +406,11 @@ void main(){
     // Leave headroom for shop reflections in the wet headlight beam.
     artificial*=.6;
   #endif
+  #ifdef CITY
+    // Street lamps: a diffuse pool plus their sharp image in wet asphalt.
+    vec3 lampGlint;
+    artificial+=streetLight(P,norm,v,.4+1.6*max(moisture,puddle),lampGlint);
+  #endif
   vec3 c=base*(amb+sunColor*shadow+artificial*.84)*occlusion;
   c=mix(c,env,reflectivity);
   float spec=.107*pow(nH,53.)+moisture*.287*pow(nH,284.)+puddle*1.91*pow(nH,1441.);
@@ -424,6 +420,9 @@ void main(){
   float quartz=smoothstep(.601,.891,rock.b+.204*grit.b-.163*wear);
   float sparkle=pow(nH,114.)*quartz*(1.-.86*puddle);
   c+=keyLight*(spec+.267*sparkle)*shading;
+  #ifdef CITY
+    c+=lampGlint*(.1+moisture*.35+puddle*.8);
+  #endif
   if(inside>.01){
     // Reflected area lights stretch across damp, banked concrete.
     vec3 R=reflect(-v,nr);

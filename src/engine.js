@@ -24,7 +24,7 @@ export class MotorSynth{
     this.traffic=new Traffic(sampleRate,bank)
     this.weather=new Weather(sampleRate,bank)
     this.field=new Field(sampleRate,bank)
-    this.target=new Float32Array(111)
+    this.target=new Float32Array(112)
     this.target[0]=926
     this.target[10]=this.target[19]=this.target[44]=1
     this.val=this.target.slice()
@@ -59,10 +59,11 @@ export class MotorSynth{
     if(typeof data==='number'){this.control=data;return}
     if(this.envelope<.0001)this.val.set(data)
     if(data[40]&&data[40]!==this.target[40]&&this.control&&this.envelope>.17)this.weather.reverse(data[40])
-    const id=data[29]|0
-    if(id!==this.id&&this.cars[id]){
-      this.id=id
-      this.power.select(id)
+    // 29 is the chassis (glass, cabin, shifts); 111 the engine voice.
+    const id=data[29]|0,voice=data.length>111?data[111]|0:id
+    if((id!==this.id||voice!==this.voice)&&this.cars[voice]){
+      this.id=id;this.voice=voice
+      this.power.select(voice)
     }
     this.target.set(data)
   }

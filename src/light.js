@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {lampField} from './lamp-field.js'
+import {streetLampField,streetLampGLSL} from './street-lamps.js'
 import {climate} from './climate.js'
 import {materialImage} from './surface-images.js'
 import {tunnelLampColors} from './tunnels-light.js'
@@ -32,7 +33,7 @@ export class LightRig {
       clock:U(0),dusk:U(0),night:U(0),seaGate:U(0),waterLevel:U(0),rangeShift:U(0),
       damp:U(1), rain:U(0), rainCloud:U(0), canopySample:U(new T.Vector2()),under:U(0), tunnelHue:U(V(.98,.90,.76)), odometer:U(0), forest:U(0), sight:U(650),
       eyePos:U(V()),playerPos:U(V()),playerDir:U(V()), brakePower:U(0),lampsOn:U(0),wind:U(0),
-      lampOutput:U(lampField()),
+      lampOutput:U(lampField()),streetLamps:U(streetLampField()),
       cars:U(Array.from({length:6},()=>new T.Vector4(1e4,0,1e4,0))),
       axes:U(Array.from({length:6},()=>V(0,0,-1))),
     }
@@ -128,6 +129,7 @@ uniform float shadePixel,passId,dusk,clock,rangeShift,under,sight,forest,rainClo
 float sat(float x){return clamp(x,0.,1.);}
 float sq(float x){return x*x;}
 vec3 safeNorm(vec3 x){return x*inversesqrt(max(1.e-8,dot(x,x)));}
+${streetLampGLSL}
 float sunShaft(vec3 v){float k=max(0.,dot(v,sun));return k*k*k*k;}
 vec3 fogTint(vec3 v){
   float k=sunShaft(v);

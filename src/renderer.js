@@ -1,3 +1,4 @@
+import {lampHeads,updateStreetLamps,lampPower} from './street-lamps.js'
 import * as T from 'three'
 import {entryPose} from './boarding.js'
 import {boscoData} from './bosco.js'
@@ -902,6 +903,16 @@ export class Renderer {
       s.city?t=>this.city.trafficCars[this.cityMap.traffic.cars.indexOf(t)]:this.trafficLookup)
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     if(s.frame===cityFrame)this.city.roadLights(this.localCars)
+    // The eight nearest lamp posts light the road, walls and cars.
+    const heads=s.frame===cityFrame?this.cityHeads??=lampHeads(this.cityMap.lamps,this.city.root.updateWorldMatrix(true,false)||this.city.root.matrixWorld,
+      l=>[l.nx*1.1,5.2,l.nz*1.1,0]):
+      nearNeon?this.neonHeads??=lampHeads(this.neonDistrict.lamps,this.neon.root.updateWorldMatrix(true,false)||this.neon.root.matrixWorld,
+      l=>l.name==='Corte'?[0,3.4,0,2]:l.name==='Linea'?[Math.cos(l.yaw)*1.77,6.05,-Math.sin(l.yaw)*1.77,0]:[Math.cos(l.yaw)*2.46,8.04,-Math.sin(l.yaw)*2.46,1]):null
+    if(heads!==this.lampHeads||++this.lampTick%6===0){
+      this.lampHeads=heads;this.lampTick=0
+      const c=this.camera.position
+      updateStreetLamps(this.u.streetLamps.value,heads,c.x,c.z,lampPower(this.u.dusk.value,this.u.night.value)*(heads===this.neonHeads?.25:1))
+    }
     if(nearNeon)this.neon.roadLights(this.localCars)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()

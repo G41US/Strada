@@ -6,6 +6,7 @@ import {ROAD,LANE_WIDTH,PARKING,CURB,laneOffset} from './city-map.js'
 import {cityFleetSize} from './serie.js'
 import {nightRepairs} from './city-repairs.js'
 import {padFrame} from './drift-pad.js'
+import {entering} from './zone-tunnel.js'
 
 // Local frame: x east, z south, y up from the platform; the pad's axes,
 // shifted 600 m out over the lake.
@@ -34,6 +35,7 @@ export const storeys=h=>Math.max(1,Math.floor((h-FIRST-1)/STOREY))
 export const CROSS=[-70,70],CROSS_HALF=AVE,CROSS_WALK=WALK
 export const ALLEY={z:0,half:2.4,x0:-70,x1:-AVE-WALK}
 export const END=212,FRONT=AVE+WALK,DEPTH=27,SIDE=132
+export const TUNNEL={x:0,wall:END,f:-1}
 
 function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
@@ -254,5 +256,8 @@ export function neonMap(D){
   }
   map.onWalk=(x,z)=>walks.some(w=>x>w.x0&&x<w.x1&&z>w.z0&&z<w.z1)||x>alley.x0&&x<alley.x1&&z>alley.z0&&z<alley.z1
   map.near=()=>{}
+  // The expressway tunnel to Porto Sera, under the south end building.
+  map.tunnel=TUNNEL
+  map.link=(x,z)=>entering(map.tunnel,x,z)?'city':null
   return map
 }

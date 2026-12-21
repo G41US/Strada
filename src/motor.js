@@ -292,10 +292,12 @@ void main(){
   float coat=mix(spec,1.-matte*.79,f);
   vec3 ambient=ambientLight(N,P)*(1.-.081*forest);
   float ndh=sat(dot(N,H));
-  vec3 lit=base*(ambient+keyLight*nl*shade);
+  vec3 lampGlint;
+  vec3 lit=base*(ambient+keyLight*nl*shade+streetLight(P,N,V,1.,lampGlint));
   if(m==0)lit*=.673+.246*nv+.148*nl;
   vec3 reflection=max(vec3(.0),(env-.227)*1.266+.217)*(1.09+.227*f);
   vec3 color=lit*(1.-.59*coat)+reflection*coat;
+  color+=lampGlint*(.25+.75*coat);
 #ifndef LITE
   if(windowPane&&movingPane<.5)color=mix(cabinView(vLocal,V,reflection,shade)*transmission,
                           reflection*vec3(.923,.968,1.),coat);

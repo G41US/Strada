@@ -45,7 +45,7 @@ test('garage switches bodies, mirrors and paint slots while retaining the matchi
   assert.equal(menu.items.filter(i=>i.dataset.action.startsWith('car-')).length,4+serie.length)
   for(const c of serie){
     await menu.act('car-'+c.id)
-    assert.ok(root.innerHTML.includes(c.name+'</div>'))
+    assert.ok(root.innerHTML.includes(c.kind+'</div>')&&root.innerHTML.includes(c.car.power+' hp'))
     assert.equal(ident(menu),c.id)
     const {car,reflector}=renderer
     assert.equal(car.data.coach,c)

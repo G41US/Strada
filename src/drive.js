@@ -3,6 +3,7 @@ import {stepCoat} from './patina.js'
 import {RailHistory} from './rails.js'
 import {resetRide} from './ride.js'
 import {lineup} from './motor.js'
+import {coachFor} from './serie.js'
 import {clamp,heading,stageAt,STAGE,LENGTH} from './route.js'
 import {setup,resetChassis,setRatio,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact,mechanicalDamage,WRECK_DELTA_V} from './contact.js'
@@ -47,7 +48,8 @@ export class Drive {
     this.mode='drive'
     this.reset()
   }
-  select(i,replaceBody=false){
+  select(i,replaceBody=false,body=i){
+    this.body=body
     const changed=replaceBody||i!==this.carId
     if(changed&&this.competing&&this.started&&!this.finished)return
     if(changed&&!this.racing){
@@ -79,11 +81,22 @@ export class Drive {
     if(this.weather!=null)climate(this,this.weather,d)
     resetChassis(this)
     resetTraffic(this,d)
-    this.select(this.carId)
+    this.select(this.carId,false,this.body??this.carId)
     this.updateTraffic(0)
   }
-  get car(){return lineup[this.carId]}
-  get maxRPM(){return setup[this.carId].redline}
+  // A Serie body brings its own figures and setup over the donor chassis.
+  get tuning(){
+    const key=this.carId+'/'+this.body
+    if(this.tuningKey!==key){
+      const c=coachFor(this.carId,this.body)
+      this.tuningKey=key
+      this.tuned=c?[{...lineup[this.carId],...c.car},{...setup[this.carId],...c.tune}]:[lineup[this.carId],setup[this.carId]]
+    }
+    return this.tuned
+  }
+  get car(){return this.tuning[0]}
+  get cfg(){return this.tuning[1]}
+  get maxRPM(){return this.cfg.redline}
   get kmh(){return abs(this.vel)*3.6}
   get timing(){return this.runTime+this.penalty}
   get racing(){return this.mode==='trial'}

@@ -23,6 +23,7 @@ import {AudioDirector,tracks} from './audio.js'
 import {districtAt} from './city-map.js'
 import {atDoor,walkBlock} from './on-foot.js'
 import {toggleWalk,enterZone} from './city-drive.js'
+import {arrival} from './zone-tunnel.js'
 import {DriftScore,spawn as padSpawn} from './drift-pad.js'
 import {spawn as citySpawn} from './city-map.js'
 
@@ -256,7 +257,7 @@ export class Strada {
     await this.game.changeCar(id,this.prefs.paints[paintSlot(id,body)],body)
     this.prefs.body=body
     this.prefs.concept=body===7
-    this.state.select(id,true)
+    this.state.select(id,true,body)
     this.state.doorMount=this.game.car?.data?.door
     this.prefs.car=id
     this.applyDesign()
@@ -415,6 +416,18 @@ export class Strada {
       hud.toast(data?(this.input.controller?'Left stick to move   /   B to enter':hud.isTouch.matches?
         'Swipe to look around   /   Hold Run to sprint':'WASD to move   /   Shift to run   /   T to enter'):'Back in the car',2.5)
       g.force=true
+      return
+    }
+    if(type==='zoneLink'){
+      const zone=data==='city'?this.game.cityZone:this.game.neonZone
+      if(!zone)return
+      enterZone(this.state,zone,arrival(zone.map.tunnel))
+      // The tunnel run: a short fade from dark as the car comes out.
+      const fade=this.tunnelFade??=Object.assign(document.createElement('div'),{className:'tunnelFade'})
+      if(!fade.parentNode)document.body.append(fade)
+      fade.style.transition='none';fade.style.opacity='1'
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{fade.style.transition='opacity .9s ease-out';fade.style.opacity='0'}))
+      this.game.force=true
       return
     }
     if(type==='city'){

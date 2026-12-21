@@ -424,3 +424,4 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
 #hud .driftScore{margin-top:.5em;text-shadow:0 1px 8px rgba(0,0,0,.5);font-variant-numeric:tabular-nums;pointer-events:none}
 #hud .driftScore b{display:block;font-size:2em;font-weight:600;line-height:1.05}
 #hud .driftScore span{display:block;font-size:.9em;color:var(--gold);margin-top:.15em}
+.tunnelFade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40}

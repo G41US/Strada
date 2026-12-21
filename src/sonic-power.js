@@ -29,7 +29,50 @@ export function powerBank(rate){
       teeth:[13,18,23,28,32],outlet:251,mount:106,
       runner:[-.193,.294,.166,-.235,.065,.247],
       ducts:[2.207,3.785,6.472],modes:[92,156,262,407,637,997,1880],
-      chamber:142,throat:557,flap:2810}
+      chamber:142,throat:557,flap:2810},
+    // Real cars from the garage. kind picks the closest original voice's
+    // synthesis branch: 0 flat six, 1 high-revving NA, 2 low uneven burble.
+    // Ferrari 458: 4.5 L flat-plane V8, even 90 degree firing, 9000 rpm.
+    {name:'458',kind:1,rpm:9000,scale:.74,lag:14,turbo:0,
+      spacing:[1,1,1,1,1,1,1,1],gain:[1.06,.94,1.03,.97,1.08,.92,1.01,.99],
+      mountArm:[.81,-.52,.62,-.93,.35,-.71,.9,-.28],height:.41,mix:.72,rock:.41,torque:1.52,
+      teeth:[12,16,19,23,26,29,31],outlet:540,mount:166,
+      runner:[-.04,.03,.06,-.05,-.02,.05,-.07,.03],
+      ducts:[1.31,2.12,4.15],modes:[158,268,423,644,925,1780,3010],
+      chamber:238,throat:1160,flap:5200},
+    // 991 Carrera 4S: 3.8 L naturally aspirated flat six, 7800 rpm.
+    {name:'C4S',kind:0,rpm:7800,scale:1,lag:9,turbo:0,
+      spacing:[1,1,1,1,1,1],gain:[1.07,.94,1.,1.06,1.05,.95],
+      mountArm:[.83,.3,-.95,.9,.28,-1.08],height:.35,mix:.86,rock:.1,torque:1.05,
+      teeth:[13,17,21,24,27,30,33],outlet:330,mount:124,
+      runner:[.09,-.12,.03,.11,-.09,-.05],
+      ducts:[1.7,3.2,5.1],modes:[121,201,322,537,795,1380,2460],
+      chamber:194,throat:745,flap:3530},
+    // 991 GT3: 3.8 L flat six to 9000 rpm, individual throttle bodies.
+    {name:'GT3',kind:0,rpm:9000,scale:1.06,lag:8,turbo:0,
+      spacing:[1,1,1,1,1,1],gain:[1.09,.92,1.01,1.07,1.06,.94],
+      mountArm:[.84,.29,-.94,.92,.27,-1.1],height:.34,mix:.93,rock:.08,torque:1.12,
+      teeth:[13,17,21,24,27,30,33],outlet:372,mount:131,
+      runner:[.1,-.13,.02,.12,-.1,-.06],
+      ducts:[1.55,2.9,4.7],modes:[133,221,354,590,873,1515,2700],
+      chamber:213,throat:820,flap:3890},
+    // 992 GT3 RS: 4.0 L flat six to 9000 rpm, shorter and louder exhaust.
+    {name:'RS',kind:0,rpm:9000,scale:1.12,lag:7.5,turbo:0,
+      spacing:[1,1,1,1,1,1],gain:[1.1,.91,1.02,1.08,1.07,.93],
+      mountArm:[.85,.28,-.95,.93,.26,-1.11],height:.33,mix:.95,rock:.07,torque:1.16,
+      teeth:[13,17,21,24,27,30,33],outlet:395,mount:136,
+      runner:[.1,-.14,.02,.13,-.1,-.06],
+      ducts:[1.46,2.74,4.45],modes:[140,232,372,620,917,1590,2830],
+      chamber:224,throat:861,flap:4090},
+    // Challenger SRT Hellcat: 6.2 L cross-plane V8, each bank's pulses
+    // uneven (the burble), a gear-driven supercharger whine, 6200 rpm.
+    {name:'Hellcat',kind:2,rpm:6200,scale:1.05,lag:2.6,turbo:.92,
+      spacing:[.82,1.18,1.12,.88,.86,1.14,1.16,.84],gain:[1.16,.9,.97,1.08,1.05,.82,1.12,.93],
+      mountArm:[1.08,.36,-.96,.94,-.41,-1.17,.6,-.5],height:.47,mix:.5,rock:1.18,torque:1.55,
+      teeth:[11,15,19,23,27,31,35,39],outlet:226,mount:98,
+      runner:[-.18,.27,.15,-.22,.07,.23,-.12,.19],
+      ducts:[2.38,4.1,6.95],modes:[84,142,240,372,584,914,1720],
+      chamber:128,throat:505,flap:2540}
   ]
   function tune(y,energy){
     let dc=0
@@ -108,9 +151,10 @@ export function powerBank(rate){
     return {pipe:tune(pipe,.00101),edge:tune(edge,.000811),intake:tune(intake,.000638)}
   }
   for(const [id,m] of models.entries()){
-    m.port=[response(m,-1,id),response(m,1,id)]
-    m.near=Math.round(rate*(id===1?.000093:.000136))
-    m.id=id
+    const kind=m.kind??id
+    m.port=[response(m,-1,kind),response(m,1,kind)]
+    m.near=Math.round(rate*(kind===1?.000093:.000136))
+    m.id=id;m.kind=kind
   }
   return models
 }
@@ -182,11 +226,13 @@ export class PowerUnit{
     this.blow=this.drive=this.flex=this.mass=0
     this.cloud=this.gust=this.core=this.plume=this.mix=this.surge=this.column=0
     this.heat=this.releaseLoad=0
-    this.select(this.carId)
+    this.select(this.voice)
   }
   select(id){
     const car=this.car=this.cars[id]||this.cars[0]
-    this.carId=car.id
+    // Synthesis branches follow the voice's kind; quiet() reselects the voice.
+    this.voice=car.id
+    this.carId=car.kind
     this.cyl=0
     this.next=this.cycle*car.spacing.length
     this.charge=0;this.gate=0;this.turbine=0;this.turbo=0

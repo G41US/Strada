@@ -13,7 +13,8 @@ import {loadProps,propGeometry,propVertex,signalBatches} from './neon-props.js'
 import {LANE_WIDTH} from './city-map.js'
 import {repairedStrip} from './city-repairs.js'
 import {WALK_CLEARANCE} from './neon-traffic.js'
-import {neonFrame,HALF_X,HALF_Z,CURB,FIRST,STOREY,storeys,AVE,CROSS} from './neon-district.js'
+import {neonFrame,HALF_X,HALF_Z,CURB,FIRST,STOREY,storeys,AVE,CROSS,TUNNEL} from './neon-district.js'
+import {portal,portalSign} from './zone-tunnel.js'
 
 const NEON=[[1,.18,.62],[.15,.9,1],[1,.82,.15],[.35,1,.35],[1,.25,.15],[.7,.35,1]]
 const WORDS=['カラオケ','ホテル','ラーメン','パチンコ','居酒屋','BAR 24h','クラブ','焼肉']
@@ -189,6 +190,7 @@ export class NeonWorld extends CityWorld{
     const scene=this.scenery(),mesh=new T.Mesh(scene,material)
     mesh.frustumCulled=false
     root.add(mesh)
+    if(typeof document!=='undefined')root.add(portalSign(TUNNEL,'Porto Sera','Expressway tunnel'))
     const glow=new T.Mesh(this.glows(),new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:propVertex,fragmentShader:common+glowFrag,
       transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}))
     glow.frustumCulled=false;glow.renderOrder=5
@@ -330,6 +332,9 @@ export class NeonWorld extends CityWorld{
     const B=new Builder(),D=this.D
     // Pavements and kerbs, alley paving.
     for(const w of [...D.walks,D.alley])B.box(w.x0,-.6,w.z0,w.x1,CURB,w.z1,[0,0,0,5],[0,0,0,5])
+    // The expressway tunnel portal under the south end building.
+    const tone={concrete:[.32,.31,.3,0],lining:[.05,.05,.055,0],bore:[.003,.003,.004,0],lamp:[1,.82,.52,4]}
+    for(const b of portal(TUNNEL))B.box(b.x0,b.y0,b.z0,b.x1,b.y1,b.z1,tone[b.role],tone[b.role])
     // Buildings: facade walls, a shop front on the street face, roof parapet.
     for(const b of D.buildings){
       const tone=[b.tile,b.seed,0,1],roof=[.05,.05,.06,0]

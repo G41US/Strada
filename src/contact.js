@@ -249,7 +249,7 @@ export function receiveReaction(s,t,hit){
   s.notifyContact({
     force:clamp(.065+deltaV/12.3,.065,1),side,traffic:true,point:[x,.549,z],normal:[nx,0,nz],
     speed,deltaV,energyJ,normalImpulse,tangentImpulse,slipSpeed,closing,scrape,other:t,
-    otherPoint:[ox,.549,oz],otherNormal:[onx,0,onz],otherDeltaV:deltaV*lineup[s.carId].weight/lineup[t.id].weight,
+    otherPoint:[ox,.549,oz],otherNormal:[onx,0,onz],otherDeltaV:deltaV*(s.car??lineup[s.carId]).weight/lineup[t.id].weight,
     critical:deltaV>=WRECK_DELTA_V&&!s.wrecked
   })
 }

@@ -46,7 +46,7 @@ export function walkTick(s,control,dt){
 // Sample after the collision solver so a wall cannot push the car away
 // from a kerb while leaving a wheel perched on it for another frame.
 function pavement(s,dt){
-  const ride=s.ride,cfg=setup[s.carId],cy=cos(s.yaw),sy=sin(s.yaw)
+  const ride=s.ride,cfg=s.cfg??setup[s.carId],cy=cos(s.yaw),sy=sin(s.yaw)
   let rise=0,hit=0
   for(const w of ride.wheels){
     const x=s.x+w.x*cy-w.z*sy,z=s.z+w.z*cy+w.x*sy
@@ -95,8 +95,11 @@ export function cityTick(s,control,dt,step){
     s.z-=dz;s.x+=dx
     s.odometer+=Math.hypot(dx,dz)
     s.d=s.frame.d;s.l=0
+    // Into the expressway tunnel: main.js carries the car to the other city.
+    const link=s.city.link?.(s.x,s.z)
+    if(link){s.event('zoneLink',link);return}
     solids(s)
-    if(s.city.repairs?.cones)stepCones(s,s.city.repairs.cones,setup[s.carId],h)
+    if(s.city.repairs?.cones)stepCones(s,s.city.repairs.cones,s.cfg??setup[s.carId],h)
     if(!s.drift)pavement(s,h)
     s.lat=0
     suspension(s,h)
