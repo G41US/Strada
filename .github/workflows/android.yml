@@ -43,12 +43,12 @@ jobs:
           KEY_PASS: ${{ secrets.STRADA_KEY_PASS }}
         run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
       - if: steps.key.outputs.ok == '1'
-        run: cp android/app/build/outputs/apk/release/app-release.apk Strada.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk Velora.apk
       - if: steps.key.outputs.ok == '1'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-v${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: Strada 1.${{ github.run_number }}
-          files: Strada.apk
+          name: Velora 1.${{ github.run_number }}
+          files: Velora.apk
           make_latest: true

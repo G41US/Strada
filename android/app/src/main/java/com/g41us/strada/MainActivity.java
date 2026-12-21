@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
           if (assets.getJSONObject(i).getString("name").endsWith(".apk")) apk = assets.getJSONObject(i).getString("browser_download_url");
         final String url = apk;
         if (latest > BuildConfig.VERSION_CODE && url != null) ui.post(() -> offer(url, latest));
-        else if (asked) ui.post(() -> Toast.makeText(this, "Strada is up to date", Toast.LENGTH_SHORT).show());
+        else if (asked) ui.post(() -> Toast.makeText(this, "Velora is up to date", Toast.LENGTH_SHORT).show());
       } catch (Exception e) {
         if (asked) ui.post(() -> Toast.makeText(this, "Couldn't check for updates", Toast.LENGTH_SHORT).show());
       }
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
       try {
         File dir = new File(getCacheDir(), "updates");
         dir.mkdirs();
-        File file = new File(dir, "Strada.apk");
+        File file = new File(dir, "Velora.apk");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setInstanceFollowRedirects(true);
         try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(file)) {
@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
 
   void install(File file) {
     if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-      Toast.makeText(this, "Allow Strada to install updates, then tap Update again", Toast.LENGTH_LONG).show();
+      Toast.makeText(this, "Allow Velora to install updates, then tap Update again", Toast.LENGTH_LONG).show();
       startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
       return;
     }
