@@ -1086,7 +1086,7 @@ export async function loadCockpit(u){
     units.clutch.value=clutchTravel(s,index)
     units.paintRGB.value.copy(car.params.paintRGB.value)
     units.revs.value=clamp(s.rpm/s.maxRPM,0,1.12)
-    gauges.update(s,index,!!api.imperial,u.lampsOn?.value??s.lamps)
+    gauges.update(s,mine?car.data.coach.name:index,!!api.imperial,u.lampsOn?.value??s.lamps)
     weather.update(s,car.panelDamage,index)
     root.position.copy(car.shell.position).applyQuaternion(car.quaternion).add(car.position)
     root.quaternion.copy(car.quaternion).multiply(car.shell.quaternion)

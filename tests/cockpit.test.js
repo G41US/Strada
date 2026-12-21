@@ -1362,7 +1362,8 @@ test('each Serie body shows live speed and gear in the selected cockpit',async()
       for(const speed of [45,100]){
         state.vel=speed/3.6;state.gear=3;state.time+=.3
         cockpit.update(state,cam,car)
-        const [vx,vy,gx,gy]=[[480,182,480,103],[612,224,451,208]][data.id]
+        // A car with its own cockpit (Ferrari) draws its own cluster layout.
+        const [vx,vy,gx,gy]=data.coach.cockpit?[180,176,480,230]:[[480,182,480,103],[612,224,451,208]][data.id]
         const at=(v,x,y)=>controls.instruments.value.image.labels.some(([t,u,w])=>t===String(v)&&u===x&&w===y)
         assert.ok(at(speed,vx,vy)&&at(3,gx,gy),data.label)
       }

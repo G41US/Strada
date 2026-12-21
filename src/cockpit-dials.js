@@ -602,6 +602,36 @@ function plot(c,s,imperial,track,atlas){
 }
 // Backplates and engravings are drawn once. Needles and readouts share a single
 // upload near 30 Hz, plus immediate shifts and beam changes. Navigation is 8 Hz.
+
+// Ferrari 458: a large yellow tachometer between two round screens, laid out
+// on the same three dial centres as the Corsa so the cluster lens matches.
+const tachFrom=PI*.75,tachSweep=PI*1.5
+function ferrariPlate(c,imperial){
+  c.fillStyle='#060708';c.fillRect(0,0,960,360)
+  for(const x of [180,780]){arc(c,x,180,108,0,PI*2,'#0b1015',1,true);arc(c,x,180,106,0,PI*2,'#2b323a',3)}
+  arc(c,480,180,157,0,PI*2,'#151617',1,true)
+  arc(c,480,180,150,0,PI*2,'#f2c018',1,true)
+  arc(c,480,180,131,tachFrom+tachSweep*.9,tachFrom+tachSweep,'#d8261c',13)
+  for(let i=0;i<=50;i++){
+    const a=tachFrom+tachSweep*i/50,major=i%5===0,r=major?116:127
+    line(c,480+r*cos(a),180+r*sin(a),480+141*cos(a),180+141*sin(a),'#111',major?4.5:2)
+    if(major&&i%5===0)label(c,i/5,480+98*cos(a),180+98*sin(a),26,'#111',640)
+  }
+  label(c,'RPM ×1000',480,292,14,'#3a3020',560)
+  box(c,452,204,56,50,'#141516',8)
+  label(c,imperial?'mph':'km/h',180,236,18,steel,493)
+  label(c,imperial?'mi left':'km left',780,222,17,steel,470)
+}
+function ferrari(c,s,v,g,leftDist){
+  const p=clamp(s.rpm/10000,0,1),hot=s.rpm>s.maxRPM*.93
+  label(c,g,480,230,34,hot?red:white,620)
+  label(c,v,180,176,62,white,560,'center','',190)
+  label(c,leftDist.toFixed(1),780,172,34,white,540,'center','',170)
+  const a=tachFrom+tachSweep*p
+  line(c,480-22*cos(a),180-22*sin(a),480+138*cos(a),180+138*sin(a),'#e3361f',6)
+  arc(c,480,180,15,0,PI*2,'#121212',1,true)
+  if(hot)arc(c,480,180,150,PI*1.32,PI*1.68,'#ff3b24',7)
+}
 export function makeInstruments(atlas=null){
   const base=sheet(960,360),live=sheet(960,360),aux=sheet(512,256)
   const dials=image(live,'Instrument canvas')
@@ -616,7 +646,7 @@ export function makeInstruments(atlas=null){
     const reset=previous!==id||units!==imperial||t<lastTime||Math.abs(lastD-s.d)>20
     if(reset){
       previous=id;units=imperial
-      ;[corsaPlate,trackPlate,stralePlate][id](base,imperial,s.maxRPM)
+      ;({0:corsaPlate,1:trackPlate,2:stralePlate,Ferrari:ferrariPlate})[id](base,imperial,s.maxRPM)
     }
     const beam=headlights>.12
     if(reset||t-lastTime>=.032||s.gear!==lastGear||beam!==lastBeam){
@@ -624,7 +654,8 @@ export function makeInstruments(atlas=null){
       const g=s.gear<0?'R':s.gear||'N'
       const remaining=max(0,LENGTH-s.d)*.001*distanceUnit(imperial)
       live.drawImage(base.canvas,0,0)
-      if(id===0)corsa(live,s,v,g,remaining,headlights)
+      if(id==='Ferrari')ferrari(live,s,v,g,remaining)
+      else if(id===0)corsa(live,s,v,g,remaining,headlights)
       else if(id===1)falco(live,s,v,g,remaining,imperial,headlights)
       else strale(live,s,v,g,headlights)
       dials.needsUpdate=true
