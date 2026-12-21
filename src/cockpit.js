@@ -8,6 +8,7 @@ import {makeInstruments,mechanicalReadings,paddleTravel,auxiliarySweep,consoleTr
 import {makeGrip} from './cockpit-hands.js'
 import {makeHide} from './cockpit-grain.js'
 import {createGlassState,weatherVertex,weatherPane} from './cockpit-weather.js'
+import {serie} from './serie.js'
 
 const vert=common+weatherVertex+/*glsl*/`
   attribute vec3 finish;
@@ -911,7 +912,7 @@ export const cockpitShaders={
   glass:{vertexShader:'#define CABIN_PANE\n'+vert,fragmentShader:common+interfaces+pane}
 }
 
-export function unpackCockpits(buffer){
+export function unpackCockpits(buffer,count=3){
   const bytes=new DataView(buffer)
   const rigged=bytes.getUint32(0)===0x434b5033
   if(!rigged&&bytes.getUint32(0)!==0x434b5032)throw Error('Rebuild driver compartments from art/cockpit.py')
@@ -944,7 +945,7 @@ export function unpackCockpits(buffer){
     offset+=count*2
     return mesh
   }
-  return Array.from({length:3},()=>{
+  return Array.from({length:count},()=>{
     const [x,y,z,phi]=Array.from({length:4},(_,j)=>bytes.getFloat32(offset+j*4,true))
     offset+=16
     return {x,y,z,phi,cabin:readMesh(),wheel:readMesh(),glass:readMesh(),gloves:rigged?readMesh():null}
@@ -981,6 +982,18 @@ export async function loadCockpit(u){
     buffer=await new Response(stream).arrayBuffer()
   }
   const models=unpackCockpits(buffer)
+  // Real cars that bring their own cockpit (serie entry with cockpit:true).
+  // The donor chassis still supplies gloves, dials and calibration.
+  const own=new Map()
+  await Promise.all(serie.filter(c=>c.cockpit).map(async c=>{
+    try{
+      const r=await binary(`./models/${c.name}-cockpit.bin`)
+      if(!r.ok)return
+      let b=await r.arrayBuffer()
+      if(new Uint8Array(b)[0]===31)b=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+      own.set(c.id,unpackCockpits(b,1)[0])
+    }catch(e){console.warn(c.name,'cockpit',e)}
+  }))
   if(map)await map.decode()
   const gauges=makeInstruments(map)
   // The crest and switch legends map square mask tiles to narrow strips.
@@ -1044,18 +1057,18 @@ export async function loadCockpit(u){
   const spin=new T.Quaternion(),m=new T.Matrix4(),eye=new T.Vector3(),backward=new T.Euler(-.066,Math.PI,0,'YXZ')
   let active=-1,rearAt=-Infinity,rearD=-Infinity
   function update(s,cam,car,photo=null,glance=0){
-    const index=car.data.id
-    if(active!==index){
-      const shape=models[index]
+    const index=car.data.id,mine=own.get(car.data.coach?.id),key=mine?car.data.coach.id:index
+    if(active!==key){
+      const shape=mine??models[index]
       body.geometry=shape.cabin
       wheel.geometry=shape.wheel
-      if(shape.gloves)hands.geometry=shape.gloves
+      hands.geometry=shape.gloves??models[index].gloves??hands.geometry
       windows.geometry=shape.glass
       if(!shape.depth)shape.depth=[body,wheel,hands].map(part=>cabinDepthGeometry(part.geometry))
       for(let j=0;j<depth.length;j++)depth[j].geometry=shape.depth[j]
       column.position.set(shape.x,shape.y,shape.z)
       column.rotation.x=shape.phi
-      active=index
+      active=key
       units.modelID.value=index
       rearAt=-Infinity
     }
@@ -1097,7 +1110,8 @@ export async function loadCockpit(u){
     const acceleration=clamp(s.ax||0,-14,14)
     const pitch=s.pitch||0,roll=s.roll||0
     const shake=clamp(s.shake||0,-.045,.045)
-    eye.set(-.345-lateral*.00054,1.105-(s.heave||0)*.24+shake*.45,.18+acceleration*.00094)
+    const seat=car.data.coach?.eye
+    eye.set(-.345-lateral*.00054+(seat?.[0]??0),1.105+(seat?.[1]??0)-(s.heave||0)*.24+shake*.45,.18+(seat?.[2]??0)+acceleration*.00094)
     units.cabinEye.value.copy(eye)
     cam.position.copy(eye).applyQuaternion(root.quaternion).add(root.position)
     // A side glance turns the head within the cabin. The rear-view
