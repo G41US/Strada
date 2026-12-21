@@ -1344,3 +1344,28 @@ test('Cockpit integration follows car pose, actual units, telemetry, rain phase,
     assert.equal(controls.cracks.value+controls.foldA.value.y+controls.foldB.value.y,0)
   })
 })
+
+test('each Serie body shows live speed and gear in the selected cockpit',async()=>{
+  const {coachData,vehicleData,Motor}=await import('../src/motor.js')
+  const {serie}=await import('../src/serie.js')
+  const original=globalThis.fetch
+  const models=[]
+  try{
+    globalThis.fetch=async path=>new Response(readFileSync(new URL('../public/'+path,import.meta.url)))
+    for(const spec of serie)models.push(await coachData(spec,await vehicleData(spec.chassis)))
+  }finally{globalThis.fetch=original}
+  await useCockpit(({cockpit,cam,state,controls})=>{
+    cockpit.imperial=false
+    for(const data of models){
+      const car=new Motor(data,{},'',data.coach.tint)
+      state.select(data.coach.chassis)
+      for(const speed of [45,100]){
+        state.vel=speed/3.6;state.gear=3;state.time+=.3
+        cockpit.update(state,cam,car)
+        const [vx,vy,gx,gy]=[[480,182,480,103],[612,224,451,208]][data.id]
+        const at=(v,x,y)=>controls.instruments.value.image.labels.some(([t,u,w])=>t===String(v)&&u===x&&w===y)
+        assert.ok(at(speed,vx,vy)&&at(3,gx,gy),data.label)
+      }
+    }
+  })
+})

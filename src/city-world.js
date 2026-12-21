@@ -1,3 +1,4 @@
+import {citySlot} from './serie.js'
 // Porto Sera's scenery for any renderer that owns a LightRig: streets in
 // the mountain road's asphalt, pavements, quay walls, signals, the village
 // kit buildings, parked cars and moving traffic. Everything sits in root,
@@ -259,7 +260,7 @@ export class CityWorld{
     world.add(new T.Mesh(boxes(city.blocks.map(b=>({x0:b.x0,x1:b.x1,z0:b.z0,z1:b.z1,y1:CURB,t:[0,0,0,kinds[b.kind]??0]}))),this.material(pavement)))
     // Pooled parked cars for the nearest kerbs.
     for(let i=0;i<(this.touch?18:36);i++){
-      const id=i%6,car=new Motor(this.lite[id],this.u,common,0)
+      const id=i%this.lite.length,car=new Motor(this.lite[id],this.u,common,0)
       car.traverse(o=>o.layers.set(5))
       car.visible=false
       car.setParked(true)
@@ -321,10 +322,10 @@ export class CityWorld{
     this.frame++
     if(this.frame%20!==1)return
     const near=city.parked.map(p=>[p,(p.x-s.x)**2+(p.z-s.z)**2]).filter(a=>a[1]<160*160).sort((a,b)=>a[1]-b[1])
-    const pools=[[],[],[],[],[],[]]
-    for(const [p] of near)pools[p.id].push(p)
+    const pools=this.lite.map(()=>[])
+    for(const [p] of near)pools[citySlot(p.id,this.lite)].push(p)
     this.parkedCars.forEach((car,i)=>{
-      const p=pools[i%6][Math.floor(i/6)]
+      const p=pools[i%pools.length][Math.floor(i/pools.length)]
       car.visible=!!p
       if(!p)return
       if(car.userData.p!==p){car.userData.p=p;car.setPaint(p.tint)}
@@ -337,7 +338,7 @@ export class CityWorld{
     if(!cars)return
     while(this.trafficCars.length<cars.length){
       const t=cars[this.trafficCars.length]
-      const car=new Motor(this.lite[t.id],this.u,common,t.tint)
+      const car=new Motor(this.lite[citySlot(t.id,this.lite)],this.u,common,t.tint)
       car.traverse(o=>o.layers.set(5))
       this.trafficCars.push(car)
       this.root.add(car)

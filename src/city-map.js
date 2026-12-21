@@ -1,6 +1,7 @@
 // Porto Sera, an open grid city on the lake. Units are metres, +X east,
 // -Z north (the physics forward axis at zero yaw). Everything here is
 // deterministic, so the scene, collision and minimap always agree.
+import {cityFleetSize} from './serie.js'
 import {random} from './route.js'
 import {streetRepairs} from './city-repairs.js'
 import {widths} from './villages.js'
@@ -188,7 +189,7 @@ function villageRow(b,rnd){
 }
 
 // The mountain road's mix: Verona lites 0-2 about 30%, Viaggio 3-5 otherwise.
-export const fleetId=rnd=>rnd()<.3?(rnd()*3)|0:3+((rnd()*3)|0)
+export const fleetId=rnd=>rnd()<.3?(rnd()*3)|0:3+((rnd()*(cityFleetSize-3))|0)
 const cell=v=>Math.floor((v+HALF)/PITCH)
 export const blockIndex=v=>Math.floor((v+HALF-ROAD)/PITCH)
 export function blockAt(city,x,z){

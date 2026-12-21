@@ -1,6 +1,7 @@
 import {Quaternion,Vector3} from 'three'
 import {clamp} from './route.js'
 import {lineup} from './motor.js'
+import {serie} from './serie.js'
 import {setup} from './chassis.js'
 import {skinFor,uncrumple} from './crash-skin.js'
 import {support,align} from './debris.js'
@@ -21,8 +22,18 @@ const cabins=[
   {roof:1.647,lip:.891,glass:-1.19,cowl:1.083,start:-.235,end:1.73,hatch:1.017,shoulder:3.52},
   {roof:1.742,lip:.873,glass:-1.69,cowl:1.066,start:-.51,end:2.035,hatch:.983,shoulder:4.87}
 ]
-const hulls=Array.from({length:6},(_,index)=>{
-  const id=index%3,{nose,tail}=setup[id]
+// Additional bodies have their own roof, cowl and rear glass profiles.
+const profiles=[
+  {lip:.75,glass:-.96,cowl:.973,start:-.135,end:.949,hatch:1.02,shoulder:3.18},
+  {lip:.887,glass:-1.11,cowl:1.066,start:-.289,end:1.812,hatch:1.125,shoulder:3.52},
+  {lip:.887,glass:-1.125,cowl:1.063,start:-.297,end:.551,hatch:1.105,shoulder:3.53},
+  {lip:.75,glass:-.992,cowl:.94,start:-.051,end:.811,hatch:1.02,shoulder:3.15}
+]
+for(const [i,spec] of serie.entries())cabins[spec.id-3]={...profiles[i],roof:spec.roof}
+const hulls=Array.from({length:3+cabins.length},(_,index)=>{
+  const spec=serie.find(s=>s.id===index)
+  if(index>=6&&!spec)return
+  const id=spec?.chassis??index%3,{nose,tail}=setup[id]
   const cabin=cabins[index-3]
   const width=lineup[id].edge-.011,roof=cabin?.roof??[1.313,1.251,1.274][id]
   const shoulder=[.178,.137,.091][id]

@@ -22,7 +22,7 @@ import {surfaceMaterials} from './surface.js'
 import {Landscape} from './landscape.js'
 import {corridor} from './road.js'
 import {RoadBands} from './road-bands.js'
-import {vehicleData,Motor,lineup} from './motor.js'
+import {vehicleData,coachData,Motor,lineup} from './motor.js'
 import {ContactTrails} from './contact-trails.js'
 import {Leaves} from './leaves.js'
 import {Rainfall} from './weather.js'
@@ -35,6 +35,7 @@ import {loadTunnels} from './tunnels.js'
 import {Rival} from './rival.js'
 import {loadForte} from './forte.js'
 import {loadPorto} from './porto.js'
+import {serie} from './serie.js'
 import {fleetKey,fetchFleet} from './fleet.js'
 import {loadCascata} from './cascata.js'
 import {loadObservatory} from './osservatorio.js'
@@ -146,6 +147,10 @@ export class Renderer {
     ])
     maps.bosco={value:loam}
     maps.onda={value:windTable}
+    // Load just the traffic shells alongside the other scenery. The
+    // mountain road and its six-car streaming pool keep their original IDs.
+    const additions=Promise.all(serie.map(spec=>coachData(spec,lite[spec.chassis])
+      .catch(e=>{console.warn(spec.name,e);return lite[spec.chassis]})))
     this.trafficData=lite
     this.rival=new Rival(this.scene,lite)
     this.trafficPool=new Map()
@@ -218,8 +223,9 @@ export class Renderer {
     this.cubeCam.layers.enable(1)
     this.cubeCam.layers.enable(3)
     // Porto Sera beyond Punta Stella, lit and filmed by this renderer.
+    const cityFleet=this.cityFleet=[...lite,...await additions]
     this.cityMap=buildCity()
-    const city=this.city=new CityWorld(this.u,lite,BASE)
+    const city=this.city=new CityWorld(this.u,cityFleet,BASE)
     placeCity(city.root)
     await city.load(this.cityMap,images,this.r,this.handheld,terrainAbove)
     city.streetMesh.layers.set(1)
@@ -240,7 +246,7 @@ export class Renderer {
     // Kabukichō-9, the neon district out on the lake (attached only while inside).
     this.neonDistrict=buildDistrict()
     this.peopleTime={value:0}
-    this.neon=new NeonWorld(this.u,this.neonDistrict,lite,Motor,this.handheld)
+    this.neon=new NeonWorld(this.u,this.neonDistrict,cityFleet,Motor,this.handheld)
     this.neonZone={map:neonMap(this.neonDistrict),frame:neonFrame}
     this.neonTraffic=new NeonTraffic(this.handheld?12:18)
     this.neonZone.map.movers=[...this.neonDistrict.parked,...this.neonTraffic.cars]
@@ -308,13 +314,13 @@ export class Renderer {
   }
   model(id){
     if(this.data[id])return Promise.resolve(this.data[id])
-    if(!this.models.has(id))this.models.set(id,vehicleData(id).then(model=>this.data[id]=model)
+    const spec=serie.find(c=>c.id===id)
+    const load=()=>spec?this.model(spec.chassis).then(d=>coachData(spec,d)):vehicleData(id)
+    if(!this.models.has(id))this.models.set(id,load().then(model=>this.data[id]=model)
       .finally(()=>this.models.delete(id)))
     return this.models.get(id)
   }
-  async changeCar(chassis,tint=lineup[chassis].tint){
-    // The Concetto body rides on the Falco R chassis (id 1).
-    const id=chassis===1&&this.concept?7:chassis
+  async changeCar(chassis,tint=lineup[chassis].tint,id=chassis){
     if(!this.data[id])await this.model(id)
     prepareCoachView(this.data[id])
     this.crashes?.reset()
@@ -347,7 +353,9 @@ export class Renderer {
       car.shell.add(z)
       car.cover=z
       // The puddle pass only needs a lighter silhouette.
-      const reflector=new Motor(this.trafficData[id]??this.data[id],this.u,common,tint,this.data[0])
+      const spec=this.data[id].coach
+      const mirror=spec?this.cityFleet[spec.traffic]:this.trafficData[id]??this.data[id]
+      const reflector=new Motor(mirror,this.u,common,tint,this.data[0])
       reflector.traverse(o=>o.layers.set(8))
       reflector.renderOrder=-38
       pair={car,reflector}
@@ -559,6 +567,10 @@ export class Renderer {
     const {d,l,vel}=s
     const cam=this.camera,aspect=cam.aspect
     const v=defaultViews[this.camIndex]
+    // Clear the raised cowl in hood view and keep a sightline over the roof
+    // in chase view. The seated camera uses its own calibrated eye point.
+    const lift=Math.max(0,(this.car.data?.coach?.roof??0)-1.3)
+    const viewY=v.y+lift*(this.camIndex<2?.91:this.camIndex===2?.84:0)
     const glance=this.look.enabled&&!orbit
     const cutaway=!orbit&&!glance&&impactView(s)
     this.incident=!!cutaway
@@ -607,7 +619,7 @@ export class Renderer {
       // Q, E and B look left, right and behind from the chase view too.
       const rot=(look?travel:this.cityYaw)+(glance?this.look.angle:0)
       const z=v.z+(look?0:(relAspect-1)*1.13+speed*.28)
-      const y=v.y+(!look?(relAspect-1)*.52:0)
+      const y=viewY+(!look?(relAspect-1)*.52:0)
       cam.position.copy(this.car.position)
       cam.position.x-=Math.sin(rot)*z
       cam.position.z+=Math.cos(rot)*z
@@ -620,7 +632,7 @@ export class Renderer {
       const lead=heading(d+12+speed*8)-a
       const rot=a+(s.camYaw??s.yaw??0)*(look?.87:.42)
       const z=v.z+(look?0:(relAspect-1)*1.13+speed*.28)
-      const y=v.y+(!look?(relAspect-1)*.52:0)
+      const y=viewY+(!look?(relAspect-1)*.52:0)
       const da=rot+(look?.04:.196)*lead
       cam.position.copy(this.car.position)
       cam.position.x-=Math.sin(rot)*z

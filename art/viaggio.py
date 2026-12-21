@@ -540,7 +540,7 @@ GLYPHS={
  '7':('06 46 20',),
  '8':('13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33',)
 }
-def registration(body,face):
+def registration(body,face,text=None):
     rear=face.s<0
     w,h=(.524,.118) if rear else (.392,.095)
     z=(.428,.457,.475)[body.i] if rear else (.389,.426,.398)[body.i]
@@ -556,7 +556,7 @@ def registration(body,face):
             flange(part,plate,oval(x,z+.022,.009,.009,6),AMBER,.04)
             strip(part,plate,[(x-.005,z-.021),(x+.005,z-.021)],.012,ENAMEL,.04)
             flange(part,plate,rect(.172*s,z+h*.5+.019,.072,.022,.005,1),BLACK,.038,TRIM,.032)
-    text=('LV731SG','RQ825LP','BF084VE')[body.i]
+    text=text or ('LV731SG','RQ825LP','BF084VE')[body.i]
     for j,c in enumerate(text):
         x=(j-3)*w*.106+(-.021*w if j<2 else .021*w if j>4 else 0)
         for trail in GLYPHS[c]:
@@ -1550,5 +1550,6 @@ def validate():
         print(name,len(group.all_objects),'objects, max errors in mm',errors,flush=True)
     print('All posed wheel and body coordinates match the game files.',flush=True)
 
-if 'validate' in ARGS:validate()
-else:main()
+if __name__=='__main__':
+    if 'validate' in ARGS:validate()
+    else:main()

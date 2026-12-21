@@ -12,6 +12,7 @@ import {Trial} from './trial.js'
 import {climate} from './climate.js'
 import {Renderer} from './renderer.js'
 import {Drive,TICK} from './drive.js'
+import {serie,coachFor,paintSlot} from './serie.js'
 import {lineup,colours,paint} from './motor.js'
 import {clamp,tunnelShade,sections} from './route.js'
 import {Input} from './input.js'
@@ -30,10 +31,11 @@ const canvas=document.getElementById('world')
 const loader=document.getElementById('load')
 const saveKey='strada-passo-sera-1'
 function settings(){
+  const choices=[...lineup,...serie]
   const p={
-    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:profiles.length-1,dynamic:true,frameLimit:0,traffic:true,hands:true,concept:false,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    body:0,sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:profiles.length-1,dynamic:true,frameLimit:0,traffic:true,hands:true,concept:false,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
-    ultra:true,muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
+    ultra:true,muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:choices.map(c=>c.tint),designs:choices.map(()=>designFor())
   }
   if(staging)return p
   let data
@@ -51,7 +53,8 @@ function settings(){
     }
   }
   p.paints=p.paints.map((col,i)=>normalizedPaint(colours,col,data.paints?.[i]))
-  p.designs=lineup.map((_,i)=>designFor(data.designs?.[i]))
+  p.designs=choices.map((_,i)=>designFor(data.designs?.[i]))
+  p.body=coachFor(p.car,data.body)?.id??(p.concept&&p.car===1?7:p.car)
   return p
 }
 function fatal(e){
@@ -98,7 +101,7 @@ export class Strada {
     this.workTimer=new WorkTimer(game.r.getContext())
     const sample=this.audio.surfaceMaps(game.rig.u,game.r,game.funivia?.run)
       .then(()=>{this.state.sampleWater=game.trails.sample=this.audio.sonic.water})
-    if(this.prefs.car||this.prefs.concept)await this.select(this.prefs.car,this.prefs.concept)
+    if(this.prefs.body)await this.select(this.prefs.car,this.prefs.body)
     else this.applyDesign()
     this.applyPrefs()
     this.state.cityMap=game.cityMap
@@ -243,19 +246,20 @@ export class Strada {
       enterZone(this.state,z[0],{...z[1]})
     }
   }
-  async select(id,concept=false){
-    concept=!!concept&&id===1
-    if(id===this.state.carId&&concept===!!this.game.concept||(this.state.competing||this.state.racing)&&this.state.started)return
-    this.game.concept=this.prefs.concept=concept
-    await this.game.changeCar(id,this.prefs.paints[id])
-    this.state.select(id)
+  async select(id,body=id){
+    if(body!==id&&!(body===7&&id===1)&&!coachFor(id,body))return
+    if(body===this.game.car.data.variant||(this.state.competing||this.state.racing)&&this.state.started)return
+    await this.game.changeCar(id,this.prefs.paints[paintSlot(id,body)],body)
+    this.prefs.body=body
+    this.prefs.concept=body===7
+    this.state.select(id,true)
     this.prefs.car=id
     this.applyDesign()
     this.save()
     this.invalidate()
   }
   applyDesign(){
-    const id=this.state.carId
+    const id=paintSlot(this.state.carId,this.prefs.body)
     this.game.car.setPaint(this.prefs.paints[id])
     this.state.railPaint=paint(this.prefs.paints[id]).toArray()
     this.game.car.setDesign(this.prefs.designs[id])
