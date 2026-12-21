@@ -36,7 +36,7 @@ export function compass(canvas,chart){
   bezel.addColorStop(0,'#fffdf4cb');bezel.addColorStop(.43,'#fffefa5d');bezel.addColorStop(1,'#e1e9ed48')
   let index,track
   return (s,k,gps)=>{
-    const d=s.d,pos=roadPoint(d,s.l),a=heading(d)+s.camYaw*.42
+    const d=s.d,pos=roadPoint(d,s.l),a=heading(d)+(Math.abs(s.yaw)>Math.PI/2?Math.PI:0)+s.camYaw*.42
     const scale=.374-.093*clamp(Math.abs(s.vel)/66,0,1)
     const rc=Math.cos(a),rs=Math.sin(a)
     const tile=Math.floor(d/CHUNK)
@@ -94,7 +94,7 @@ export function compass(canvas,chart){
       c.fillStyle='#11191e';c.fillRect(-1.9,-1.9,3.8,3.8)
       c.restore()
     }
-    c.rotate(s.yaw-s.camYaw*.42)
+    c.rotate(s.yaw-(Math.abs(s.yaw)>Math.PI/2?Math.PI:0)-s.camYaw*.42)
     arrow(c)
     c.restore()
     c.beginPath();c.arc(100,100,95.46,0,TAU)

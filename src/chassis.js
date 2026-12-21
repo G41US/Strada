@@ -208,12 +208,15 @@ export function stepChassis(s,input,dt){
   const course=s.yaw+dir*beta
   const reverse=dir<0
   const inputMax=min(speed*.887*cfg.lock/cfg.wb,grip*(pilot?1.06:1.2)/max(3,speed))
-  const preview=curve(s.d+u*(auto ? .138:.103))
+  // Facing back down the route the aid follows the road that way too,
+  // instead of steering the car round to face the finish again.
+  const along=abs(course)>Math.PI/2?-1:1
+  const preview=curve(s.d+u*along*(auto ? .138:.103))
   // Timed sectors deliberately leave most of each turn to the driver.
   const feed=auto?1:s.racing?(tour ? .281:.143):(tour ? .889:.436)
-  const rFeed=preview*u*feed/max(.82,1-s.l*preview)
+  const rFeed=preview*u*along*feed/max(.82,1-s.l*preview)
   const straighten=clamp(speed*.53,.06,pilot?3.92:2.89)
-  const headingError=clamp(course,-.47,.47)
+  const headingError=clamp(along<0?course-sign(course)*Math.PI:course,-.47,.47)
   // City streets run on a grid: Tour gently squares the car to the nearest
   // street axis, the way it follows the mountain road's own heading.
   const street=course-(flat?s.city?.roadHeading?.(s.x,s.z)??0:0)
@@ -300,8 +303,11 @@ export function stepChassis(s,input,dt){
   const maxSpin=auto ? .32:.986
   // Stability control arrests a developing spin before the car can face
   // backwards in this road corridor, but leaves the driven axle free to slip.
-  const arrest=flat?0:smooth(maxSpin*.561,maxSpin,abs(s.yaw))*smooth(.2,3,speed)
-  let nextR=clamp(r+(yawAcc-sign(s.yaw)*arrest*14)*dt,-3.15,3.15)
+  // Measured from the way the car is travelling, so a car driven back
+  // down the route (out of Porto Sera) is not turned round to face the finish.
+  const yawAway=along<0?s.yaw-sign(s.yaw)*Math.PI:s.yaw
+  const arrest=flat?0:smooth(maxSpin*.561,maxSpin,abs(yawAway))*smooth(.2,3,speed)
+  let nextR=clamp(r+(yawAcc-sign(yawAway)*arrest*14)*dt,-3.15,3.15)
   // Integrate momentum in the original frame, then rotate it into the
   // new body frame. An Euler approximation to the rotation added kinetic
   // energy during high-rate spins, especially at the first contact.
@@ -396,7 +402,9 @@ export function suspension(s,dt){
   spring(s,'pitch','pitchRate',pitch,338,13,rate,dt,-.075,.075)
   spring(s,'roll','rollRate',roll,302,12,rate,dt,-.126,.126)
   spring(s,'heave','heaveRate',heave,248,9.5,rate,dt,-.046,.044)
-  s.camYaw=damp(s.camYaw,clamp(s.yaw-.39*s.slide,-.623,.623),7.52,dt)
+  // Driving back down the route the camera trails that way (see wrongWay).
+  const facing=abs(s.yaw)>Math.PI/2?s.yaw-sign(s.yaw)*Math.PI:s.yaw
+  s.camYaw=damp(s.camYaw,clamp(facing-.39*s.slide,-.623,.623),7.52,dt)
   s.camRoll=damp(s.camRoll,clamp(s.ay*.00107,-.032,.032)+ride.groundRoll*.32,5.41,dt)
   const scrape=s.scrape*.018*sin(s.time*62.9)
   s.shake=s.damage*.064*sin(s.time*82.3)+scrape+ride.vibration

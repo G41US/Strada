@@ -29,7 +29,7 @@ function move(a,x,y){
   const d=(cs*x+sn*y)/max(.8,1-s.l*curve(s.d))
   s.l+=-sn*x+cs*y
   const entrant=a.isPlayer||s.ride
-  s.d=clamp(s.d+d,entrant?0:-96,entrant?LENGTH:LENGTH+42)
+  s.d=clamp(s.d+d,entrant?0:-96,entrant?s.limit??LENGTH:LENGTH+42)
   s.yaw+=theta-heading(s.d)
 }
 function faceContact(a,b){

@@ -1,5 +1,7 @@
 import {roads} from "./san-lupo-bridge.js"
 import {citySlot} from './serie.js'
+import {roadPoint} from './route.js'
+import {GATE} from './city-link.js'
 import {portal,portalSign} from './zone-tunnel.js'
 // Porto Sera's scenery for any renderer that owns a LightRig: streets in
 // the mountain road's asphalt, pavements, quay walls, signals, the village
@@ -255,6 +257,7 @@ export class CityWorld{
     // Streets drawn by the mountain road's own asphalt shader, then the
     // quay wall down to the lake.
     this.streetMesh=this.streets()
+    this.streetMesh.add(this.gateApron())
     const e=HALF
     const quay=boxes([
       {x0:-e,x1:e,z0:-e-.6,z1:-e,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},{x0:-e,x1:e-ROAD,z0:e,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},
@@ -276,6 +279,27 @@ export class CityWorld{
       this.parkedCars.push(car)
       world.add(car)
     }
+  }
+  // Asphalt under the join of the coast road and the eastern avenue. The
+  // road meets the grid at a 14 degree angle; this sheet, just below both
+  // surfaces, fills the wedges either side and the cut edge of the ground.
+  gateApron(){
+    const m=this.root.matrixWorld,v=new V(),pos=[],uv=[]
+    const x0=line(BLOCKS)-ROAD/2-.5,x1=line(BLOCKS)+ROAD/2+.5,z0=HALF-3,z1=HALF+2
+    for(const [x,z] of [[x0,z1],[x1,z1],[x1,z0],[x0,z1],[x1,z0],[x0,z0]]){v.set(x,-.02,z).applyMatrix4(m);pos.push(v.x,v.y,v.z);uv.push(x,z)}
+    // Along the road's own line from 14 m before the gate to 3 m past it.
+    for(const [d,l] of [[GATE-14,-6.5],[GATE-14,6.5],[GATE+3,6.5],[GATE-14,-6.5],[GATE+3,6.5],[GATE+3,-6.5]]){
+      const p=roadPoint(d,l);pos.push(p.x,p.y-.03,p.z);uv.push(l,d)
+    }
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+    g.setAttribute('normal',new T.Float32BufferAttribute(pos.map((_,i)=>i%3===1?1:0),3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    g.setAttribute('tone',new T.Float32BufferAttribute(new Array(pos.length).fill(0).map((_,i)=>i%3===1?-1:0),3))
+    const mesh=new T.Mesh(g,new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+roadFrag,uniforms:this.u,
+      defines:{CITY:1,CITY_BLOCK:BLOCK.toFixed(2)}}))
+    mesh.name='Porto Sera gate apron';mesh.frustumCulled=false
+    return mesh
   }
   streets(){
     // Road vertices are world positions. uv: (across, along) in metres as

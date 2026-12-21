@@ -135,6 +135,9 @@ export function buildCity(seed=77){
   // The expressway tunnel to Kabukichō-9, at the north end of the eastern avenue.
   city.tunnel={x:line(BLOCKS),wall:-HALF,f:1}
   city.link=(x,z)=>entering(city.tunnel,x,z)?'neon':null
+  // Back out through the gate onto the coast road, 1.5 m short of where
+  // the road hands over to the city, so the car is not sent straight back.
+  city.exit=(x,z)=>z>HALF-.9&&Math.abs(x-line(BLOCKS))<ROAD/2+1
   city.onWalk=(x,z)=>onWalk(city,x,z)
   city.kerbHeight=kerbHeight
   city.roadGrade=roadGrade
@@ -244,7 +247,6 @@ export function collide(city,x,z,r,out={}){
   }
   // The south edge stays open where the coast road arrives through the gate.
   if(z>edge-r&&x<HALF-ROAD-1)test(x,edge,0,-1,z-edge+r)
-  if(z>HALF+2-r)test(x,HALF+2,0,-1,z-HALF-2+r) // the gate is one-way: no driving back out
   const bi=blockIndex(x),bj=blockIndex(z)
   for(let j=bj-1;j<=bj+1;j++)for(let i=bi-1;i<=bi+1;i++){
     if(i<0||j<0||i>=BLOCKS||j>=BLOCKS)continue

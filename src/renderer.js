@@ -245,11 +245,15 @@ export class Renderer {
     this.cityMap.traffic=new CityTraffic(this.handheld?26:48)
     this.cityMap.movers=this.cityMap.traffic.cars
     this.cityZone={map:this.cityMap,frame:cityFrame}
-    this.cityMap.plan={bounds:[-570,HALF+2,-1210,HALF+2],draw:g=>{
+    this.cityMap.plan={bounds:[-570,HALF+2,-1210,HALF+80],draw:g=>{
       g.fillStyle='#5d6266';g.fillRect(-HALF,-HALF,2*HALF,2*HALF)
       drawHarbour(g)
       const fill={park:'#3f6b3a',plaza:'#9a8f7c',tower:'#262b30',mid:'#30353a'}
       for(const b of this.cityMap.blocks){g.fillStyle=fill[b.kind]??'#383d42';g.fillRect(b.x0,b.z0,b.x1-b.x0,b.z1-b.z0)}
+      // The coast road out through the gate, and the tunnel to Kabukichō-9.
+      const t=this.cityMap.tunnel
+      g.fillStyle='#5d6266';g.fillRect(t.x-4.5,HALF,9,80)
+      g.fillStyle='#15181b';g.fillRect(t.x-8.5,-HALF-8,17,8)
     }}
     // The drift pad behind the start line, with its drift drivers.
     this.drifters=new Drifters(this.handheld?3:4)
@@ -268,6 +272,7 @@ export class Renderer {
       g.fillStyle='#14161c';g.fillRect(-140,-228,280,456)
       g.fillStyle='#6a6470';for(const r of D.roads)g.fillRect(r.x0,r.z0,r.x1-r.x0,r.z1-r.z0)
       g.fillStyle='#3a3540';for(const w of [...D.walks,D.alley])g.fillRect(w.x0,w.z0,w.x1-w.x0,w.z1-w.z0)
+      g.fillStyle='#050608';g.fillRect(-8.5,D.END,17,8) // tunnel to Porto Sera
       const hues=['#ff2e9e','#26e6ff','#ffd126','#6aff5a','#ff4a26','#b45aff']
       for(const n of D.neon){g.fillStyle=hues[n.color];g.fillRect(n.p[0]-1.5,n.p[2]-1.5,3,3)}
     }}
@@ -653,8 +658,9 @@ export class Renderer {
     }else{
       if(this.cityYaw!==undefined)this.cityYaw=heading(d)+(s.yaw||0)
       const look=this.camIndex>=2
-      const lead=heading(d+12+speed*8)-a
-      const rot=a+(s.camYaw??s.yaw??0)*(look?.87:.42)
+      const back=Math.abs(s.yaw??0)>Math.PI/2?Math.PI:0
+      const lead=heading(d+(back?-1:1)*(12+speed*8))-a
+      const rot=a+back+(s.camYaw??s.yaw??0)*(look?.87:.42)
       const z=v.z+(look?0:(relAspect-1)*1.13+speed*.28)
       const y=viewY+(!look?(relAspect-1)*.52:0)
       const da=rot+(look?.04:.196)*lead
@@ -810,7 +816,13 @@ export class Renderer {
   dayCycle(s){
     if(s.frame!==cityFrame&&s.frame!==neonFrame){this.dayZone=null;return null}
     const now=performance.now()/1000
-    if(this.dayZone!==s.frame){this.dayZone=s.frame;this.dayP=s.frame===neonFrame?.62:.4;this.dayT=now}
+    if(this.dayZone!==s.frame){
+      // Porto Sera picks up the light the road is in (its dusk), so driving
+      // through the gate does not change the hour; smoothstep inverted.
+      const dusk=clamp(this.u.dusk.value,0,1)
+      this.dayP=s.frame===neonFrame?.62:dusk<.001?.25:.3+.18*(.5-Math.sin(Math.asin(1-2*dusk)/3))
+      this.dayZone=s.frame;this.dayT=now
+    }
     this.dayP=(this.dayP+clamp(now-this.dayT,0,.1)/720)%1;this.dayT=now
     return dayLight(this.dayP)
   }
@@ -912,7 +924,6 @@ export class Renderer {
       }
       if(nearPad)this.pad.update()
     }
-    if(this.activeFrame!==s.frame)this.force=true
     this.activeFrame=s.frame
     this.crashes.update(s,this.car,s.frame===padFrame?t=>this.pad.cars[this.drifters.cars.indexOf(t)]:
       nearNeon?t=>this.neon.trafficCars[this.neonTraffic.cars.indexOf(t)]:
