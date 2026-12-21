@@ -12,6 +12,10 @@ varying vec3 P,N;
 varying vec2 coord;
 varying vec3 paint;
 attribute vec3 tone;
+#ifdef NEON_STREET
+  attribute vec2 section;
+  varying vec2 vSection;
+#endif
 #ifdef CITY_LANE
   attribute vec4 damage;
   varying vec4 vRepair;
@@ -26,6 +30,9 @@ void main(){
   #endif
   #ifdef CITY_LANE
     vRepair=damage;
+  #endif
+  #ifdef NEON_STREET
+    vSection=section;
   #endif
   P=position;
   #ifdef BROOK
@@ -69,6 +76,10 @@ vec3 localLight(vec3 w,vec3 p,vec3 axis,float brake,float lamps,float grain,vec4
   return tail*mix(bulbs.z,bulbs.w,rear)+head*cone*mix(bulbs.x,bulbs.y,project);
 }`
 export const roadFrag=/*glsl*/`
+#ifdef NEON_STREET
+  varying vec2 vSection;
+  #define CITY_BLOCK vSection.x
+#endif
 #ifdef CITY_LANE
   varying vec4 vRepair;
 #endif
@@ -122,6 +133,11 @@ void main(){
     float along=-paint.b;
     float road=step(-.5,paint.g);
     float endDistance=min(along,CITY_BLOCK-along);
+    #ifdef NEON_STREET
+      // Only connected ends have a stop bar and a zebra crossing.
+      if(vSection.y<-.5)endDistance=CITY_BLOCK-along;
+      if(vSection.y>.5)endDistance=along;
+    #endif
     float span=max(.003,fwidth(along));
     float across=max(.003,fwidth(coord.x));
   #else
@@ -135,7 +151,7 @@ void main(){
     vec3 pavement=vec3(.305,.3,.296)+(chipTex.b-.5)*.212;
     float mark=step(abs(lane-boundary),.057)+step(stripeDistance,.057)*step(abs(mod(d+5.,9.)-4.5),1.71);
     #ifdef CITY_LANE
-      mark=max(mark,step(lane,.065))*step(5.4,min(-paint.b,CITY_BLOCK+paint.b));
+      mark=max(mark,step(lane,.065))*step(5.4,endDistance);
     #endif
     pavement+=vec3(.349,.332,.312)*mark;
     pavement*=1.-rainTex.g*.378*damp;
@@ -230,7 +246,12 @@ void main(){
   #ifdef CITY
     if(paint.g<-.5)lines=0.;
     else{
-      float t=-paint.b,end=min(t,CITY_BLOCK-t);
+      float t=-paint.b;
+      #ifdef CITY_LANE
+      float end=endDistance;
+      #else
+      float end=min(t,CITY_BLOCK-t);
+      #endif
       #ifdef CITY_LANE
       float stripeEdge=abs(fract(coord.x*.95+.25)-.75);
       float bands=1.-smoothstep(.25-.5*across,.25+.5*across,min(stripeEdge,1.-stripeEdge));
@@ -241,6 +262,9 @@ void main(){
       float zebra=step(.8,end)*step(end,4.4)*step(lane,crossingWidth)*step(.5,fract(coord.x*.95+.25));
       #endif
       float side=(t<CITY_BLOCK*.5?1.:-1.)*(paint.g<-.1?-1.:1.);
+      #ifdef NEON_STREET
+        side=-side; // Left-hand traffic in Kabukichō-9.
+      #endif
       #ifdef CITY_LANE
       float stop=(1.-smoothstep(.2-span*.5,.2+span*.5,abs(end-5.1)))
         *smoothstep(.1-across,.1+across,coord.x*side)*(1.-smoothstep(stopWidth-across,stopWidth+across,lane));
@@ -352,11 +376,13 @@ void main(){
     }
   }
   #ifdef CITY_LANE
+    #ifndef NEON_STREET
     // Lamp posts are 10, 37 and 64 m from the start of each block.
     float post=clamp(floor((along-10.)/27.+.5),0.,2.)*27.+10.;
     float poolDistance=sq(along-post)+sq(curbDistance+1.35);
     float lampGlow=road*lampsOn*lampsOn*exp(-poolDistance*.033);
     artificial+=vec3(1.,.695,.386)*lampGlow*(.44+.31*moisture);
+    #endif
   #endif
   vec2 bump=(rock.rg-.5)*.87+(grit.rg-.5)*.36+(top.br-.5)*.21;
   if(rain>.025&&inside<.88&&dist<24.&&puddle>.02){
@@ -388,6 +414,10 @@ void main(){
   float reflectivity=(.033+fres*.316)*moisture+(.31+.36*fres)*puddle+.036*fres;
   reflectivity*=(1.-lines*.34)*smoothstep(0.,.135,damp);
   reflectivity*=valid*(1.-.61*shoulder)*(1.-smoothstep(75.,201.,dist));
+  #ifdef NEON_STREET
+    // Leave headroom for shop reflections in the wet headlight beam.
+    artificial*=.6;
+  #endif
   vec3 c=base*(amb+sunColor*shadow+artificial*.84)*occlusion;
   c=mix(c,env,reflectivity);
   float spec=.107*pow(nH,53.)+moisture*.287*pow(nH,284.)+puddle*1.91*pow(nH,1441.);
@@ -410,6 +440,9 @@ void main(){
     c+=paint*(.07*pool*lampPhase+bar*(.048+.205*puddle))*smoothstep(.06,.434,h);
   }
   c+=artificial*(.21+moisture*.31+fine*.14);
+  #ifdef NEON_STREET
+    c+=neonGlow(P,0.)*.22;
+  #endif
   c*=ao;
   gl_FragColor=vec4(aerial(c,P),1.);
 }`

@@ -146,7 +146,7 @@ export class Crowd{
       if(L.signal!=null){
         // Zebra walkers: wait at the kerb, cross on the walk man, turn round.
         if(a.wait==null){a.wait=true;a.speed=1.45;this.clip(a,true)}
-        if(a.wait&&walkGo(L.signal,time+a.phase*1.5)){a.wait=false;this.clip(a,false)}
+        if(a.wait&&walkGo(L.signal,time)&&walkGo(L.signal,time-a.phase*1.5)){a.wait=false;this.clip(a,false)}
         if(!a.wait){
           a.t+=a.dir*a.speed*dt/L.length
           if(a.t>=1||a.t<=0){a.t=a.t>=1?1:0;a.dir=-a.dir;a.wait=true;this.clip(a,true)}
@@ -159,7 +159,10 @@ export class Crowd{
       // Model faces +z; turn to the direction of travel.
       // Waiting walkers face across the street they are about to cross.
       const yaw=Math.atan2(L.x1-L.x0,L.z1-L.z0)+(a.dir>0?0:Math.PI)+(a.idle?a.phase*6.28:0)
-      q.setFromAxisAngle(up,yaw);v.set(x,L.y,z)
+      // The zebra paths start and finish 60 cm onto the pavement.
+      const edge=Math.min(a.t,1-a.t)*L.length
+      const y=L.kerb?L.kerb*Math.max(0,Math.min(1,(.8-edge)/.4)):L.y
+      q.setFromAxisAngle(up,yaw);v.set(x,y,z)
       m.compose(v,q,one)
       this.meshes[a.model].setMatrixAt(a.slot,m)
     }
