@@ -606,11 +606,13 @@ function plot(c,s,imperial,track,atlas){
 // Real cars with their own cockpit: a large tachometer between two round
 // screens, on the same three dial centres as the Corsa so the lens matches.
 // Ferrari 458: yellow face to 10,000 rpm. Porsche 911 GT3: black face to 9,000.
+// Challenger SRT Hellcat: dark face to 7,000 with the redline at 6,200.
 const tachFrom=PI*.75,tachSweep=PI*1.5
 const dialStyles={
   Ferrari:{face:'#f2c018',ink:'#111',label:'#3a3020',top:10,red:9},
   GT3:{face:'#0d0e10',ink:'#eeeeea',label:'#9aa1a6',top:9,red:8.5},
-  'GT3 RS':{face:'#0d0e10',ink:'#eeeeea',label:'#9aa1a6',top:9,red:8.5}
+  'GT3 RS':{face:'#0d0e10',ink:'#eeeeea',label:'#9aa1a6',top:9,red:8.5},
+  Challenger:{face:'#111315',ink:'#f2f2ee',label:'#a3a9ad',top:7,red:6.2}
 }
 function roundPlate(c,imperial,st){
   c.fillStyle='#060708';c.fillRect(0,0,960,360)

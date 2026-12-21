@@ -7,7 +7,7 @@ import {panels} from './coach-panels.js'
 const mounts={
   Ferrari:[-.896,-.765,.825,.32,.32],
   Porsche:[-.807,-.661,.762,.51,.41],
-  Challenger:[-.897,-.658,.813,.52,.43],
+  Hellcat:[-.9,-.665,.773,.45,.42],
   GT3:[-.913,-.633,.857,.49,.395],
   GT3RS:[-.924,-.638,.867,.47,.395]
 }
@@ -72,7 +72,7 @@ function section(g,start,count){
   return part
 }
 // The Carrera export contains an exterior skin with no seating geometry.
-// The Challenger omits its inner trim. Merge the new parts into one draw
+// The old Challenger body omitted its inner trim. Merge the new parts into one draw
 // per rigid section, and display them only while the aperture is open.
 function trim(car,door){
   const positions=[],normals=[],finish=[]
@@ -148,7 +148,7 @@ function buildRig(car){
   root.add(body,hinge);hinge.add(moving)
   moving.position.set(-x,0,-z)
   hinge.position.set(x,0,z)
-  if(!data.lite&&['Porsche','Challenger'].includes(data.coach.name)){
+  if(!data.lite&&data.coach.name==='Porsche'){
     const inner=trim(car,true)
     inner.position.copy(moving.position)
     hinge.add(inner)

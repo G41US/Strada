@@ -31,6 +31,6 @@ This work is based on "Porsche 911 GT3" (https://sketchfab.com/3d-models/porsche
 
 This work is based on "Porsche 911 Gt3 Rs" (https://sketchfab.com/3d-models/porsche-911-gt3-rs-73a595bff7d5498fa1891c4a78787d26) by musiss (https://sketchfab.com/musiss), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Body and cockpit simplified and fitted to the Corsa 6S running gear (public/models/GT3RS*.bin). Porsche names and designs are trademarks of Dr. Ing. h.c. F. Porsche AG; no affiliation.
 
-## Dodge Challenger
+## Dodge Challenger SRT Hellcat
 
-Body model "Dodge CHALLENGER" (https://sketchfab.com/3d-models/dodge-challenger-2c1f18d2f0214cb7a746fc5dd2baeebe) by Gesy (https://sketchfab.com/mrgesy), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Simplified and fitted to the Falco R running gear. Dodge and Challenger are trademarks of FCA US LLC; no affiliation.
+This work is based on "2018 Dodge Challenger SRT Hellcat" (https://sketchfab.com/3d-models/2018-dodge-challenger-srt-hellcat-e31b4430d9934f61b212f55f194c9ef7) by Emmanual Robinson, Jr. (https://sketchfab.com/3001105), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Body and cockpit simplified and fitted to the Falco R running gear (public/models/Hellcat*.bin). Dodge, Challenger, SRT and Hellcat are trademarks of FCA US LLC; no affiliation.
