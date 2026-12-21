@@ -8,7 +8,7 @@ import {roadPoint,heading,terrainHeight,random} from './route.js'
 export const PAD_D=-6
 // E: the pad's east edge sits on the road's right verge (4.2 m), so the
 // original rock cutting stays whole beside it.
-export const W=190,E=4.2,L=110
+export const W=190,E=4.2,L=110,SLOPE=15
 const head=heading(PAD_D),join=roadPoint(PAD_D)
 const c=Math.cos(-head),s=Math.sin(-head)
 // Local frame: x east, z south (behind the start), road centre at x = 0.
@@ -27,8 +27,8 @@ function roadFrame(x,z){
 }
 export const padFrame={
   name:'pad',heading:head,base:join.y,d:PAD_D,edge:0,toWorld,toLocal,
-  // Clip rectangle for the original world: x from -W to E, z from -L to L.
-  clip:[ox,oz,c,s],bounds:[-W-1.5,E,-L-1.5,L],
+  // Reserve a strip for the slopes on the east and south sides.
+  clip:[ox,oz,c,s],bounds:[-W-1.5,E+SLOPE,-L-1.5,L+SLOPE],
   fromRoad(d,l,yaw){
     const p=roadPoint(d,l),[x,z]=toLocal(p.x,p.z)
     return {x,z,yaw:yaw+heading(d)-head}

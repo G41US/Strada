@@ -302,7 +302,7 @@ export class Renderer {
   // The original terrain, rocks, plants and road stop at Porto Sera's
   // footprint: each of their shaders discards fragments inside it.
   clipCity(){
-    const keep=new Set([this.city.root,this.city.streetMesh,this.pad.root,this.pad.asphalt,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
+    const keep=new Set([this.city.root,this.city.streetMesh,this.pad.root,this.pad.asphalt,this.pad.cut,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
     // Two rectangles: Porto Sera (with its terraces) and the drift pad.
     const clip={clipA:{value:new T.Vector4(...cityFrame.clip)},boundsA:{value:new T.Vector4(...cityFrame.bounds)},
       clipB:{value:new T.Vector4(...padFrame.clip)},boundsB:{value:new T.Vector4(...padFrame.bounds)},
@@ -500,8 +500,9 @@ export class Renderer {
         this.car.rotation.set(slope(dx,dz),-a,slope(-dz,dx),"YXZ")
       }
     }else{
-      this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
-      this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
+      this.car.position.copy(roadPoint(d,l,-.00117*Math.min(l*l,18.92)+.009+(s.y||0)))
+      const c=Math.cos(s.yaw||0),r=Math.sin(s.yaw||0)
+      this.car.rotation.set(Math.atan(grade(d)*c+bank(d)*r),-a,Math.atan(bank(d)*c-grade(d)*r),'YXZ')
     }
     // Exiting the car cuts its power. Keep the shared dusk/rain lighting
     // for other drivers and street furniture.
@@ -667,17 +668,17 @@ export class Renderer {
       if(this.cityYaw!==undefined)this.cityYaw=heading(d)+(s.yaw||0)
       const look=this.camIndex>=2
       const back=Math.abs(s.yaw??0)>Math.PI/2?Math.PI:0
-      const lead=heading(d+(back?-1:1)*(12+speed*8))-a
-      const rot=a+back+(s.camYaw??s.yaw??0)*(look?.87:.42)
+      const lead=heading(d+(s.openRoad?Math.cos(s.yaw):(back?-1:1))*(12+speed*8))-a
+      const rot=s.openRoad?a+s.yaw:a+back+(s.camYaw??s.yaw??0)*(look?.87:.42)
       const z=v.z+(look?0:(relAspect-1)*1.13+speed*.28)
       const y=viewY+(!look?(relAspect-1)*.52:0)
       const da=rot+(look?.04:.196)*lead
       cam.position.copy(this.car.position)
       cam.position.x-=Math.sin(rot)*z
       cam.position.z+=Math.cos(rot)*z
-      cam.position.y+=y-g*z+(s.shake||0)
+      cam.position.y+=y-g*z*(s.openRoad?Math.cos(s.yaw):1)+(s.shake||0)
       cam.fov=v.fov+(relAspect-1)*(look?8:14)+speed*6
-      cam.rotation.set(Math.atan(g)-v.tilt+(s.pitch||0)*.32,-da,(s.camRoll||0)+bank(d)*.48,'YXZ')
+      cam.rotation.set(Math.atan(g*(s.openRoad?Math.cos(s.yaw):1))-v.tilt+(s.pitch||0)*.32,-da,(s.camRoll||0)+bank(d)*.48,'YXZ')
     }
     // Crossing into or out of a zone: ease from the last camera pose to the
     // new rig's pose over a moment instead of cutting.
@@ -869,7 +870,8 @@ export class Renderer {
     this.timing.update(s)
     this.porto.update(d,time)
     this.wings.update(d,time)
-    this.villages.update(d)
+    const returning=!s.frame&&s.openRoad&&Math.cos(s.yaw)<.4
+    this.villages.update(d,returning)
     this.funivia.update(d,time)
     this.stella.update(d,time)
     const shutter=this.motion&&!still&&!orbit
@@ -879,7 +881,7 @@ export class Renderer {
     const free=!orbit&&!s.walker&&this.freeOrbit||null
     this.positionCamera(s,orbit||free)
     this.lens.set(this.camera,this.car,orbit,this.cockpit)
-    this.updateTraffic(s,orbit||free,shutter)
+    this.updateTraffic(s,orbit||free||returning,shutter)
     this.rival.update(s,orbit||free,this.look.rear)
     // Rain streaks are oriented in road terms; city yaw is absolute.
     this.precipitation.update(s.city?Object.create(s,{yaw:{value:s.frame.heading+s.yaw-heading(d)}}):s,this.camera,this.mainTarget.height)
@@ -919,7 +921,7 @@ export class Renderer {
       const [nx,nz]=neonFrame.toLocal(...s.frame.toWorld(focus.x,focus.z))
       this.neonTraffic.update(step,clock%(44*1000),{x:nx,z:nz})
       this.neon.traffic(this.neonTraffic.cars,{x:nx,z:nz})
-      this.crowd?.update(step,clock%(44*1000))
+      this.crowd?.update(step,clock%(44*1000),null,0,s.frame===neonFrame?s:null)
     }
     this.peopleTime.value=performance.now()/1000%10000
     if(this.city&&nearCity!==this.nearCity){this.nearCity=nearCity;for(const o of [this.city.root,this.city.streetMesh])nearCity?this.scene.add(o):this.scene.remove(o)}
@@ -942,7 +944,7 @@ export class Renderer {
       }).catch(e=>console.warn('people',e))
       if(nearCity&&this.cityCrowd){
         const w=s.walker
-        this.cityCrowd.update(step,clock,w?{x:w.x,z:w.z}:{x,z},140)
+        this.cityCrowd.update(step,clock,w?{x:w.x,z:w.z}:{x,z},140,s.frame===cityFrame?s:null)
       }
       if(nearPad)this.pad.update()
     }
@@ -966,16 +968,17 @@ export class Renderer {
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
     const around=!!orbit||!!free||this.look.enabled||this.incident
-    this.crinale.update(d,this.view,around)
-    this.bridges.update(d,this.view,around)
-    this.tunnels.update(d,this.view,around)
-    this.nature.populate(d,this.force,around,this.cockpit.root.visible,this.camera)
+    const wide=around||returning
+    this.crinale.update(d,this.view,wide)
+    this.bridges.update(d,this.view,wide)
+    this.tunnels.update(d,this.view,wide)
+    this.nature.populate(d,this.force,wide,this.cockpit.root.visible,this.camera)
     // The pad keeps the start line's soil tile, so none is built on the way out.
     this.soil.update(this.landscape,s.frame===padFrame?Math.max(d,0):d)
-    this.ivy.update(this.nature,d,around)
-    this.sprigs.update(this.nature,around,this.force)
-    this.understory.update(this.nature,around,this.force,this.camera)
-    this.riva.update(this.nature,around,this.force,this.camera)
+    this.ivy.update(this.nature,d,wide)
+    this.sprigs.update(this.nature,wide,this.force)
+    this.understory.update(this.nature,wide,this.force,this.camera)
+    this.riva.update(this.nature,wide,this.force,this.camera)
     // City distances come from the odometer: d stays at the gate inside.
     // In a zone the odometer mark follows the car's road-projected distance,
     // so the caches see no jump when the car crosses into or out of a zone.
@@ -1022,7 +1025,7 @@ export class Renderer {
     this.prevView=this.camIndex
     this.force=false
     // The pad lies behind the start line: show the original land well behind it too.
-    this.visible(d,this.activeFrame===padFrame?330:around?this.view.back:74,this.view.ahead)
+    this.visible(d,this.activeFrame===padFrame?330:wide?this.view.back:74,this.view.ahead)
     this.r.setRenderTarget(this.mainTarget)
     const restore=s.walker?null:beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
     const cover=this.car.cover

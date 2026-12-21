@@ -2,9 +2,11 @@
 // Each street block has one draw per pass. Merge the models on demand so the
 // rest of the 24 km drive never pays for a full town's detailed geometry.
 import * as T from 'three'
+import {bollardAt} from './roadworks.js'
+import {roadSigns} from './sign-sites.js'
 import {binary} from './asset.js'
 import {materialImage} from './surface-images.js'
-import {towns,heading,curve,grade,bank,roadPoint,random,clamp} from './route.js'
+import {towns,ranges,tunnels,LENGTH,heading,curve,grade,bank,roadPoint,random,clamp} from './route.js'
 import {common,vehicleShadow} from './light.js'
 
 const V=T.Vector3, cm=(r,g=r,b=r)=>[r,g,b]
@@ -595,24 +597,21 @@ export async function loadVillages(u,renderer,images){
   const {kit,ao}=await unpack(buffer)
   const blocks=towns.flatMap(([a,b],i)=>roadside(a,b,i))
   const shelter=streetShadows(blocks,ao)
-  const plots=[]
-  for(const block of blocks)for(const obj of block.items){
-    const width=widths[obj.id]||{Torre:4.315,Cappella:11.647}[obj.id]
-    if(width)plots.push({d:obj.d,l:obj.l,width:width*obj.sx,depth:7.08*obj.sz})
-  }
+  const {plots,colliders}=roadFixtures(blocks)
   const material=villageSurface(u,atlas,shelter)
   renderer?.initTexture(atlas);renderer?.initTexture(shelter)
   const root=new T.Group()
   root.name='Case di lago'
-  let last=-Infinity,warming=false
-  function update(d){
-    if(!warming&&Math.abs(d-last)<.71)return
+  let last=-Infinity,warming=false,back=false
+  function update(d,returning=false){
+    if(!warming&&back===returning&&Math.abs(d-last)<.71)return
+    back=returning
     last=d
     const sight=clamp(u.sight.value,350,1420)
     let next=null,lod=false,need=Infinity
     for(const b of blocks){
-      const behind=d-b.end
-      const dist=Math.max(b.start-d,behind)
+      const behind=back?b.start-d:d-b.end
+      const dist=Math.max(b.start-d,d-b.end)
       if(dist>sight+171||behind>317){b.dispose();continue}
       const near=dist<109||(b.near&&dist<206)
       const visible=dist<sight&&behind<206
@@ -620,7 +619,7 @@ export async function loadVillages(u,renderer,images){
       if(b.mesh)b.mesh.visible=visible
       // Only assemble one future block at a time. This leaves 100 m of
       // lead-in for high detail and 170 m for the coarse silhouette.
-      const wanted=b.mesh?(!b.near&&dist<226&&b.start>d):true
+      const wanted=b.mesh?(!b.near&&dist<226&&behind<0):true
       if(!wanted||b.staging?.ready)continue
       const due=dist-(b.mesh?109:behind>0?206:sight)
       if(due<need){next=b;need=due;lod=!!b.mesh}
@@ -632,7 +631,7 @@ export async function loadVillages(u,renderer,images){
     for(const b of blocks)b.dispose()
     material.dispose();atlas.dispose();shelter.dispose();kit.clear();root.removeFromParent()
   }
-  return {root,update,dispose,plots}
+  return {root,update,dispose,plots,colliders}
 }
 
 // Orthographic footprints on the two cobbled walks. They live at 8 texels/m
@@ -703,4 +702,32 @@ function streetShadows(blocks,pixels){
   tex.minFilter=tex.magFilter=T.LinearFilter
   tex.name='Façade & pavement occlusion';tex.needsUpdate=true
   return tex
+}
+
+// Index the same placements as the renderer, including both sides of a cell boundary.
+export function roadFixtures(blocks=towns.flatMap(([a,b],i)=>roadside(a,b,i))){
+  const plots=[],colliders=new Map()
+  function add(d,l,half,depth){
+    const box={d,l,half,depth}
+    for(let k=Math.floor((d-half-4)/20);k<=Math.floor((d+half+4)/20);k++){
+      if(!colliders.has(k))colliders.set(k,[])
+      colliders.get(k).push(box)
+    }
+  }
+  for(const site of roadSigns)if(site.x>0)add(site.d,site.x,.1,.1)
+  for(let d=0;d<LENGTH;d+=44){
+    if(bollardAt(d)&&!ranges(d,towns)&&!ranges(d,tunnels,4))add(d,4.854,.23,.1)
+  }
+  const sizes={pole:.14,lamp:.12,lanterna:.13,cypress:.26,moor:.22,planter:.57,bench:1.05,
+    cafe:.85,market:1.28,kiosk:1.45,basin:1.28,bicycle:.84,menu:.34}
+  for(const block of blocks)for(const obj of block.items){
+    const width=widths[obj.id]||{Torre:4.315,Cappella:11.647}[obj.id]
+    const half=width?width*obj.sx/2:sizes[obj.id]
+    if(half){
+      const depth=width?3.54*obj.sz:({bench:.36,bicycle:.24,market:.76}[obj.id]??half)
+      add(obj.d,obj.l+(width?Math.sign(obj.l)*depth:0),half,depth)
+    }
+    if(width)plots.push({d:obj.d,l:obj.l,width:width*obj.sx,depth:7.08*obj.sz})
+  }
+  return {plots,colliders}
 }

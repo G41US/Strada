@@ -36,7 +36,7 @@ export function compass(canvas,chart){
   bezel.addColorStop(0,'#fffdf4cb');bezel.addColorStop(.43,'#fffefa5d');bezel.addColorStop(1,'#e1e9ed48')
   let index,track
   return (s,k,gps)=>{
-    const d=s.d,pos=roadPoint(d,s.l),a=heading(d)+(Math.abs(s.yaw)>Math.PI/2?Math.PI:0)+s.camYaw*.42
+    const d=s.d,pos=roadPoint(d,s.l),a=heading(d)+(s.openRoad?s.yaw:(Math.abs(s.yaw)>Math.PI/2?Math.PI:0)+s.camYaw*.42)
     const scale=.374-.093*clamp(Math.abs(s.vel)/66,0,1)
     const rc=Math.cos(a),rs=Math.sin(a)
     const tile=Math.floor(d/CHUNK)
@@ -64,14 +64,15 @@ export function compass(canvas,chart){
     c.restore()
     if(!gps){
       c.beginPath()
+      const dir=Math.cos(s.yaw)<0?-1:1
       for(let i=0;i<111;i++){
-        const t=d+i*5
-        if(t>=LENGTH)break
+        const t=d+dir*i*5
+        if(t>=LENGTH||t<0)break
         const [x,y]=projection(t)
         c.lineTo(x,y)
         if(y< -135)break
       }
-      if(LENGTH-d<558)c.lineTo(...projection(LENGTH))
+      if(dir>0&&LENGTH-d<558)c.lineTo(...projection(LENGTH))
       c.lineWidth=4.73;c.strokeStyle=gold;c.stroke()
       c.lineWidth=1.98;c.strokeStyle='#ffdf86';c.stroke()
     }
@@ -95,7 +96,7 @@ export function compass(canvas,chart){
       c.fillStyle='#11191e';c.fillRect(-1.9,-1.9,3.8,3.8)
       c.restore()
     }
-    c.rotate(s.yaw-(Math.abs(s.yaw)>Math.PI/2?Math.PI:0)-s.camYaw*.42)
+    c.rotate(heading(d)+s.yaw-a)
     arrow(c)
     c.restore()
     c.beginPath();c.arc(100,100,95.46,0,TAU)

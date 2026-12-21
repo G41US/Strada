@@ -110,6 +110,7 @@ export class Strada {
     this.applyPrefs()
     this.state.cityMap=game.cityMap
     this.state.cityZone=game.cityZone
+    this.state.roadObjects=game.villages?.colliders
     this.state.neonZone=game.neonZone
     game.padZone.map.plan=padPlan
     this.state.padZone=game.padZone

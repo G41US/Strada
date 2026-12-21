@@ -71,14 +71,17 @@ function bevelLevel(l){
   // Linear interpolation on the actual outer 625 mm asphalt strip.
   return -.00117*(3.96*3.96+(x-3.96)*(3.96+4.585))
 }
+export function bollardAt(d){
+  if(d%44||d>=23938||railKind(d,1)||railKind(d-2,1)||ranges(d,bridges,26))return false
+  for(const delta of [-2,0,2])if(signAt(d+delta)?.side>0)return false
+  return true
+}
 export function vergeItems(b,d){
   if(drainAt(d))stamp(b,'drain',d,drainLane,1,1,bevelLevel(drainLane),true)
   if(studAt(d))for(const s of [-1,1]){
     stamp(b,'button',d,s*buttonLane,1,1,bevelLevel(buttonLane),true)
   }
-  if(d%44||d>=23938||railKind(d,1)||railKind(d-2,1)||ranges(d,bridges,26))return
-  // Keep the marker clear of the terminal curl and all sign brackets.
-  for(const delta of [-2,0,2])if(signAt(d+delta)?.side>0)return
+  if(!bollardAt(d))return
   const x=4.854
   const lo=terrainHeight(d,4.54),hi=terrainHeight(d,4.97)
   const h=lo+(hi-lo)*((x-4.54)/.43)-roadPoint(d,x,0,scratch).y

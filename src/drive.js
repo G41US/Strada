@@ -9,7 +9,7 @@ import {setup,resetChassis,setRatio,stepChassis,suspension} from './chassis.js'
 import {barrierContact,vehicleContact,mechanicalDamage,WRECK_DELTA_V} from './contact.js'
 import {resetTraffic,updateTraffic,cruiseControls} from './traffic.js'
 import {scoreRace} from './race.js'
-import {cityTick,enterZone,cityRecover,walkTick} from './city-drive.js'
+import {pavement,cityTick,enterZone,cityRecover,walkTick} from './city-drive.js'
 import {GATE} from './city-link.js'
 
 const {abs,ceil,cos,exp,max,min,sin}=Math
@@ -271,6 +271,7 @@ export class Drive {
         if(!other.finished&&(!other.remote||this.pair?.solid))vehicleContact(this,other)
       }
       barrierContact(this)
+      if(this.openRoad)pavement(this,h,true)
       this.lat=this.vel*sin(this.yaw)+this.sideVel*cos(this.yaw)
       suspension(this,h)
       if(this.competing){
@@ -285,7 +286,7 @@ export class Drive {
     this.prevHeading=heading(this.d)
     if(this.openRoad&&!this.wrecked&&this.d>=GATE)enterZone(this,this.cityZone)
     // Reversing past the start line backs into the drift pad's gap.
-    else if(this.openRoad&&this.padZone&&!this.wrecked&&this.d<=.05&&(this.vel<-.3||this.gear<0))
+    else if(this.openRoad&&this.padZone&&!this.wrecked&&this.d<=.05&&(this.vel*cos(this.yaw)<-.3||this.gear<0&&cos(this.yaw)>0))
       enterZone(this,this.padZone)
     else if(!this.wrecked&&!(this.openRoad&&this.d>=LENGTH)&&this.d>=min(LENGTH,(this.sector+1)*STAGE)){
       const split=this.timing-this.lastGate

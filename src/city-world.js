@@ -1,3 +1,4 @@
+import {approach} from './san-lupo.js'
 import {roads} from "./san-lupo-bridge.js"
 import {citySlot} from './serie.js'
 import {roadPoint} from './route.js'
@@ -263,6 +264,23 @@ export class CityWorld{
       {x0:-e,x1:e,z0:-e-.6,z1:-e,y0:-this.base-2,y1:-.01,t:[.62,.58,.52,0]},{x0:-e,x1:e-ROAD,z0:e,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},
       {x0:-e-.6,x1:-e,z0:-e-.6,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},{x0:e,x1:e+.6,z0:-e-.6,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]}])
     world.add(new T.Mesh(quay,this.material(plain)))
+    // Low parapets show the actual limits, leaving the bridge, bore and pass open.
+    const edge=e-1,rails=[]
+    function parapet(x0,z0,x1,z1){
+      for(const [y0,y1] of [[0,.22],[.62,.76]]){
+        rails.push({x0,z0,x1:x1+.14,z1:z1+.14,y0,y1,t:[.58,.59,.56,0]})
+      }
+      const count=Math.ceil(Math.hypot(x1-x0,z1-z0)/4)
+      for(let i=0;i<=count;i++){
+        const x=x0+(x1-x0)*i/count,z=z0+(z1-z0)*i/count
+        rails.push({x0:x,z0:z,x1:x+.14,z1:z+.14,y0:.22,y1:.62,t:[.34,.36,.35,0]})
+      }
+    }
+    for(const x of [-edge-.14,edge])parapet(x,-edge,x,edge)
+    parapet(-edge,-edge-.14,approach-6.14,-edge-.14)
+    parapet(approach+6,-edge-.14,city.tunnel.x-ROAD/2,-edge-.14)
+    parapet(-edge,edge,e-ROAD-1,edge)
+    world.add(new T.Mesh(boxes(rails),this.material(plain)))
     // The expressway tunnel portal set into the north retaining wall.
     const tone={concrete:[.6,.58,.54,0],lining:[.09,.09,.095,0],bore:[.004,.004,.005,0],lamp:[1,.86,.6,1]}
     world.add(new T.Mesh(boxes(portal(city.tunnel).map(b=>({...b,t:tone[b.role]}))),this.material(plain)))

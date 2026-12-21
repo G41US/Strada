@@ -312,46 +312,46 @@ function furnish(blocks,city,blockAt){
   }
 }
 
-// Where the original hillside meets the city it is clipped back TERRACE
-// metres on the east side and rebuilt as dry-stone terraces: walls up to
-// 4.5 m, each level planted with hedge and cypress, the top level meeting
-// the real terrain. The other edges get a plain retaining wall if needed.
+// Sample the clipped hillside in shared rows so adjacent slopes meet exactly.
 const face=(b,points,slot,tone,w,h)=>b.faces.push({points,n:new V().crossVectors(points[2].clone().sub(points[0]),points[3].clone().sub(points[1])).normalize().multiplyScalar(127),slot,tone,w,h,off:0,detail:false,shelter:open})
 function retaining(city,top){
   const e=HALF+1.5,b=cityBlock({x0:-e,x1:e,z0:-e,z1:e,i:99,j:99,kind:'edge'})
   b.center.set(0,0,0)
-  const up=new V(0,1,0)
-  // East: terraces along z, outward +x.
-  const step=4,levels=z=>{const h=top(e+TERRACE,z)+.6;return h<1.2?0:Math.ceil(h/4.5)}
-  for(let z=-e;z<e;z+=step){
-    const z1=Math.min(e,z+step)
-    const h0=Math.max(0,top(e+TERRACE,z)+.6),h1=Math.max(0,top(e+TERRACE,z1)+.6)
-    if(h0<1.2&&h1<1.2)continue
-    const n=Math.max(levels(z),levels(z1),1),depth=TERRACE/n
-    for(let i=0;i<n;i++){
-      const x=e+i*depth,a0=h0*i/n,a1=h1*i/n,b0=h0*(i+1)/n,b1=h1*(i+1)/n
-      // Wall face looking back at the city (-x).
-      face(b,[new V(x,a0,z),new V(x,a1,z1),new V(x,b1,z1),new V(x,b0,z)],STONE,stoneTone,step/TILE,Math.max(b0-a0,b1-a1)/TILE)
-      // Coping lip and the planted terrace behind it.
-      face(b,[new V(x,b0+.02,z),new V(x,b1+.02,z1),new V(x+.7,b1+.02,z1),new V(x+.7,b0+.02,z)],ASHLAR,stoneTone,step/TILE,.7/TILE)
-      face(b,[new V(x+.7,b0+.03,z),new V(x+.7,b1+.03,z1),new V(x+depth,b1+.03,z1),new V(x+depth,b0+.03,z)],HEDGE,[.8,.92,.74],step/TILE,depth/TILE)
-      if(Math.round(z/step)%(3+i)===0)place(b,'cypress',x+depth*.55,(b0+b1)/2,z+2,1,0,[.95,.95,.9],1+.15*i,1+.15*i,1+.15*i)
+  const rng=random(4189)
+  function bank(x,z,dx,dz,length,width,rows){
+    const column=t=>{
+      const u=x+t*dx,v=z+t*dz
+      const height=Math.max(0,top(u+dz*width,v-dx*width)+.62)
+      const points=[]
+      for(let j=0;j<=rows;j++){
+        const f=j/rows,bulge=Math.sin(Math.PI*f)
+        const run=width*f+bulge*(rng()-.5)*2
+        const rise=height*(f+bulge*(.06*Math.sin(.044*t+f*3)+.073*(rng()-.5)))
+        points.push(new V(u+dz*run,rise,v-dx*run))
+      }
+      return points
     }
-    if(Math.round(z/step)%3===0)place(b,'planter',e-.7,0,z+2,-1,0)
-  }
-  // North, west and south: a plain wall up to the terrain where it rises.
-  const edges=[[-e,-e,0,1,-1,0],[-e,e,1,0,0,1],[e,-e,-1,0,0,-1]]
-  for(const [ox,oz,rx,rz,nx,nz] of edges){
-    for(let t=0;t<2*e;t+=4){
-      const x=ox+rx*t,z=oz+rz*t
-      if(nz!==0&&x>HALF-ROAD-3)continue
-      const h=Math.max(0,top(x+nx*2,z+nz*2),top(x+rx*4+nx*2,z+rz*4+nz*2))+.8
-      if(h<1.1)continue
-      const r=new V(-rx,0,-rz)
-      quad(b,new V(x+rx*4,0,z+rz*4),r,up,4,h,STONE,stoneTone)
-      quad(b,new V(x+rx*4,h,z+rz*4),r,new V(nx,0,nz),4,2,HEDGE,[.8,.92,.74])
+    let left=column(0)
+    for(let t=0;t<length;t+=4){
+      const right=column(Math.min(length,t+4))
+      for(let j=0;j<rows;j++){
+        const a=left[j],next=right[j],c=right[j+1],d=left[j+1]
+        if(Math.max(c.y,d.y)<.03)continue
+        const steep=(c.y+d.y-a.y-next.y)*.5>width/rows*1.45
+        const tone=steep?[.65,.69,.64]:[.79,.9,.69]
+        face(b,[a,next,c,d],steep?STONE:HEDGE,tone,a.distanceTo(next)/TILE,a.distanceTo(d)/TILE)
+        if(width>3&&j<4&&rng()<(steep ? .05:.22)){
+          const k=.68+rng()*.68
+          place(b,'cypress',a.x,a.y-.12,a.z,1,0,[.87,.96,.82],k,k,k)
+        }
+      }
+      left=right
     }
   }
+  bank(e,-e,0,1,2*e,TERRACE,7)
+  bank(-e,e,0,-1,2*e,2,1)
+  bank(-e,-e,1,0,2*e-ROAD-4,2,1)
+  bank(e-ROAD-4,e,-1,0,2*e-ROAD-4,2,1)
   return b
 }
 // Gzipped pair of SER1 meshes. Share the block draw call and LOD switch.

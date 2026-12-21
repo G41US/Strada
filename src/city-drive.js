@@ -4,7 +4,7 @@
 // distance travelled into city-local x/z. Yaw is city-local while inside.
 import {stepChassis,suspension,resetChassis,setup} from './chassis.js'
 import {mechanicalDamage} from './contact.js'
-import {clamp} from './route.js'
+import {clamp,towns,ranges,smooth} from './route.js'
 import {followBore} from './zone-tunnel.js'
 import {CURB} from './city-map.js'
 import {moveWalker} from './on-foot.js'
@@ -47,12 +47,16 @@ export function walkTick(s,control,dt){
 }
 // Sample after the collision solver so a wall cannot push the car away
 // from a kerb while leaving a wheel perched on it for another frame.
-function pavement(s,dt){
+export function pavement(s,dt,road=false){
   const ride=s.ride,cfg=s.cfg??setup[s.carId],cy=cos(s.yaw),sy=sin(s.yaw)
   let rise=0,hit=0
   for(const w of ride.wheels){
     const x=s.x+w.x*cy-w.z*sy,z=s.z+w.z*cy+w.x*sy
-    const height=s.city.kerbHeight?s.city.kerbHeight(x,z,cfg.radius):(s.city.onWalk(x,z)?CURB:0)
+    const lateral=Math.abs(s.l+w.x*cy-w.z*sy)
+    const village=road&&lateral>4.12&&ranges(s.d-w.z*cy-w.x*sy,towns)
+    const height=road?(village||s.l>0?
+      smooth(4.12,4.55,lateral)*(.124+(village?clamp((lateral-4.616)*.037,0,.202):0)):0):
+      s.city.kerbHeight?s.city.kerbHeight(x,z,cfg.radius):(s.city.onWalk(x,z)?CURB:0)
     const dh=height-w.kerb
     rise+=max(0,dh)*w.load
     hit=max(hit,abs(dh)/dt)

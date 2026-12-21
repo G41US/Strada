@@ -6,7 +6,7 @@ import {common} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
 import {Motor} from './motor.js'
 import {vertex,shade,plain,grid,boxes,toned,merge} from './city-world.js'
-import {padFrame,W,E,L,CX,CZ,R,DONUT,GAP,PAD_D} from './drift-pad.js'
+import {padFrame,W,E,L,SLOPE,CX,CZ,R,DONUT,GAP,PAD_D} from './drift-pad.js'
 
 const V=T.Vector3
 const red=[.72,.09,.07,0],white=[.9,.89,.86,0],concrete=[.62,.6,.56,0],stone=[.6,.56,.5,4],paint=[.93,.92,.88,0]
@@ -85,27 +85,35 @@ export class PadWorld{
     const e=1.5
     list.push({x0:-W-e,x1:-W,z0:-L-e,z1:L+e,y0:-base-2,y1:.05,t:stone})
     list.push({x0:-W-e,x1:-8,z0:-L-e,z1:-L,y0:-base-2,y1:.05,t:stone})
-    // Hill wall with a continuous sloped coping that follows the ground behind it.
-    // A low plinth only fills any step down to the foot of the original cutting.
-    const pos=[],top=z=>Math.max(.05,padFrame.terrainAbove(E+.4,z)+.4)
-    for(let z=-L-4;z<L+e;z+=2){
-      const a=top(z),b=top(z+2),y0=-2
-      const X=E+.05
-      pos.push(X,y0,z+2, X,a,z, X,y0,z, X,y0,z+2, X,b,z+2, X,a,z)
-      pos.push(X,a,z, X+e,b,z+2, X+e,a,z, X,a,z, X,b,z+2, X+e,b,z+2)
+    // Run a continuous rocky slope from the safety barriers to the
+    // original hillside. Both fans share the diagonal at the corner.
+    const pos=[]
+    function slope(east,start,end){
+      const point=(t,i)=>{
+        const f=i/5,offset=f*SLOPE
+        const corner=Math.max(0,1-(end-t)/36)
+        const across=t+offset*corner
+        const x=east?E+offset:across,z=east?across:L+offset
+        const height=Math.max(.04,padFrame.terrainAbove(x,z)+.45)
+        const rise=height*(f+.14*Math.sin(Math.PI*f)*Math.sin(x*.58+z*.24))
+        return [x,rise,z]
+      }
+      for(let t=start;t<end;t+=3){
+        const u=Math.min(t+3,end)
+        for(let i=0;i<5;i++){
+          const a=point(t,i),b=point(u,i),c=point(u,i+1),d=point(t,i+1)
+          if(east)pos.push(...a,...b,...c,...a,...c,...d)
+          else pos.push(...a,...c,...b,...a,...d,...c)
+        }
+      }
     }
-    // South wall: also follows the ground behind it, so no strip of cut land shows.
-    const south=x=>Math.max(.05,padFrame.terrainAbove(x,L+3)+.6),y0=-base-2
-    for(let x=-W-e;x<E+e;x+=2){
-      const a=south(x),b=south(x+2)
-      const Z=L+.05
-      pos.push(x+2,y0,Z, x,y0,Z, x,a,Z, x+2,y0,Z, x,a,Z, x+2,b,Z)
-      pos.push(x,a,Z, x,a,Z+e, x+2,b,Z+e, x,a,Z, x+2,b,Z+e, x+2,b,Z)
-    }
-    // Floodlight masts along the long sides, heads facing the pad.
-    // The hill and south walls are cut faces in the road's own rock shader,
-    // in world space, so they read as the original cuttings beside the road.
-    this.cut=this.rockFace(pos,this.materials.hill)
+    slope(true,-L-e,L)
+    slope(false,-W-e,E)
+    // Share light uniforms, but keep the replacement slope outside the
+    // shader patch that clips the original terrain under the pad.
+    const hill=this.materials.hill.clone()
+    hill.uniforms=this.materials.hill.uniforms
+    this.cut=this.rockFace(pos,hill)
     const parts=[boxes(list)]
     const mast=(x,z,face)=>{
       parts.push(toned(new T.CylinderGeometry(.16,.24,14,8).translate(x,7,z),concrete))

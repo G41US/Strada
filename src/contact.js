@@ -1,7 +1,8 @@
+import {railKind} from './rails.js'
 import {lineup} from './motor.js'
 import {setup} from './chassis.js'
 import {impactRide} from './ride.js'
-import {LENGTH,RAIL,PAVE,heading,curve,roadPoint,blend,bridges,tunnels,clamp,smooth} from './route.js'
+import {LENGTH,RAIL,PAVE,heading,curve,roadPoint,blend,ranges,towns,bridges,tunnels,clamp,smooth} from './route.js'
 
 const {sin,cos,hypot,abs,max,min,sign,PI}=Math
 export const WRECK_DELTA_V=15
@@ -34,7 +35,7 @@ function move(a,x,y){
 }
 function faceContact(a,b){
   const shapeA=hulls[a.id].map(([x,y])=>[a.c*x-a.r*y,a.r*x+a.c*y])
-  const shapeB=hulls[b.id].map(([x,y])=>[b.c*x-b.r*y+b.x-a.x,b.r*x+b.c*y+b.y-a.y])
+  const shapeB=(b.hull??hulls[b.id]).map(([x,y])=>[b.c*x-b.r*y+b.x-a.x,b.r*x+b.c*y+b.y-a.y])
   let depth=Infinity,nx=0,ny=0,borderA=0,borderB=0
   // Separating axes of the two convex, non-rotationally symmetric bodies.
   for(const shape of [shapeA,shapeB]){
@@ -261,7 +262,29 @@ export function vehicleContact(player,traffic,isPlayer=true){
   if(hit)solve(a,b,hit,0)
 }
 
-export function roadWidth(d,side,rails){
+function streetContact(s){
+  const objects=s.roadObjects?.get(Math.floor(s.d/20))
+  if(!objects)return
+  for(const {d,l,half:h,depth:w} of objects){
+    if(abs(d-s.d)>h+3.4||abs(l-s.l)>w+3)continue
+    const p=roadPoint(d,l),angle=heading(d),a=proxy(s,true)
+    const hit=faceContact(a,{x:-p.z,y:p.x,c:cos(angle),r:sin(angle),
+      hull:[[h,-w],[h,w],[-h,w],[-h,-w]]})
+    if(hit)solve(a,null,hit,sign(l),null,d)
+  }
+}
+export function roadWidth(d,side,rails,free=false){
+  const town=free&&ranges(d,towns)
+  if(town&&!railKind(d,side)&&!ranges(d,tunnels,7)&&!ranges(d,bridges,6)){
+    const width=roadWidth(d,side,rails)
+    return width+(10.65-width)*smooth(0,8,min(d-town[0],town[1]-d))
+  }
+  // Beyond the raised right kerb the cut rises into rock. Leave room
+  // for tyres to mount the kerb wherever there is no steel or creek rail.
+  if(free&&side>0&&!town&&!ranges(d,tunnels,8)&&!ranges(d,bridges,8)&&!railKind(d,side)){
+    const margin=(railKind(d-2,side)||railKind(d+2,side)) ? .34:1
+    return PAVE+.135+margin*1.05
+  }
   const deck=blend(d,bridges,6)
   const tunnel=blend(d,tunnels,7)
   const ordinary=side<0?RAIL-.033:PAVE+.135
@@ -270,7 +293,9 @@ export function roadWidth(d,side,rails){
 export function barrierContact(s,isPlayer=true,rails=s.rails){
   const side=s.l<0?-1:1
   if(abs(s.l)<1.747)return
-  const width=roadWidth(s.d,side,rails)
+  const free=isPlayer&&s.openRoad
+  if(free)streetContact(s)
+  const width=roadWidth(s.d,side,rails,free)
   const id=isPlayer?s.carId:s.id
   const v=s.yaw+(!isPlayer&&s.sign<0?PI:0),c=cos(v),r=sin(v)
   const upright=lineup[id].edge*abs(c)
@@ -281,7 +306,7 @@ export function barrierContact(s,isPlayer=true,rails=s.rails){
   let extent=-Infinity,px=0,py=0,count=0
   for(const [x,y] of hulls[id]){
     const f=c*x-r*y,l=r*x+c*y
-    const gap=side*(l-.5*arc*f*f)+width-roadWidth(s.d+f*scale,side,rails)
+    const gap=side*(l-.5*arc*f*f)+width-roadWidth(s.d+f*scale,side,rails,free)
     if(gap>extent+.019)count=px=py=0
     if(gap>=extent-.019){
       px+=f;py+=l;count++
@@ -296,7 +321,7 @@ export function barrierContact(s,isPlayer=true,rails=s.rails){
   // At a bridge approach the curb tapers into the lane. Include its
   // slope in the contact normal, so the nose meets the taper first.
   const along=s.d+f*scale
-  const slope=(roadWidth(along+.5,side,rails)-roadWidth(along-.5,side,rails))*scale
+  const slope=(roadWidth(along+.5,side,rails,free)-roadWidth(along-.5,side,rails,free))*scale
   const at=heading(along)+side*Math.atan(slope)
   const nx=-sin(at)*side,ny=cos(at)*side
   solve(a,null,{nx,ny,depth:depth/hypot(1,slope),x:dx*f-dy*l,y:dy*f+dx*l},side,rails,along)

@@ -15,6 +15,9 @@ attribute vec4 anim;      // first frame row, frame count, period (s), phase
 uniform sampler2D vatPos,vatNrm;
 uniform vec4 vatSize;     // texture width, height, rows per frame, unused
 uniform float peopleTime;
+#ifndef PLAYER_POSE
+attribute vec2 tumble;
+#endif
 #ifdef PLAYER_POSE
 uniform vec2 boarding;
 attribute vec3 posed,posedN;
@@ -29,6 +32,9 @@ vec2 vatUV(float frame){
 }
 void main(){
   float f=fract(peopleTime/anim.z+anim.w)*anim.y;
+  #ifndef PLAYER_POSE
+  f*=1.-tumble.x;
+  #endif
   float f0=floor(f),f1=mod(f0+1.,anim.y),a=f-f0;
   vec3 p=mix(texture2D(vatPos,vatUV(anim.x+f0)).xyz,texture2D(vatPos,vatUV(anim.x+f1)).xyz,a);
   vec3 n=mix(texture2D(vatNrm,vatUV(anim.x+f0)).xyz,texture2D(vatNrm,vatUV(anim.x+f1)).xyz,a)*2.-1.;
@@ -55,6 +61,18 @@ void main(){
     float upperWeight=max(trunk,smoothstep(.17,.25,abs(p.x))*smoothstep(.65,.8,y));
     p.yz=mix(p.yz,mix(leg,upper,upperWeight),smoothstep(.06,.16,y));
     n.yz=mix(swivel(mix(shin,thigh,smoothstep(.43,.57,y)))*n.yz,lean*n.yz,upperWeight);
+  }
+  #else
+  // Local +Z points upward as the body rolls onto its back. Flex the
+  // knees and spread the arms independently of the root rotation.
+  if(tumble.x>0.){
+    float side=sign(p.x),y=p.y;
+    float arm=smoothstep(.16,.26,abs(p.x))*smoothstep(.64,.91,y)*(1.-smoothstep(1.24,1.46,y));
+    float knee=max(0.,1.-abs(y-.48)*2.25);
+    float spread=tumble.x*(.38+side*tumble.y)*arm;
+    p.x+=side*(spread+.13*tumble.x*(1.-smoothstep(.1,.86,y)));
+    p.y+=.51*spread;
+    p.z+=tumble.x*(knee*(.32+side*.11)+arm*.18+.1*smoothstep(1.36,1.68,y));
   }
   #endif
   #ifdef USE_INSTANCING
@@ -116,6 +134,29 @@ export async function loadPeople(){
 }
 
 // Pedestrians walking pavement lanes in both directions, a few standing.
+// Sweep the car through the last render interval. A change of zone or
+// recovery teleport must never create a hit across the intervening streets.
+export function pedestrianImpact(car,prev,x,z,dt){
+  if(!car||car.walker||dt<=0)return
+  const c=Math.cos(car.yaw),s=Math.sin(car.yaw)
+  const vx=car.vel*s+car.sideVel*c,vz=-car.vel*c+car.sideVel*s
+  const speed=Math.hypot(vx,vz)
+  if(speed<.8)return
+  const dx=car.x-x,dz=car.z-z
+  let mx=prev?car.x-prev.x:0,mz=prev?car.z-prev.z:0
+  if(Math.hypot(mx,mz)>speed*dt*1.6+.65)mx=mz=0
+  let lo=0,hi=1
+  function sweep(offset,travel,min,max){
+    if(Math.abs(travel)<1e-6)return offset>=min&&offset<=max
+    const a=(offset-min)/travel,b=(offset-max)/travel
+    lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b))
+    return lo<=hi
+  }
+  if(!sweep(dx*c+dz*s,mx*c+mz*s,-1.09,1.09)||
+     !sweep(dx*s-dz*c,mx*s-mz*c,-(car.cfg?.nose??2.1)-.18,(car.cfg?.tail??2.1)+.18))return
+  return {t:0,dx:vx/speed,dz:vz/speed,speed:Math.min(speed,22)}
+}
+
 export class Crowd{
   constructor(u,data,extra,lanes,count=120){
     this.root=new T.Group();this.root.name='Crowd'
@@ -143,12 +184,14 @@ export class Crowd{
       }
       mesh.geometry=m.geometry.clone()
       mesh.geometry.setAttribute('anim',new T.InstancedBufferAttribute(anim,4))
+      mesh.geometry.setAttribute('tumble',new T.InstancedBufferAttribute(new Float32Array(Math.max(1,n)*2),2))
       mesh.frustumCulled=false
       mesh.count=n
       this.root.add(mesh)
       return mesh
     })
     this.m=new T.Matrix4();this.q=new T.Quaternion();this.v=new T.Vector3();this.one=new T.Vector3(1,1,1);this.up=new T.Vector3(0,1,0)
+    this.tip=new T.Quaternion();this.axis=new T.Vector3(1,0,0)
     this.update(0)
   }
   inReach(a,p,reach){
@@ -168,14 +211,14 @@ export class Crowd{
     const mesh=this.meshes[a.model],c=this.models[a.model].clips[idle?'idle':'walk'],attr=mesh.geometry.attributes.anim
     attr.array.set([c.start,c.frames,idle?c.period:c.period*1.36/a.speed,a.phase],a.slot*4);attr.needsUpdate=true
   }
-  update(dt,time=0,player=null,reach=0){
+  update(dt,time=0,player=null,reach=0,car=null){
     const {m,q,v,one,up}=this
     for(const a of this.agents){
       // A big town keeps its walkers around the player: one that falls out
       // of reach steps onto a pavement near them instead.
-      if(reach&&player&&a.lane.signal==null&&!this.inReach(a,player,reach))this.move(a,player,reach)
+      if(!a.fall&&reach&&player&&a.lane.signal==null&&!this.inReach(a,player,reach))this.move(a,player,reach)
       const L=a.lane
-      if(L.signal!=null){
+      if(!a.fall&&L.signal!=null){
         // Zebra walkers: wait at the kerb, cross on the walk man, turn round.
         if(a.wait==null){a.wait=true;a.speed=1.45;this.clip(a,true)}
         if(a.wait&&walkGo(L.signal,time)&&walkGo(L.signal,time-a.phase*1.5)){a.wait=false;this.clip(a,false)}
@@ -183,7 +226,7 @@ export class Crowd{
           a.t+=a.dir*a.speed*dt/L.length
           if(a.t>=1||a.t<=0){a.t=a.t>=1?1:0;a.dir=-a.dir;a.wait=true;this.clip(a,true)}
         }
-      }else if(!a.idle){
+      }else if(!a.fall&&!a.idle){
         a.t+=a.dir*a.speed*dt/L.length
         if(a.t>1){a.t=1;a.dir=-1}else if(a.t<0){a.t=0;a.dir=1}
       }
@@ -195,9 +238,33 @@ export class Crowd{
       const edge=Math.min(a.t,1-a.t)*L.length
       const y=L.kerb?L.kerb*Math.max(0,Math.min(1,(.8-edge)/.4)):L.y
       q.setFromAxisAngle(up,yaw);v.set(x,y,z)
+      if(!a.fall&&car){
+        a.fall=pedestrianImpact(car,this.previous,x,z,dt)
+        if(a.fall)this.clip(a,true)
+      }
+      if(a.fall){
+        const f=a.fall
+        f.t+=dt
+        const blocked=car&&Math.hypot(car.x-x,car.z-z)<2.8
+        if(blocked)f.t=Math.min(f.t,2)
+        const t=f.t,span=.52-.009*f.speed
+        const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u)
+        const upAgain=ease((t-2)/1.36),down=ease(t/span)*(1-upAgain)
+        const flight=Math.min(1,t/span),bounce=Math.max(0,t-span)
+        const lift=(.12+.018*f.speed)*4*flight*(1-flight)+.1*Math.abs(Math.sin(18*bounce))*Math.exp(-7*bounce)
+        const travel=(.65+.1*f.speed)*(1-Math.exp(-5*t))*(1-upAgain)
+        v.set(x+travel*f.dx,y+lift+.21*down,z+travel*f.dz)
+        const turn=Math.atan2(-f.dx,-f.dz)-yaw
+        q.setFromAxisAngle(up,yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*ease(t/.18)*(1-upAgain))
+        q.multiply(this.tip.setFromAxisAngle(this.axis,-1.54*down))
+        const attr=this.meshes[a.model].geometry.attributes.tumble
+        attr.setXY(a.slot,down,.26*Math.sin(13*t+a.phase)*Math.exp(-2*t));attr.needsUpdate=true
+        if(upAgain===1){a.fall=null;this.clip(a,a.idle||a.wait)}
+      }
       m.compose(v,q,one)
       this.meshes[a.model].setMatrixAt(a.slot,m)
     }
+    this.previous=car?{x:car.x,z:car.z}:null
     for(const mesh of this.meshes)mesh.instanceMatrix.needsUpdate=true
   }
 }

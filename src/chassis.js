@@ -150,7 +150,7 @@ export function resetChassis(s){
     vel:0,sideVel:0,lat:0,yaw:0,rot:0,steer:0,slide:0,angle:0,wheel:0,
     gear:1,rpm:934,shift:0,shiftLength:0,request:0,downshift:false,driveLoad:0,throttle:0,brake:0,hand:0,reverseHold:0,
     brakeLight:0,reverseLight:0,frontWheel:0,rearWheel:0,
-    groundRate:0,pitch:0,roll:0,heave:0,shake:0,slip:0,camYaw:0,camRoll:0,lamps:0,
+    y:0,groundRate:0,pitch:0,roll:0,heave:0,shake:0,slip:0,camYaw:0,camRoll:0,lamps:0,
     ax:0,ay:0,normalG:1,abs:0,tcs:0,pitchRate:0,rollRate:0,heaveRate:0,
     scrape:0,grinding:0,damage:0,bodyWear:0,alignment:0,hitTimer:0,contact:null,wrecked:false,wreckTime:0,incident:null,
     curb:0,steerDemand:0,frontSlip:0,rearSlip:0,slipRatio:0,
@@ -221,7 +221,9 @@ export function stepChassis(s,input,dt){
   // street axis, the way it follows the mountain road's own heading.
   const street=course-(flat?s.city?.roadHeading?.(s.x,s.z)??0:0)
   const grid=street-Math.round(street/(Math.PI/2))*(Math.PI/2)
-  const aimAssist=reverse?0:flat?(tour&&!s.drift&&abs(grid)<.32?-straighten*.6*grid:0):(rFeed-straighten*headingError)
+  const free=s.openRoad&&!flat&&!auto
+  const aid=free?(1-smooth(.12,.7,abs(s.angle)))*(1-smooth(.18,.46,abs(headingError))):1
+  const aimAssist=reverse?0:flat?(tour&&!s.drift&&abs(grid)<.32?-straighten*.6*grid:0):aid*(rFeed-straighten*headingError)
   // After driving off the pad the road's steering aid and stability control
   // fade in over 1.5 s instead of switching on in one step.
   const ease=s.ease=Math.min(1,(s.ease??1)+dt/1.5)
@@ -232,7 +234,8 @@ export function stepChassis(s,input,dt){
   const kinematic=atan(cfg.wb*target/max(.61,speed))*dir
   const slipComp=target*speed*.00176*dir
   const rateComp=clamp((target-r)*.098*dir,-.104,.104)
-  const manual=s.angle*cfg.lock
+  const steeringLock=free?mix(.91,cfg.lock,smooth(4,11,speed)):cfg.lock
+  const manual=s.angle*steeringLock
   // On the drift pad the rack is direct (no yaw-rate steering aid) with a
   // wider drift lock and full lock available once sliding. Caster adds only
   // a light self-centring pull: the driver does the counter-steer.
@@ -242,7 +245,7 @@ export function stepChassis(s,input,dt){
     mix(kinematic+slipComp+rateComp,manual,low)
   // The driver can oppose a damaged rack. A fresh tie-rod strike reaches
   // the wheels even when the wreck has no steering input.
-  s.steerDemand=clamp((s.wrecked?0:desired)+ride.rack,-(s.drift?driftLock:cfg.lock),s.drift?driftLock:cfg.lock)
+  s.steerDemand=clamp((s.wrecked?0:desired)+ride.rack,-(s.drift?driftLock:steeringLock),s.drift?driftLock:steeringLock)
   s.steer=damp(s.steer,s.steerDemand,19.5,dt)
   const sd=sin(s.steer),cd=cos(s.steer)
   const fwdFront=u*cd+(v+a*r)*sd
@@ -306,7 +309,7 @@ export function stepChassis(s,input,dt){
   // Measured from the way the car is travelling, so a car driven back
   // down the route (out of Porto Sera) is not turned round to face the finish.
   const yawAway=along<0?s.yaw-sign(s.yaw)*Math.PI:s.yaw
-  const arrest=flat?0:smooth(maxSpin*.561,maxSpin,abs(yawAway))*smooth(.2,3,speed)
+  const arrest=flat||free?0:smooth(maxSpin*.561,maxSpin,abs(yawAway))*smooth(.2,3,speed)
   let nextR=clamp(r+(yawAcc-sign(yawAway)*arrest*14)*dt,-3.15,3.15)
   // Integrate momentum in the original frame, then rotate it into the
   // new body frame. An Euler approximation to the rotation added kinetic
@@ -344,6 +347,7 @@ export function stepChassis(s,input,dt){
   s.l+=s.lat*dt
   if(s.d===0&&s.vel<0)s.vel=0
   s.yaw+=.5*(r+s.rot)*dt-(flat?0:heading(s.d)-rRoad)
+  if(free)s.yaw=atan2(sin(s.yaw),cos(s.yaw))
   // Net acceleration loads the suspension. A parked car stays level.
   s.ax=damp(s.ax,clamp((forward-u)/dt,-17,13),13,dt)
   s.ay=damp(s.ay,clamp((right-v)/dt,-23,23),11,dt)
@@ -389,8 +393,8 @@ export function suspension(s,dt){
   const wingG=ride.wingDownN/(s.car.weight*GRAVITY)
   // Move the sprung body towards the plane supported by the four tyres.
   // Keep the hubs on the sampled surface while the body catches up.
-  if(s.flat&&!s.drift){
-    spring(s,'y','groundRate',ride.ground,322,11,rate,dt,-.022,.175)
+  if((s.flat||s.openRoad)&&!s.drift){
+    spring(s,'y','groundRate',ride.ground,322,11,rate,dt,-.022,s.flat ? .175:.36)
     for(const w of ride.wheels)w.lift=w.kerb-s.y
   }
   const pitch=clamp(s.ax*(cfg.height*.00621)+ride.pitch+.015*wingG,-.048,.033)+ride.groundPitch
