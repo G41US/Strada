@@ -45,3 +45,27 @@ The procedural geometry was authored for Strada with ChatGPT assistance. The con
 Hotel lettering uses **Liberation Serif Regular** from [Liberation Fonts](https://github.com/liberationfonts), identified as SIL Open Font License 1.1 in the installed font package. The scenes store the signs as meshes. No font file is bundled. For a procedural rebuild set `STRADA_SERIF` to the full path of `LiberationSerif-Regular.ttf`. The Linux default is `/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf`. The reference font SHA-256 is `9caef765d2e891c10dd73658894f01e660fe0c1c83e0bda7d6edf561d8f623d4`.
 
 See the existing [project license](../../LICENSE) and [Three.js notice](../../THREE-LICENSE.txt). This record covers only the four assets listed here. It makes no claim about the origin of unrelated game assets or separate character studies.
+
+## Street buildings (preview, not yet used by the game)
+
+Five original street buildings made the same way as Hotel Stella: Python generators build editable Blender scenes in metres, [export_buildings.py](export_buildings.py) bakes material colours into vertex colours, and [pack-buildings.mjs](pack-buildings.mjs) writes the SER1 near and distance meshes read by `villages.js`. Previews are in [previews/](previews/contact-sheet.jpg).
+
+| Building | Footprint | Height | Near | Distance | Runtime file |
+| --- | --- | --- | --- | --- | --- |
+| [Palazzo Moretti](previews/PalazzoMoretti.jpg) — corner palazzo, rusticated shop base, balustraded piano nobile, hip roof | 22 × 18 m | 5 storeys | 38,362 tris (2 meshes) | 1,266 tris | `runtime/PalazzoMoretti.bin` |
+| [Casa Liberty](previews/CasaLiberty.jpg) — Art Nouveau block, canted bay window, café floor, zinc mansard with dormers | 16 × 14 m | 6 + attic | 35,723 tris | 1,688 tris | `runtime/CasaLiberty.bin` |
+| [Case Marinare](previews/CaseMarinare.jpg) — four fishermen's houses, own colours and heights, bakery, fishmonger, bar | 22 × 11 m | 3–4 storeys | 14,812 tris | 786 tris | `runtime/CaseMarinare.bin` |
+| [Condominio Aurora](previews/CondominioAurora.jpg) — 1960s block, continuous balconies, roller blinds, supermarket and bank | 24 × 15 m | 8 storeys | 40,934 tris (2 meshes) | 1,244 tris | `runtime/CondominioAurora.bin` |
+| [Palazzina Belvedere](previews/PalazzinaBelvedere.jpg) — corner house with arched osteria, pergola and top-floor loggia | 16 × 14 m | 3 + loggia | 16,338 tris | 588 tris | `runtime/PalazzinaBelvedere.bin` |
+
+Sources: [kit.py](kit.py) (walls with real openings, windows, shutters, roller blinds, doors, storefronts, awnings, balconies, roofs; every piece also has a distance version) and [buildings.py](buildings.py) (the five designs). Dimensions: 3.0–3.4 m storeys, 4.2–4.6 m shop floors, 0.9 m sills, 1.05 m guard rails, 0.5–1.45 m balcony depths. Footprints are centred on the origin with the main front facing Blender −Y.
+
+```sh
+python art/porto-sera/buildings.py -- SCENES            # near scenes
+python art/porto-sera/buildings.py -- SCENES --far      # distance scenes
+python art/porto-sera/export_buildings.py -- SCENES STAGE
+node art/porto-sera/pack-buildings.mjs STAGE OUT PalazzoMoretti CasaLiberty CaseMarinare CondominioAurora PalazzinaBelvedere
+python art/porto-sera/render.py -- SCENES PREVIEWS      # Cycles previews
+```
+
+Built with Blender 4.3.0 (the `bpy` module) and NumPy 1.26. A level over one 16-bit mesh is split into parts (`Name0`, `Name1`; distance `Name0.far`). Shop lettering uses Liberation Sans Bold and Liberation Serif Regular (SIL Open Font License 1.1), stored in the scenes as meshes; set `STRADA_SANS` / `STRADA_SERIF` for a fresh build. Shop names are generic Italian words. All geometry is generated from coordinates in these scripts; no outside models or textures are used.
