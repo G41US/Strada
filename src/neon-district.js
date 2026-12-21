@@ -1,28 +1,22 @@
-// Kabukichō-9, a neon district at night, on a platform out on the lake west
-// of the start line. It is a free-roam zone like Porto Sera: one avenue with
-// two cross streets and a back alley, tall blocks dressed with the Neon Kaido
-// signage, people on the pavements, reached from the Route menu.
+// Kabukichō-9 lies beyond the northern expressway in Porto Sera.
 import {ROAD,LANE_WIDTH,PARKING,CURB,laneOffset} from './city-map.js'
 import {cityFleetSize} from './serie.js'
 import {nightRepairs} from './city-repairs.js'
-import {padFrame} from './drift-pad.js'
-import {entering} from './zone-tunnel.js'
+import {cityFrame} from './city-link.js'
+import {boreLength,boreContact} from './zone-tunnel.js'
+import {HALF,BLOCKS,line} from './city-map.js'
 
-// Local frame: x east, z south, y up from the platform; the pad's axes,
-// shifted 600 m out over the lake.
-const SHIFT=-600
-const [ox,oz]=padFrame.toWorld(SHIFT,0)
-const [, , c, s]=padFrame.clip
-const toWorld=(x,z)=>padFrame.toWorld(x+SHIFT,z)
-const toLocal=(wx,wz)=>{const [x,z]=padFrame.toLocal(wx,wz);return [x-SHIFT,z]}
 export const HALF_X=140,HALF_Z=228
+export const END=212, TUNNEL={x:0,wall:END,f:-1}
+export const offsetX=line(BLOCKS),offsetZ=-HALF-boreLength-END
+const toWorld=(x,z)=>cityFrame.toWorld(x+offsetX,z+offsetZ)
+const toLocal=(wx,wz)=>{const [x,z]=cityFrame.toLocal(wx,wz);return [x-offsetX,z-offsetZ]}
 export const neonFrame={
-  name:'neon',heading:padFrame.heading,base:padFrame.base,d:padFrame.d,toWorld,toLocal,
-  clip:[ox,oz,c,s],bounds:[-HALF_X,HALF_X,-HALF_Z,HALF_Z],
-  fromRoad:(d,l,yaw)=>{const p=padFrame.fromRoad(d,l,yaw);return {...p,x:p.x-SHIFT}},
-  toRoad:(x,z,yaw)=>padFrame.toRoad(x+SHIFT,z,yaw),
-  terrainAbove:()=>-70,
-  night:true
+  name:'neon',heading:cityFrame.heading,base:cityFrame.base,d:cityFrame.d,toWorld,toLocal,
+  clip:[...toWorld(0,0),...cityFrame.clip.slice(2)],bounds:[-HALF_X,HALF_X,-HALF_Z,HALF_Z],
+  fromRoad:(d,l,yaw)=>{const p=cityFrame.fromRoad(d,l,yaw);return {...p,x:p.x-offsetX,z:p.z-offsetZ}},
+  toRoad:(x,z,yaw)=>cityFrame.toRoad(x+offsetX,z+offsetZ,yaw),
+  terrainAbove:()=>-70,night:true
 }
 
 // Street plan (metres). Avenue along z, cross streets along x, one alley.
@@ -34,8 +28,7 @@ export const FIRST=4.5,STOREY=3.3
 export const storeys=h=>Math.max(1,Math.floor((h-FIRST-1)/STOREY))
 export const CROSS=[-70,70],CROSS_HALF=AVE,CROSS_WALK=WALK
 export const ALLEY={z:0,half:2.4,x0:-70,x1:-AVE-WALK}
-export const END=212,FRONT=AVE+WALK,DEPTH=27,SIDE=132
-export const TUNNEL={x:0,wall:END,f:-1}
+export const FRONT=AVE+WALK,DEPTH=27,SIDE=132
 
 function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
@@ -107,7 +100,7 @@ export function buildDistrict(){
   row('x',ALLEY.x0,-FRONT-DEPTH,ALLEY.z+ALLEY.half,14,1)
   // Close the ends: tall blocks across the avenue, the cross streets and the alley.
   buildings.push({x0:-FRONT-DEPTH,x1:FRONT+DEPTH,z0:-END-20,z1:-END,h:62,axis:'x',face:1,tile:4,shop:0,seed:1,end:true})
-  buildings.push({x0:-FRONT-DEPTH,x1:FRONT+DEPTH,z0:END,z1:END+20,h:58,axis:'x',face:-1,tile:1,shop:2,seed:2,end:true})
+  buildings.push({x0:-FRONT-DEPTH,x1:FRONT+DEPTH,z0:END,z1:END+20,arch:true,h:58,axis:'x',face:-1,tile:1,shop:2,seed:2,end:true})
   for(const z of CROSS){
     buildings.push({x0:SIDE,x1:SIDE+16,z0:z-CROSS_HALF-CROSS_WALK,z1:z+CROSS_HALF+CROSS_WALK,h:40,axis:'z',face:-1,tile:5,shop:3,seed:z,end:true})
     buildings.push({x0:-SIDE-16,x1:-SIDE,z0:z-CROSS_HALF-CROSS_WALK,z1:z+CROSS_HALF+CROSS_WALK,h:36,axis:'z',face:1,tile:2,shop:4,seed:z+1,end:true})
@@ -229,8 +222,10 @@ export function neonMap(D){
     if(x<-HALF_X+r)test(-HALF_X,z,1,0,-HALF_X+r-x)
     if(x>HALF_X-r)test(HALF_X,z,-1,0,x-HALF_X+r)
     if(z<-HALF_Z+r)test(x,-HALF_Z,0,1,-HALF_Z+r-z)
-    if(z>HALF_Z-r)test(x,HALF_Z,0,-1,z-HALF_Z+r)
+    const tunnel=boreContact(TUNNEL,x,z,r,test)
+    if(!tunnel&&z>HALF_Z-r)test(x,HALF_Z,0,-1,z-HALF_Z+r)
     for(const b of buildings){
+      if(b.arch&&tunnel)continue
       if(x<b.x0-r||x>b.x1+r||z<b.z0-r||z>b.z1+r)continue
       const cx=Math.max(b.x0,Math.min(x,b.x1)),cz=Math.max(b.z0,Math.min(z,b.z1))
       let dx=x-cx,dz=z-cz,d=Math.hypot(dx,dz)
@@ -258,6 +253,5 @@ export function neonMap(D){
   map.near=()=>{}
   // The expressway tunnel to Porto Sera, under the south end building.
   map.tunnel=TUNNEL
-  map.link=(x,z)=>entering(map.tunnel,x,z)?'city':null
   return map
 }

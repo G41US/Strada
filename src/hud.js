@@ -75,7 +75,7 @@ export class HUD{
       `+touchLayout()
     this.chart=new Chart()
     this.drawMap=compass($('map'),this.chart)
-    this.drawZone=zoneCompass($('map'))
+    this.drawZone=zoneCompass($('map'),this.chart)
     this.redline=7850
     this.showTime=0;this.nextMap=0
     this.announce=''
@@ -139,9 +139,10 @@ export class HUD{
       // Keep a tappable map in free drive, including cockpit view.
       this.route=s.openRoad?routeTo(s,this.target):null
       this.mapFrame.disabled=!s.openRoad
+      this.mapFrame.classList.toggle("available",s.openRoad)
       const onDash=!s.openRoad&&!s.walker&&!this.dialVisible&&s.carId!==2&&this.wideCabin.matches
       if(this.mapFrame.hidden!==onDash)this.mapFrame.hidden=onDash
-      if(!this.compact&&!onDash)s.city?.plan?this.drawZone(s,this.route):this.drawMap(s,dest,this.route)
+      if((!this.compact||s.openRoad)&&!onDash)s.city?.plan?this.drawZone(s,this.route):this.drawMap(s,dest,this.route)
       if(this.route)this.cue=guidance(s,this.route,m=>lengthLabel(m,this.imperial))
       this.nextMap=now+48
       text($('remain'),lengthLabel(dest-s.d,this.imperial))

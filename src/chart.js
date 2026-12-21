@@ -52,7 +52,7 @@ export function cartography(index){
 const trace=(path,points)=>{
   for(let k=0;k<points.length;k+=2)path.lineTo(points[k],points[k+1])
 }
-function chartPaths(data){
+export function chartPaths(data){
   const contour=new Path2D(),creek=new Path2D()
   for(let i=0;i<data.relief.length;i+=4){
     contour.moveTo(data.relief[i],data.relief[i+1])
@@ -69,6 +69,7 @@ export class Chart{
   tiles=new Map()
   structures=[]
   attach(game){
+    this.game=game
     this.structures=[]
     for(const {d,l,depth,width} of game.villages?.plots??[]){
       const front=roadPoint(d,l)

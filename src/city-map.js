@@ -4,7 +4,7 @@ import {approach,harbourContacts,placeName} from './san-lupo.js'
 // -Z north (the physics forward axis at zero yaw). Everything here is
 // deterministic, so the scene, collision and minimap always agree.
 import {cityFleetSize} from './serie.js'
-import {entering} from './zone-tunnel.js'
+import {boreContact} from './zone-tunnel.js'
 import {random} from './route.js'
 import {streetRepairs} from './city-repairs.js'
 import {widths} from './villages.js'
@@ -134,14 +134,13 @@ export function buildCity(seed=77){
   city.collide=(x,z,r,out)=>collide(city,x,z,r,out)
   // The expressway tunnel to Kabukichō-9, at the north end of the eastern avenue.
   city.tunnel={x:line(BLOCKS),wall:-HALF,f:1}
-  city.link=(x,z)=>entering(city.tunnel,x,z)?'neon':null
   // Back out through the gate onto the coast road, 1.5 m short of where
   // the road hands over to the city, so the car is not sent straight back.
   city.exit=(x,z)=>z>HALF-.9&&Math.abs(x-line(BLOCKS))<ROAD/2+1
   city.onWalk=(x,z)=>onWalk(city,x,z)
   city.kerbHeight=kerbHeight
   city.roadGrade=roadGrade
-  city.roadHeading=roadHeading
+  city.roadHeading=(x,z)=>x>0?0:roadHeading(x,z)
   city.near=(x,z)=>nearParked(city,x,z)
   return city
 }
@@ -241,8 +240,9 @@ export function collide(city,x,z,r,out={}){
   const edge=HALF-1
   if(z>=-edge&&x<-edge+r)test(-edge,z,1,0,-edge+r-x)
   if(z>=-edge&&x>edge-r)test(edge,z,-1,0,x-edge+r)
-  if(z<-edge+r){
-    if(z> -HALF-10&&Math.abs(x-approach)>=6)test(x,-edge,0,1,-edge+r-z)
+  if(z<-edge+1+r){
+    const tunnel=boreContact(city.tunnel,x,z,r,test)
+    if(!tunnel&&z> -HALF-10&&Math.abs(x-approach)>=6)test(x,-edge,0,1,-edge+r-z)
     harbourContacts(x,z,r,test)
   }
   // The south edge stays open where the coast road arrives through the gate.

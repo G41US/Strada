@@ -5,6 +5,7 @@
 import {stepChassis,suspension,resetChassis,setup} from './chassis.js'
 import {mechanicalDamage} from './contact.js'
 import {clamp} from './route.js'
+import {followBore} from './zone-tunnel.js'
 import {CURB} from './city-map.js'
 import {moveWalker} from './on-foot.js'
 import {stepCones} from './road-cones.js'
@@ -42,6 +43,7 @@ function basis(s){
 export {toggleWalk} from './on-foot.js'
 export function walkTick(s,control,dt){
   moveWalker(s,control,dt,CURB)
+  followBore(s)
 }
 // Sample after the collision solver so a wall cannot push the car away
 // from a kerb while leaving a wheel perched on it for another frame.
@@ -75,6 +77,7 @@ export function cityTick(s,control,dt,step){
   const active=control.throttle||control.brake||control.hand||abs(control.turn)>.12
   s.time+=dt
   s.runTime+=dt
+  if(s.walker)return // The parked vehicle may be in the other district.
   s.idle=active?0:s.idle+dt
   s.hitCool=max(0,s.hitCool-dt)
   s.hitTimer=max(0,s.hitTimer-dt)
@@ -95,9 +98,7 @@ export function cityTick(s,control,dt,step){
     s.z-=dz;s.x+=dx
     s.odometer+=Math.hypot(dx,dz)
     s.d=s.frame.d;s.l=0
-    // Into the expressway tunnel: main.js carries the car to the other city.
-    const link=s.city.link?.(s.x,s.z)
-    if(link){s.event('zoneLink',link);return}
+    if(!s.walker)followBore(s)
     solids(s)
     if(s.city.repairs?.cones)stepCones(s,s.city.repairs.cones,s.cfg??setup[s.carId],h)
     if(!s.drift)pavement(s,h)

@@ -190,7 +190,7 @@ export class NeonWorld extends CityWorld{
     const scene=this.scenery(),mesh=new T.Mesh(scene,material)
     mesh.frustumCulled=false
     root.add(mesh)
-    if(typeof document!=='undefined')root.add(portalSign(TUNNEL,'Porto Sera','Expressway tunnel'))
+    if(typeof document!=='undefined')root.add(portalSign(TUNNEL,'Porto Sera','Galleria Sera   /   640 m'))
     const glow=new T.Mesh(this.glows(),new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:propVertex,fragmentShader:common+glowFrag,
       transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}))
     glow.frustumCulled=false;glow.renderOrder=5
@@ -338,7 +338,11 @@ export class NeonWorld extends CityWorld{
     // Buildings: facade walls, a shop front on the street face, roof parapet.
     for(const b of D.buildings){
       const tone=[b.tile,b.seed,0,1],roof=[.05,.05,.06,0]
-      B.box(b.x0,-.6,b.z0,b.x1,b.h,b.z1,tone,roof)
+      if(b.arch){
+        B.box(b.x0,-.6,b.z0,-8.5,b.h,b.z1,tone,roof)
+        B.box(8.5,-.6,b.z0,b.x1,b.h,b.z1,tone,roof)
+        B.box(-8.5,7.7,b.z0,8.5,b.h,b.z1,tone,roof)
+      }else B.box(b.x0,-.6,b.z0,b.x1,b.h,b.z1,tone,roof)
       if(b.end)continue
       this.facade(B,b)
       if(!this.touch&&b.h>29){
@@ -399,6 +403,7 @@ export class NeonWorld extends CityWorld{
     for(let a=0;a<Math.PI*2;a+=Math.PI/40){
       const rad=HALF_X+60+r()*240,w=18+r()*30,h=60+r()*170
       const cx=Math.cos(a)*rad*1.3,cz=Math.sin(a)*rad*1.6
+      if(cz>0&&Math.abs(cx)<w/2+12)continue
       if(Math.abs(cx)<HALF_X+20&&Math.abs(cz)<HALF_Z+20)continue
       B.box(cx-w/2,-40,cz-w/2,cx+w/2,h,cz+w/2,[Math.floor(r()*8),r()*90,0,1],[.03,.03,.04,0])
       B.box(cx-.6,h,cz-.6,cx+.6,h+1.2,cz+.6,[1,.1,.08,4])

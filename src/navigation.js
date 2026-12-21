@@ -1,4 +1,4 @@
-import {drawLeg} from './gps-ink.js'
+import {drawRoute,drawWorld,playerMark} from './world-map.js'
 import {clamp,roadPoint,heading,LENGTH,STAGE,CHUNK} from './route.js'
 
 const TAU=Math.PI*2
@@ -59,7 +59,8 @@ export function compass(canvas,chart){
     c.rotate(-a);c.scale(scale,scale);c.translate(-pos.x,-pos.z)
     c.strokeStyle='#11191ed6';c.lineWidth=7.6/scale;c.stroke(track)
     c.strokeStyle='#e7e8e2b6';c.lineWidth=4.88/scale;c.stroke(track)
-    if(gps)drawLeg(c,gps.legs[0],scale,gps.legs.length===1,{pos,angle:a,offset:25})
+    if(chart.game?.cityZone&&(d<760||d>23000))drawWorld(c,chart.game,scale,pos,650,null,false)
+    if(gps)drawRoute(c,gps,scale,{pos,angle:a,offset:25})
     c.restore()
     if(!gps){
       c.beginPath()
@@ -99,6 +100,10 @@ export function compass(canvas,chart){
     c.restore()
     c.beginPath();c.arc(100,100,95.46,0,TAU)
     c.lineWidth=1.01;c.strokeStyle=bezel;c.stroke()
+    compassRing(c,a)
+  }
+}
+function compassRing(c,a){
     c.save();c.translate(100,100);c.rotate(-a)
     c.beginPath()
     for(let i=1;i<16;i++){
@@ -114,39 +119,32 @@ export function compass(canvas,chart){
     c.fillStyle='#ffffff';c.font='600 10.1px "Segoe UI",Arial,sans-serif';c.textAlign='center'
     c.fillText('N',0,3.51)
     c.restore()
-  }
 }
-
-// Free-roam zones: a top-down plan of the zone turning around the player,
-// heading up, in the same round lens as the route map.
-export function zoneCompass(canvas){
+// Same rotating lens, chart, north tick and GPS projection as Passo Sera.
+export function zoneCompass(canvas,chart){
   const c=canvas.getContext('2d'),res=canvas.width/200
-  const plans=new Map()
-  const raster=plan=>{
-    const [x0,x1,z0,z1]=plan.bounds,cv=document.createElement('canvas')
-    cv.width=Math.ceil(x1-x0);cv.height=Math.ceil(z1-z0)
-    const g=cv.getContext('2d');g.translate(-x0,-z0);plan.draw(g)
-    return cv
-  }
   return (s,gps)=>{
-    const plan=s.city.plan
-    if(!plans.has(plan))plans.set(plan,raster(plan))
-    const img=plans.get(plan),p=s.walker??s,yaw=s.walker?.view??p.yaw,scale=.62
-    c.setTransform(res,0,0,res,0,0)
-    c.clearRect(0,0,200,200)
-    c.save()
-    c.beginPath();c.arc(100,100,95.2,0,TAU);c.clip()
-    c.fillStyle='#0d1418d0';c.fillRect(0,0,200,200)
-    c.translate(100,112);c.scale(scale,scale);c.rotate(-yaw);c.translate(-p.x,-p.z)
-    c.drawImage(img,plan.bounds[0],plan.bounds[2])
-    if(gps)drawLeg(c,gps.legs[0],scale,gps.legs.length===1,{pos:p,angle:yaw,offset:12})
-    if(s.walker){
-      const dx=s.x-p.x,dz=s.z-p.z,k=Math.min(1,124/Math.max(1,Math.hypot(dx,dz)))
-      c.beginPath();c.arc(p.x+dx*k,p.z+dz*k,7,0,TAU)
-      c.fillStyle=gold;c.fill();c.lineWidth=3;c.strokeStyle='#171b1f';c.stroke()
+    const p=playerMark(s),a=p.yaw,scale=s.walker?.79:.52-.13*clamp(Math.abs(s.vel)/52,0,1)
+    c.setTransform(res,0,0,res,0,0);c.clearRect(0,0,200,200)
+    c.save();c.beginPath();c.arc(100,100,95.2,0,TAU);c.clip()
+    c.fillStyle='#0d1821df';c.fillRect(0,0,200,200)
+    c.translate(100,114);c.rotate(-a);c.scale(scale,scale);c.translate(-p.x,-p.z)
+    drawWorld(c,chart.game,scale,p,310,chart)
+    drawRoute(c,gps,scale,{pos:p,angle:a,offset:14})
+    for(const t of s.city.movers??[]){
+      if(!t.vmax&&!s.drift)continue
+      const [x,z]=s.frame.toWorld(t.x,t.z)
+      if(Math.hypot(x-p.x,z-p.z)>280)continue
+      c.beginPath();c.arc(x,z,2.24/scale,0,TAU);c.fillStyle='#fafaf2';c.fill()
+      c.lineWidth=1.18/scale;c.strokeStyle='#10191e';c.stroke()
     }
-    c.restore()
-    c.save();c.translate(100,112);arrow(c);c.restore()
+    if(s.walker){
+      const [x,z]=s.frame.toWorld(s.x,s.z),dx=x-p.x,dz=z-p.z,k=Math.min(1,70/scale/Math.hypot(dx,dz))
+      c.beginPath();c.arc(p.x+dx*k,p.z+dz*k,5/scale,0,TAU)
+      c.fillStyle=gold;c.fill();c.lineWidth=2/scale;c.strokeStyle='#171b1f';c.stroke()
+    }
+    c.restore();c.save();c.translate(100,114);arrow(c);c.restore()
     c.beginPath();c.arc(100,100,95.46,0,TAU);c.lineWidth=1.01;c.strokeStyle='#fffdf47a';c.stroke()
+    compassRing(c,a)
   }
 }

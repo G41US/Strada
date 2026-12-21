@@ -1,19 +1,22 @@
-import {areaOf,position,roadLine,routeTo,waypoint} from './gps.js'
-import {drawLeg,stroke} from './gps-ink.js'
+import {areaOf,routeTo,waypoint} from './gps.js'
+import {drawWorld,worldPoint,playerMark,nearestPin,drawRoute,tunnelPoint} from './world-map.js'
 import {arrow} from './navigation.js'
 import {icon} from './icons.js'
 import {lengthLabel} from './hud.js'
 import {sections,roadPoint,clamp} from './route.js'
 import {town,approach,shore} from './san-lupo.js'
-import {GATE} from './city-link.js'
-import {line,BLOCKS} from './city-map.js'
+import {TUNNEL} from './neon-district.js'
+import {HALF} from './city-map.js'
 
-const names={pad:'Drift pad',road:'Passo Sera',city:'Porto Sera',neon:'Neon'}
+const names={all:'All',pad:'Drift pad',road:'Passo',city:'Porto',neon:'Neon'}
 const tools=[['plus','Zoom in'],['minus','Zoom out'],['view','Fit map'],['iris','Find me']]
 export function openGPS(menu){
-  const {root,app}=menu,{state:s,hud,game}=app,here=areaOf(s),player=position(s)
-  const plans={city:game.cityZone.map.plan,neon:game.neonZone.map.plan,pad:game.padZone.map.plan,
-    road:{bounds:[-100,280,roadPoint(GATE).z,0]}}
+  const {root,app}=menu,{state:s,hud,game}=app,here=areaOf(s),player=playerMark(s)
+  const bounds={
+    all:[-1050,500,-24950,275],city:[-1130,450,-24900,-22710],
+    pad:[-230,40,-130,245],neon:[-75,385,-24875,-24220],
+    road:[-300,450,-22880,110]
+  }
   root.innerHTML=`<section class="atlas" aria-label="GPS map">
     <header><b>GPS</b>${Object.entries(names).map(([id,name])=>`<button data-area="${id}">${name}</button>`).join('')}
     <button id="mapDone" aria-label="Close map">Done ${icon('check',18)}</button></header>
@@ -34,69 +37,81 @@ export function openGPS(menu){
   function reset(id,locate=false){
     area=id
     for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.area===id))
-    const [x0,x1,z0,z1]=plans[id].bounds
-    rot=w>h*1.32&&id!=='pad'?Math.PI/2:0
-    const a=w-124,b=h-36
-    fit=Math.min((rot?b:a)/(x1-x0),(rot?a:b)/(z1-z0))
-    scale=locate?Math.max(fit,Math.min(w,h)/260):fit
+    const [x0,x1,z0,z1]=bounds[id]
+    rot=w>h*1.32?Math.PI/2:0
+    const a=w-120,b=h-38
+    const fitBox=(dx,dz)=>Math.min((rot?b:a)/dx,(rot?a:b)/dz)
+    fit=fitBox(1550,25225)
+    scale=locate?Math.min(w,h)/510:fitBox(x1-x0,z1-z0)
     center=locate?{x:player.x,z:player.z}:{x:(x0+x1)/2,z:(z0+z1)/2}
     describe();draw()
   }
   function draw(){
     const ratio=canvas.width/w
-    matrix=new DOMMatrix().translate((w-40)/2,h/2).rotate(rot?90:0).scale(scale).translate(-center.x,-center.z)
+    matrix=new DOMMatrix().translate((w-46)/2,h/2).rotate(rot?90:0).scale(scale).translate(-center.x,-center.z)
     c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,w,h)
     c.save();c.transform(matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f)
-    if(area==='road'){
-      stroke(c,roadLine(),'#070e16',9/scale);stroke(c,roadLine(),'#a6b5bd',5/scale)
-    }else plans[area].draw(c)
-    const leg=route?.legs.find(l=>l.area===area)
-    if(leg)drawLeg(c,leg,scale,area===route.target.area)
+    drawWorld(c,game,scale,center,Math.hypot(w,h)*.56/scale,hud.chart)
+    drawRoute(c,route,scale)
     c.restore()
     c.font='600 12px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle'
     c.lineJoin='round';c.lineWidth=3.5;c.strokeStyle='#0b171ff0'
     const screen=p=>matrix.transformPoint({x:p.x,y:p.z})
     labels.length=0
-    function label(name,p,x=0,y=0,color='#f3f6f5',dest=area,point=p){
-      const q=screen(p)
-      labels.push({x:q.x+x,y:q.y+y,half:c.measureText(name).width/2+3,dest,point})
-      c.fillStyle=color;c.strokeText(name,q.x+x,q.y+y);c.fillText(name,q.x+x,q.y+y)
+    function label(name,dest,point,x=0,y=0,color='#f3f6f5'){
+      const q=screen(worldPoint(dest,point)),half=c.measureText(name).width/2+3
+      if(q.x<0||q.x>w||q.y<0||q.y>h)return
+      const lx=clamp(q.x+x,half+4,w-half-64),ly=clamp(q.y+y,11,h-11)
+      if(labels.some(l=>Math.abs(l.x-lx)<l.half+half&&Math.abs(l.y-ly)<17))return
+      labels.push({x:lx,y:ly,half,dest,point})
+      c.fillStyle=color;c.strokeText(name,lx,ly);c.fillText(name,lx,ly)
     }
-    if(area==='city'){
-      label('San Lupo',town(0,38),rot?0:74,rot?-31:0)
-      label('Ponte San Lupo',{x:approach,z:shore+255},rot?0:64,rot?19:0,'#ffcf74')
-      if(scale<.65)label('Porto Sera',{x:0,z:0})
-      label('Neon',{x:line(BLOCKS),z:line(0)},rot?33:0,rot?0:-10,'#ffcf74','neon',{x:0,z:70})
-    }else if(area==='road'){
-      for(const [i,section] of sections.entries()){
-        label(section.name,roadPoint(section.start),rot?24:78,rot?(i%2?29:-29):0)
+    const gold='#ffd073',compact=scale<.07
+    label('Porto Sera','city',{x:0,z:0},rot?-14:64,rot?32:5)
+    label('Kabukichō-9','neon',{x:0,z:-10},rot?-5:58,rot?-31:-17,'#ffc4de')
+    label('Drift pad','pad',{x:-70,z:45},rot?12:60,rot?34:0)
+    if(!compact){
+      label('Galleria Sera','city',tunnelPoint,rot?0:58,rot?-20:0,gold)
+      label('San Lupo','city',town(0,38),rot?0:58,rot?-26:0)
+      label('Ponte San Lupo','city',{x:approach,z:shore+245},rot?0:66,rot?19:0,gold)
+      if(scale>.25){
+        label('Piazza San Lupo','city',town(0,225),rot?30:63,rot?22:2)
+        label('Tunnel entrance','neon',{x:0,z:TUNNEL.wall},rot?0:60,rot?21:0,gold)
+        label('Tunnel entrance','city',{x:tunnelPoint.x,z:-HALF},rot?0:60,rot?21:0,gold)
       }
-      label('Porto Sera',roadPoint(GATE),rot?-40:64,rot?-29:0,'#ffcf74','city',{x:line(BLOCKS),z:line(BLOCKS-1)})
-    }else if(area==='neon')label('Porto Sera',{x:0,z:180},rot?0:63,rot?-28:0,'#ffcf74','city',{x:line(BLOCKS),z:line(1)})
-    else label('Passo Sera',{x:0,z:-110},-54,6,'#ffcf74','road',roadPoint(100))
-    if(area===here){
-      const q=screen(player)
-      c.save();c.translate(q.x,q.y);c.rotate(rot+(s.walker?.view??player.yaw))
-      arrow(c);c.restore()
     }
-    c.save();c.translate(27,26);c.fillStyle='#cadbe3';c.fillText('N',0,0)
+    for(const [i,section] of sections.entries()){
+      label(section.name,'road',roadPoint(section.start),rot?10:74,rot?(i%2?29:-29):0)
+    }
+    const q=screen(player)
+    c.save();c.translate(q.x,q.y);c.rotate(rot+player.yaw);arrow(c);c.restore()
+    c.save();c.translate(26,26);c.fillStyle='#cadbe3';c.fillText('N',0,0)
     c.rotate(rot);c.beginPath();c.moveTo(-4,-10);c.lineTo(0,-19);c.lineTo(4,-10);c.fill();c.restore()
+    const units=app.prefs.imperial?1609.344:1000
+    const step=units*Math.pow(10,Math.floor(Math.log10(96/scale/units)))
+    const meters=step*(step*scale<18?5:step*scale<40?2:1)
+    const width=meters*scale
+    c.fillStyle='#eef6fa';c.fillRect(16,h-13,width,2)
+    c.textAlign='left';c.font='11px system-ui,sans-serif'
+    const text=lengthLabel(meters,app.prefs.imperial)
+    c.strokeText(text,16,h-24);c.fillText(text,16,h-24)
   }
   function resize(){
     w=canvas.clientWidth;h=canvas.clientHeight
     if(!w||!h)return
     const ratio=Math.min(2,devicePixelRatio||1)
     canvas.width=w*ratio;canvas.height=h*ratio
-    reset(area)
+    const inTube=here==='neon'&&(s.walker??s).z>TUNNEL.wall
+    reset(inTube?'city':area,area==='road'&&!route)
   }
   const world=p=>{const q=matrix.inverse().transformPoint(p);return {x:q.x,z:q.y}}
   const touch=e=>{const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top}}
-  function zoom(factor,p={x:(w-40)/2,y:h/2},to=p){
+  function zoom(factor,p={x:(w-46)/2,y:h/2},to=p){
     const before=world(p),k=scale
-    scale=clamp(k*factor,fit,Math.max(4,fit*8))
+    scale=clamp(k*factor,fit,5)
     const after=world(to)
     center={x:before.x-(after.x-center.x)*k/scale,z:before.z-(after.z-center.z)*k/scale}
-    const [x0,x1,z0,z1]=plans[area].bounds
+    const [x0,x1,z0,z1]=bounds.all
     center.x=clamp(center.x,x0,x1);center.z=clamp(center.z,z0,z1)
     draw()
   }
@@ -125,10 +140,10 @@ export function openGPS(menu){
     start=null
     if(!tap)return
     const label=labels.find(l=>Math.abs(l.x-p.x)<l.half&&Math.abs(l.y-p.y)<10)
-    const target=label?waypoint(label.dest,label.point):waypoint(area,world(p),14/scale)
+    const target=label?waypoint(label.dest,label.point):nearestPin(world(p),14/scale)
     if(!target){status.textContent='Tap closer to a road';return}
     const path=routeTo(s,target)
-    if(!path){status.textContent='The coast gate is one-way';return}
+    if(!path){status.textContent='No route found';return}
     hud.setWaypoint(target);route=path;describe();draw()
   }
   canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(touches.delete(e.pointerId))start=null}
@@ -136,7 +151,7 @@ export function openGPS(menu){
   for(const b of tabs)b.onclick=()=>reset(b.dataset.area)
   find('#gps-plus').onclick=()=>zoom(1.7)
   find('#gps-minus').onclick=()=>zoom(1/1.7)
-  find('#gps-view').onclick=()=>reset(area)
+  find('#gps-view').onclick=()=>reset('all')
   find('#gps-iris').onclick=()=>reset(here,true)
   clear.onclick=()=>{hud.setWaypoint(null);route=null;describe();draw()}
   find('#mapDone').onclick=()=>menu.close()

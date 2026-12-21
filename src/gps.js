@@ -1,5 +1,6 @@
 // Each map has its own coordinate system. Only transition between them at
-// the actual gates. The coast road into Porto Sera is one-way.
+// the actual gates. Both directions use the same physical connections.
+import {seam,boreLength} from './zone-tunnel.js'
 import {roadPoint,heading,clamp,sections} from './route.js'
 import {BLOCKS,line,HALF,districtAt} from './city-map.js'
 import {GATE,fromRoad} from './city-link.js'
@@ -13,7 +14,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const pt=(x,z)=>({x,z})
 const padExit=pt(0,-L+PAD_D),mouth=pt(-1,-L+6)
 const coast=fromRoad(GATE,0,0)
-const portals={city:pt(line(BLOCKS),-HALF),neon:pt(TUNNEL.x,TUNNEL.wall)}
+const portals={city:pt(line(BLOCKS),-HALF-boreLength/2),neon:pt(TUNNEL.x,seam(TUNNEL))}
 export const padPlan={bounds:[-W-2,E+2,-L-9,L+2],draw(g){
   g.fillStyle='#62676b';g.fillRect(-W,-L,W+E,2*L);g.fillRect(-5,-L+PAD_D,9,-PAD_D)
   g.strokeStyle='#b0b4b0';g.lineWidth=2
@@ -46,12 +47,14 @@ function network(area){
     const axes=Array.from({length:BLOCKS+1},(_,i)=>line(i))
     grid(axes,axes,pt)
     join(coast,pt(line(BLOCKS),line(BLOCKS)))
-    join(pt(line(BLOCKS),line(0)),portals.city)
+    join(pt(line(BLOCKS),line(0)),pt(line(BLOCKS),-HALF))
+    join(pt(line(BLOCKS),-HALF),portals.city)
     join(pt(approach,line(0)),town(0,0))
     grid(avenues,streets,town)
     join(town(0,streets.at(-1)),town(0,stairBase-3))
     join(town(0,stairBase-3),town(0,stairTop+3),true)
   }else{
+    join(pt(0,TUNNEL.wall),portals.neon)
     grid([0],[-END+3,...CROSS,ALLEY.z,TUNNEL.wall].sort((a,b)=>a-b),pt)
     for(const z of CROSS)for(const side of [-1,1])join(pt(0,z),pt(side*(SIDE-3),z))
     join(pt(0,ALLEY.z),pt(ALLEY.x0+3,ALLEY.z))
@@ -90,7 +93,8 @@ export function waypoint(area,p,tolerance=0){
   const q=snap(area,p)
   // A tap on a block selects the nearest street, never a distant shore.
   if(q.gap>Math.max({city:54,neon:42,road:30,pad:6}[area],tolerance))return null
-  const name=area==='city'?districtAt(q.x,q.z):area==='road'?sections.filter(v=>v.start<=q.d).at(-1).name:area==='pad'?'Drift pad':'Kabukichō-9'
+  const bore=area==='city'&&q.z< -HALF&&q.x>0||area==='neon'&&q.z>TUNNEL.wall
+  const name=bore?'Galleria Sera':area==='city'?districtAt(q.x,q.z):area==='road'?sections.filter(v=>v.start<=q.d).at(-1).name:area==='pad'?'Drift pad':'Kabukichō-9'
   return {...q,area,name}
 }
 
@@ -131,12 +135,20 @@ function leg(area,p,to){
   }
   return streetsLeg(area,p,to)
 }
+const coastPin=waypoint('city',coast)
 const tunnelTargets=Object.fromEntries(Object.entries(portals).map(([area,p])=>[area,waypoint(area,p)]))
 export function routeTo(s,target){
   if(!target)return null
   let area=areaOf(s),p=position(s)
   const legs=[]
-  if(nets[area]&&!nets[target.area])return null
+  if(nets[area]&&!nets[target.area]){
+    if(area==='neon'){
+      legs.push(leg(area,p,tunnelTargets.neon))
+      p=portals.city
+    }
+    legs.push(leg('city',p,coastPin))
+    area='road';p={d:GATE}
+  }
   if(area==='pad'&&target.area!=='pad'){
     legs.push(leg(area,p,padExit));area='road';p={d:0}
   }
@@ -187,6 +199,6 @@ export function guidance(s,route,format){
       if(distance(b,c)>1&&Math.abs(turn)>.55)return (turn>0?'Right':'Left')+' · '+format(dist)
     }
   }
-  if(next)return next==='road'?'Pad exit':s.walker?'Drive to tunnel':'Tunnel'
+  if(next)return next==='road'?(first.area==='pad'?'Pad exit':s.walker?'Return to car':'Coast road'):next==='city'?'To Porto Sera':'To Neon'
   return route.target.name
 }

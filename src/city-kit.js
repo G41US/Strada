@@ -344,7 +344,7 @@ function retaining(city,top){
   for(const [ox,oz,rx,rz,nx,nz] of edges){
     for(let t=0;t<2*e;t+=4){
       const x=ox+rx*t,z=oz+rz*t
-      if(nz>0&&x>HALF-ROAD-3)continue
+      if(nz!==0&&x>HALF-ROAD-3)continue
       const h=Math.max(0,top(x+nx*2,z+nz*2),top(x+rx*4+nx*2,z+rz*4+nz*2))+.8
       if(h<1.1)continue
       const r=new V(-rx,0,-rz)

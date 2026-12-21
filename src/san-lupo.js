@@ -24,7 +24,7 @@ export function steps(v){
   return quay+(terrace-quay)*(Math.floor(d/12)+min(1,(d%12)/10.5))/11
 }
 export function height(x,z){
-  if(z>=gate)return 0
+  if(z>=gate||x>0)return 0
   if(z>shore&&abs(x-approach)<9)return deck(z)
   const {v}=local(x,z)
   return steps(v)

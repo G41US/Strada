@@ -1,3 +1,5 @@
+import {expressway} from './expressway.js'
+import {boreLength,inBore,station} from './zone-tunnel.js'
 import {lampHeads,updateStreetLamps,lampPower} from './street-lamps.js'
 import {height,drawHarbour,deck,gate,approach} from "./san-lupo.js"
 import {viaduct,directionSigns} from "./san-lupo-bridge.js"
@@ -242,6 +244,11 @@ export class Renderer {
     }
     city.streetMesh.layers.set(1)
     this.scene.add(city.root,city.streetMesh)
+    this.bore=expressway(this.cityMap.tunnel,this.u)
+    placeCity(this.boreRoot=new T.Group())
+    this.boreRoot.add(this.bore.root)
+    this.boreRoot.updateMatrixWorld(true)
+    this.boreHeads=lampHeads(this.bore.lights,this.boreRoot.matrixWorld,l=>[0,6.42,0,l.kind])
     this.cityMap.traffic=new CityTraffic(this.handheld?26:48)
     this.cityMap.movers=this.cityMap.traffic.cars
     this.cityZone={map:this.cityMap,frame:cityFrame}
@@ -278,7 +285,7 @@ export class Renderer {
     }}
     this.zones=[this.cityZone,this.padZone,this.neonZone]
     const inside=(f,x,z,m)=>{const [a,b]=f.toLocal(x,z),[x0,x1,z0,z1]=f.bounds;return a>x0-m&&a<x1+m&&b>z0-m&&b<z1+m}
-    this.nature.exclude=(x,z)=>inside(cityFrame,x,z,8)||inside(padFrame,x,z,8)||inside(neonFrame,x,z,40)
+    this.nature.exclude=(x,z)=>inside(cityFrame,x,z,8)||inside(padFrame,x,z,8)||inside(neonFrame,x,z,40)||inBore(this.cityMap.tunnel,...cityFrame.toLocal(x,z),14)
     this.cityYaw=0
     this.data[0]=data
     await this.changeCar(0)
@@ -315,6 +322,7 @@ export class Renderer {
       m.fragmentShader='varying vec3 cityW;\nuniform vec4 clipA,boundsA,clipB,boundsB,clipC,boundsC;\n'+m.fragmentShader.replace(main,`void main(){
         {vec2 q=cityW.xz-clipA.xy;vec2 l=vec2(q.x*clipA.z-q.y*clipA.w,q.x*clipA.w+q.y*clipA.z);
         if(l.x>boundsA.x&&l.x<boundsA.y&&l.y>boundsA.z&&l.y<boundsA.w)discard;
+        if(abs(l.x-${this.cityMap.tunnel.x.toFixed(2)})<9.1&&l.y< -${HALF.toFixed(2)}&&l.y> -${(HALF+boreLength).toFixed(2)})discard;
         q=cityW.xz-clipB.xy;l=vec2(q.x*clipB.z-q.y*clipB.w,q.x*clipB.w+q.y*clipB.z);
         if(l.x>boundsB.x&&l.x<boundsB.y&&l.y>boundsB.z&&l.y<boundsB.w)discard;
         q=cityW.xz-clipC.xy;l=vec2(q.x*clipC.z-q.y*clipC.w,q.x*clipC.w+q.y*clipC.z);
@@ -816,15 +824,18 @@ export class Renderer {
   dayCycle(s){
     if(s.frame!==cityFrame&&s.frame!==neonFrame){this.dayZone=null;return null}
     const now=performance.now()/1000
-    if(this.dayZone!==s.frame){
+    if(!this.dayZone){
       // Porto Sera picks up the light the road is in (its dusk), so driving
       // through the gate does not change the hour; smoothstep inverted.
       const dusk=clamp(this.u.dusk.value,0,1)
-      this.dayP=s.frame===neonFrame?.62:dusk<.001?.25:.3+.18*(.5-Math.sin(Math.asin(1-2*dusk)/3))
-      this.dayZone=s.frame;this.dayT=now
+      this.dayP=s.frame===neonFrame?.4:dusk<.001?.25:.3+.18*(.5-Math.sin(Math.asin(1-2*dusk)/3))
+      this.dayT=now
     }
+    this.dayZone=s.frame
     this.dayP=(this.dayP+clamp(now-this.dayT,0,.1)/720)%1;this.dayT=now
-    return dayLight(this.dayP)
+    const p=s.walker??s
+    const t=smooth(60,boreLength-60,station(s.city.tunnel,p.z))
+    return dayLight((this.dayP+.22*t)%1)
   }
   draw(s,time,orbit,still=false){
     this.r.info.reset()
@@ -842,7 +853,15 @@ export class Renderer {
     this.stream(s.frame===padFrame?Math.max(d,0):d)
     this.barriers.apply(s.rails,this.chunks,this.index)
     this.rig.update(d,time)
-    if(s.frame===cityFrame)citySun(this.u)
+    const focus=s.walker??s,gate=s.city?.tunnel
+    const progress=gate?station(gate,focus.z):0
+    const inside=gate&&inBore(gate,focus.x,focus.z)
+    if(inside){
+      this.u.under.value=smooth(0,14,Math.min(progress,boreLength-progress))
+      this.u.tunnelHue.value.set(1,.78,.52).lerp(new V(.54,.84,1),smooth(160,480,progress))
+      this.u.rain.value*=1-this.u.under.value
+    }
+    if(gate)citySun(this.u)
     this.u.timedRun.value=Number(!!(s.racing||s.competing))
     this.forte.update(d,time)
     this.cascade.update(d,this.nature.density)
@@ -869,9 +888,12 @@ export class Renderer {
     this.trails.update(s,this.car,s.frame===padFrame?this.padPool():s.city?[]:this.trafficPool)
     // The city and the pad are only attached and animated near them: far
     // away they cost nothing per frame (no matrix walk, no posing).
-    const nearCity=s.frame===cityFrame||!s.frame&&s.d>cityFrame.edge-2500
+    const linked=gate&&inBore(gate,focus.x,focus.z,85)
+    this.boreRoot.visible=!!gate||!s.frame&&s.d>cityFrame.edge-1500
+    if(this.boreRoot.visible&&!this.boreRoot.parent)this.scene.add(this.boreRoot)
+    const nearCity=!!linked||s.frame===cityFrame||!s.frame&&s.d>cityFrame.edge-2500
     const nearPad=s.frame===padFrame||!s.frame&&s.d<900
-    const nearNeon=s.frame===neonFrame
+    const nearNeon=!!linked||s.frame===neonFrame
     if(this.neon&&nearNeon!==this.nearNeon){
       this.nearNeon=nearNeon
       for(const o of [this.neon.root,this.neon.asphalt])nearNeon?this.scene.add(o):this.scene.remove(o)
@@ -894,9 +916,9 @@ export class Renderer {
     if(nearNeon){
       // One clock for the lenses, the cars and the walkers.
       this.neon.uniforms.signalTime.value=clock%(44*1000)
-      const w=s.walker
-      this.neonTraffic.update(step,clock%(44*1000),w?{x:w.x,z:w.z}:{x:s.x,z:s.z})
-      this.neon.traffic(this.neonTraffic.cars,w??s)
+      const [nx,nz]=neonFrame.toLocal(...s.frame.toWorld(focus.x,focus.z))
+      this.neonTraffic.update(step,clock%(44*1000),{x:nx,z:nz})
+      this.neon.traffic(this.neonTraffic.cars,{x:nx,z:nz})
       this.crowd?.update(step,clock%(44*1000))
     }
     this.peopleTime.value=performance.now()/1000%10000
@@ -905,7 +927,7 @@ export class Renderer {
     if(this.city){
       flatGround(s.frame?this.car.position.y-.009-s.y:null)
       const p=this.car.position,[x,z]=s.frame===cityFrame?[s.x,s.z]:toLocal(p.x,p.z)
-      if(nearCity)this.city.update(s.walker??{x,z},performance.now()/1000)
+      if(nearCity)this.city.update(s.frame===cityFrame?focus:{x,z},performance.now()/1000)
       if(s.frame===cityFrame&&!this.cityPeople)this.cityPeople=(this.peopleData??=loadPeople()).then(data=>{
         // Porto Sera's pavements: a lane round each block, 1.3 m in from the kerb.
         const lanes=[],lane=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0);lanes.push({x0,z0,x1,z1,length:len,nx:(z1-z0)/len,nz:-(x1-x0)/len,y:CURB})}
@@ -926,21 +948,21 @@ export class Renderer {
     }
     this.activeFrame=s.frame
     this.crashes.update(s,this.car,s.frame===padFrame?t=>this.pad.cars[this.drifters.cars.indexOf(t)]:
-      nearNeon?t=>this.neon.trafficCars[this.neonTraffic.cars.indexOf(t)]:
+      s.frame===neonFrame?t=>this.neon.trafficCars[this.neonTraffic.cars.indexOf(t)]:
       s.city?t=>this.city.trafficCars[this.cityMap.traffic.cars.indexOf(t)]:this.trafficLookup)
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     if(s.frame===cityFrame)this.city.roadLights(this.localCars)
     // The eight nearest lamp posts light the road, walls and cars.
-    const heads=s.frame===cityFrame?this.cityHeads??=lampHeads(this.cityMap.lamps.concat(this.cityMap.harbourLamps),this.city.root.updateWorldMatrix(true,false)||this.city.root.matrixWorld,
+    const heads=inside?this.boreHeads:s.frame===cityFrame?this.cityHeads??=lampHeads(this.cityMap.lamps.concat(this.cityMap.harbourLamps),this.city.root.updateWorldMatrix(true,false)||this.city.root.matrixWorld,
       l=>[l.nx*1.1,l.bulb??5.2,l.nz*1.1,0]):
       nearNeon?this.neonHeads??=lampHeads(this.neonDistrict.lamps,this.neon.root.updateWorldMatrix(true,false)||this.neon.root.matrixWorld,
       l=>l.name==='Corte'?[0,3.4,0,2]:l.name==='Linea'?[Math.cos(l.yaw)*1.77,6.05,-Math.sin(l.yaw)*1.77,0]:[Math.cos(l.yaw)*2.46,8.04,-Math.sin(l.yaw)*2.46,1]):null
     if(heads!==this.lampHeads||++this.lampTick%6===0){
       this.lampHeads=heads;this.lampTick=0
       const c=this.camera.position
-      updateStreetLamps(this.u.streetLamps.value,heads,c.x,c.z,lampPower(this.u.dusk.value,this.u.night.value)*(heads===this.neonHeads?.25:1))
+      updateStreetLamps(this.u.streetLamps.value,heads,c.x,c.z,inside?.78:lampPower(this.u.dusk.value,this.u.night.value)*(heads===this.neonHeads?.25:1))
     }
-    if(nearNeon)this.neon.roadLights(this.localCars)
+    if(s.frame===neonFrame)this.neon.roadLights(this.localCars)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
     const around=!!orbit||!!free||this.look.enabled||this.incident

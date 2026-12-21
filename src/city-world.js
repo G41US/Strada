@@ -260,13 +260,13 @@ export class CityWorld{
     this.streetMesh.add(this.gateApron())
     const e=HALF
     const quay=boxes([
-      {x0:-e,x1:e,z0:-e-.6,z1:-e,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},{x0:-e,x1:e-ROAD,z0:e,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},
+      {x0:-e,x1:e,z0:-e-.6,z1:-e,y0:-this.base-2,y1:-.01,t:[.62,.58,.52,0]},{x0:-e,x1:e-ROAD,z0:e,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},
       {x0:-e-.6,x1:-e,z0:-e-.6,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]},{x0:e,x1:e+.6,z0:-e-.6,z1:e+.6,y0:-this.base-2,y1:.02,t:[.62,.58,.52,0]}])
     world.add(new T.Mesh(quay,this.material(plain)))
     // The expressway tunnel portal set into the north retaining wall.
     const tone={concrete:[.6,.58,.54,0],lining:[.09,.09,.095,0],bore:[.004,.004,.005,0],lamp:[1,.86,.6,1]}
     world.add(new T.Mesh(boxes(portal(city.tunnel).map(b=>({...b,t:tone[b.role]}))),this.material(plain)))
-    if(typeof document!=='undefined')world.add(portalSign(city.tunnel,'Kabukichō-9','Expressway tunnel'))
+    if(typeof document!=='undefined')world.add(portalSign(city.tunnel,'Kabukichō-9','Galleria Sera   /   640 m'))
     const kinds={park:1,plaza:2}
     world.add(new T.Mesh(boxes(city.blocks.map(b=>({x0:b.x0,x1:b.x1,z0:b.z0,z1:b.z1,y1:CURB,t:[0,0,0,kinds[b.kind]??0]}))),this.material(pavement)))
     // Pooled parked cars for the nearest kerbs.

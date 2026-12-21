@@ -85,6 +85,6 @@ test('Tour assistance follows the quay and gravity acts along the deck',()=>{
 })
 
 test('The eastern tunnel and the San Lupo crossing are distinct routes',()=>{
-  assert.equal(city.link(line(9),gate+3),'neon')
-  for(const z of [gate+2,gate-2,-710,-970])assert.equal(city.link(approach,z),null)
+  assert.equal(city.tunnel.x,line(9))
+  for(const z of [gate+2,gate-2,-710,-970])assert.equal(city.collide(approach,z,1),null)
 })

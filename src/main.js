@@ -25,7 +25,7 @@ import {AudioDirector,tracks} from './audio.js'
 import {districtAt} from './city-map.js'
 import {atDoor,walkBlock} from './on-foot.js'
 import {toggleWalk,enterZone} from './city-drive.js'
-import {arrival} from './zone-tunnel.js'
+import {inBore} from './zone-tunnel.js'
 import {DriftScore,spawn as padSpawn} from './drift-pad.js'
 import {spawn as citySpawn} from './city-map.js'
 
@@ -110,6 +110,7 @@ export class Strada {
     this.applyPrefs()
     this.state.cityMap=game.cityMap
     this.state.cityZone=game.cityZone
+    this.state.neonZone=game.neonZone
     game.padZone.map.plan=padPlan
     this.state.padZone=game.padZone
     this.drift=new DriftScore()
@@ -201,6 +202,10 @@ export class Strada {
         set('place','Lago di Sera');set('next','Drift pad');set('remain','Best '+Math.round(d.best).toLocaleString())
         score.innerHTML='<b>'+Math.round(d.points+d.run).toLocaleString()+'</b>'+(d.run>0?'<span>+'+Math.round(d.run).toLocaleString()+'  x'+d.chain.toFixed(1)+'  '+Math.round(d.angle*57.3)+'°</span>':'<span>Drift to score</span>')
         return
+      }
+      const p=s.walker??s
+      if(s.city.tunnel&&inBore(s.city.tunnel,p.x,p.z)){
+        set('place','Galleria Sera');set('next',Math.cos(p.view??p.yaw)>0?'Kabukichō-9':'Porto Sera');set('remain','Free roam');return
       }
       if(s.frame?.name==='neon'){set('place','Kabukichō-9');set('next','Neon district');set('remain','Free roam');return}
       const here=s.walker??s,place=placeName(here.x,here.z)
@@ -423,18 +428,6 @@ export class Strada {
       hud.toast(data?(this.input.controller?'Left stick to move   /   B to enter':hud.isTouch.matches?
         'Swipe to look around   /   Hold Run to sprint':'WASD to move   /   Shift to run   /   T to enter'):'Back in the car',2.5)
       g.force=true
-      return
-    }
-    if(type==='zoneLink'){
-      const zone=data==='city'?this.game.cityZone:this.game.neonZone
-      if(!zone)return
-      enterZone(this.state,zone,arrival(zone.map.tunnel))
-      // The tunnel run: a short fade from dark as the car comes out.
-      const fade=this.tunnelFade??=Object.assign(document.createElement('div'),{className:'tunnelFade'})
-      if(!fade.parentNode)document.body.append(fade)
-      fade.style.transition='none';fade.style.opacity='1'
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{fade.style.transition='opacity .9s ease-out';fade.style.opacity='0'}))
-      this.game.force=true
       return
     }
     if(type==='city'){
