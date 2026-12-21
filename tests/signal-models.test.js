@@ -97,3 +97,44 @@ test('Kabukicho keeps horizontal heads and walk signs on their assigned crossing
     }
   }
 })
+
+test('road cones load at grade with reflective bands and instanced contact shadows',async t=>{
+  localModels(t)
+  const city=buildCity(),world=new CityWorld({},[],0)
+  await world.roadCones(city)
+  const cones=world.root.children.filter(m=>m.name==='road_cone')
+  assert.equal(cones.reduce((n,m)=>n+m.count,0),city.repairs.cones.length)
+  assert.ok(cones.every(m=>m.isInstancedMesh&&m.geometry===cones[0].geometry))
+  const g=cones[0].geometry
+  g.computeBoundingBox()
+  assert.ok(Math.abs(g.boundingBox.min.y)<1e-5)
+  assert.ok(Math.abs(g.boundingBox.max.y-.75)<1e-5)
+  const {tone,position}=g.attributes
+  const bands=new Set()
+  for(let i=0;i<tone.count;i++)if(tone.getY(i)>.7)bands.add(position.getY(i)>.4?'upper':'lower')
+  assert.equal(bands.size,2)
+  assert.equal(world.root.getObjectByName('Road cone contact shadows').count,city.repairs.cones.length)
+})
+
+test('a fallen cone and its shadow move once and the other instances keep their pose',async t=>{
+  localModels(t)
+  const city=buildCity(),world=new CityWorld({},[],0)
+  await world.roadCones(city)
+  const [p]=city.repairs.cones
+  const {mesh,index}=world.coneSlots.get(p)
+  const ground=world.coneGround
+  const m=new T.Matrix4(),other=new T.Matrix4()
+  ground.getMatrixAt(1,other)
+  Object.assign(p,{x:p.x+1,tilt:Math.PI/2,y:.224,ground:0,version:1})
+  world.updateCones()
+  mesh.getMatrixAt(index,m)
+  assert.ok(Math.abs(m.elements[5])<1e-6)
+  assert.ok(Math.abs(m.elements[12]-p.x)<1e-4)
+  ground.getMatrixAt(0,m)
+  assert.ok(Math.abs(m.elements[12]-p.x)<.26)
+  ground.getMatrixAt(1,m)
+  assert.ok(m.equals(other))
+  const version=mesh.instanceMatrix.version
+  world.updateCones()
+  assert.equal(mesh.instanceMatrix.version,version)
+})

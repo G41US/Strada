@@ -70,3 +70,31 @@ export function carShadows(uniforms,capacity){
   mesh.count=0
   return mesh
 }
+
+// A cone's small foot falls between texels of the city shadow map. Give
+// the rubber base a soft contact shadow even on the shaded side of a street.
+export function coneShadows(uniforms,cones){
+  const ground=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
+  const material=new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
+    vertexShader:/*glsl*/`
+      varying vec2 q;
+      void main(){
+        vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);
+        q=position.xz;
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(p.xyz-cameraPosition),1.);
+      }`,
+    fragmentShader:/*glsl*/`
+      varying vec2 q;
+      void main(){
+        float r=length(max(abs(q)-.16,vec2(0.)));
+        gl_FragColor=vec4(.008,.011,.018,.62*(1.-smoothstep(.01,.23,r)));
+      }`
+  })
+  const mesh=new T.InstancedMesh(ground,material,cones.length)
+  const m=new T.Matrix4()
+  cones.forEach((p,i)=>mesh.setMatrixAt(i,m.makeRotationY(p.yaw).setPosition(p.x,.002,p.z)))
+  mesh.name='Road cone contact shadows'
+  mesh.layers.set(1)
+  return mesh
+}

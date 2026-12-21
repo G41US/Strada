@@ -93,6 +93,30 @@ export function snapShadow(camera,width,height){
   camera.translateY(m[13]-Math.round(m[13]/py)*py)
   camera.updateMatrixWorld()
 }
+// Share the same tyre contact and sun projection across kerb seams.
+export const vehicleShadow=/*glsl*/`
+float vehicleShadow(vec2 q,vec3 axis){
+  float d=abs(q.x);
+  float mask=1.-smoothstep(.73,1.5,length(max(abs(q)-vec2(.12,1.25),vec2(0))));
+  float blob=(1.-smoothstep(.52,1.26,d))*(1.-smoothstep(1.43,2.52,abs(q.y)));
+  float contact=(1.-smoothstep(.76,1.14,d))*(1.-smoothstep(1.742,2.351,abs(q.y)));
+  float ao=(1.-.91*blob)*(1.-.48*mask)*(1.-.697*contact);
+  // Project the roof, haunches and the tyre contact patches onto the road.
+  vec2 light=vec2(dot(sun.xz,vec2(-axis.z,axis.x)),dot(sun.xz,axis.xz));
+  vec2 top=abs(q+light*2.166);
+  vec2 belt=abs(q+light*1.418);
+  float roof=(1.-smoothstep(.587,1.212,top.x))*(1.-smoothstep(.826,1.992,top.y));
+  float flanks=(1.-smoothstep(.79,1.321,belt.x))*(1.-smoothstep(1.563,2.445,belt.y));
+  ao*=1.-.507*(1.-under)*(1.-rainCloud)*max(roof,flanks);
+  return ao;
+}
+float playerShadow(vec3 p){
+  vec2 delta=p.xz-playerPos.xz;
+  if(dot(delta,delta)>36.)return 1.;
+  vec2 q=vec2(dot(delta,vec2(-playerDir.z,playerDir.x)),dot(delta,playerDir.xz));
+  return vehicleShadow(q,playerDir);
+}`
+
 export const common=/*glsl*/`
 uniform vec3 sun, keyLight, bounce, mist, eyePos, playerPos, playerDir;
 uniform sampler2DShadow shadeDepth,shadeLast;

@@ -460,7 +460,7 @@ export class Motor extends T.Group{
       // Wheel models are ordered rear first. Each wheel follows the
       // filtered road contact, independent of any permanently bent upright.
       const hub=wheel.userData,contact=ride?.wheels[(i+2)%4]
-      hub.rideOffset=contact?.travel??0
+      hub.rideOffset=(contact?.travel??0)+(contact?.lift??0)
       wheel.position.y=hub.radius+hub.rideOffset+hub.hubShift
       // The inner wheel runs on a tighter circle than the outer one.
       if(i>1)wheel.rotation.y=ride?-Math.atan(turn/(1+(i===2?1:-1)*rack)):-steer

@@ -3,10 +3,11 @@
 // kit buildings, parked cars and moving traffic. Everything sits in root,
 // a frame placed by the caller (beside Punta Stella in the full game).
 import * as T from 'three'
-import {common} from './light.js'
+import {common,vehicleShadow} from './light.js'
 import {worldVertex,varying,glint,roadFrag} from './surface.js'
+import {repairedStrip} from './city-repairs.js'
 import {loadCityKit} from './city-kit.js'
-import {carShadows} from './city-light.js'
+import {carShadows,coneShadows} from './city-light.js'
 import {Motor} from './motor.js'
 import {loadProps,propVertex,signalBatches} from './neon-props.js'
 import {BLOCKS,BLOCK,ROAD,LANE_WIDTH,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
@@ -44,6 +45,17 @@ void main(){
   else c=lit(vTone.rgb,n,P,.3);
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
+const coneFrag=/*glsl*/`
+void main(){
+  vec3 n=normalize(N);
+  vec3 c=lit(vTone.rgb,n,P,.16);
+  // The two pale bands return headlight spill towards the driver.
+  vec3 ray=P-playerPos;
+  float beam=smoothstep(.89,.99,dot(normalize(ray),playerDir));
+  float band=step(.7,vTone.g)*lampsOn;
+  c+=vTone.rgb*band*beam*max(0.,dot(n,-normalize(ray)))*1.9/(1.+.006*dot(ray,ray));
+  gl_FragColor=vec4(aerial(c,P),1.);
+}`
 export const shade=/*glsl*/`
 uniform sampler2D chip,slate,groves;
 uniform samplerCube probe;
@@ -59,7 +71,7 @@ vec3 lit(vec3 albedo,vec3 n,vec3 p,float gloss){
   return c;
 }
 `
-const pavement=/*glsl*/`
+const pavement=vehicleShadow+/*glsl*/`
 void main(){
   vec2 q=mod(L.xz+HALF-ROAD,PITCH);
   float edge=min(min(q.x,BLOCK-q.x),min(q.y,BLOCK-q.y));
@@ -78,7 +90,7 @@ void main(){
     float stone=texture2D(slate,floor(P.xz/s)*.13).r;
     albedo=mix(vec3(.4,.39,.37),vec3(.62,.6,.56)*(.88+.24*stone),joint);
   }
-  vec3 c=lit(albedo,N,P,.04);
+  vec3 c=lit(albedo,N,P,.04)*playerShadow(P);
   gl_FragColor=vec4(aerial(c,P),1.);
 }`
 export const plain=/*glsl*/`
@@ -165,7 +177,54 @@ export class CityWorld{
     this.build(city)
     this.kit=await loadCityKit(this.u,images,city,renderer,top)
     this.root.add(this.kit.root)
+    if(city.repairs?.cones.length)this.roadCones(city).catch(e=>console.warn('road cones',e))
     this.signalHeads(city).catch(e=>console.warn('signals',e))
+  }
+  async roadCones(city){
+    const parts=await loadProps(['road_cone'])
+    const material=new T.ShaderMaterial({uniforms:this.u,vertexShader:propVertex,fragmentShader:common+grid+shade+coneFrag})
+    const cones=city.repairs.cones
+    this.coneSlots=new Map()
+    this.cones=cones
+    this.coneGround=coneShadows(this.u,cones)
+    this.root.add(this.coneGround)
+    const bind=(p,mesh,index)=>this.coneSlots.set(p,{mesh,index,version:0})
+    for(const mesh of signalBatches(parts,cones,material,2*PITCH,bind)){
+      // Keep moving cones out of the baked building shadows.
+      mesh.layers.set(5)
+      this.root.add(mesh)
+    }
+    this.updateCones()
+  }
+  updateCones(){
+    if(!this.coneSlots)return
+    const cones=this.cones
+    let matrix,tip,changed
+    for(let i=0;i<cones.length;i++){
+      const p=cones[i]
+      if(!p.version)continue
+      const slot=this.coneSlots.get(p)
+      if(slot.version===p.version)continue
+      slot.version=p.version
+      matrix??=new T.Matrix4()
+      tip??=new T.Matrix4()
+      changed??=new Set()
+      const {mesh,index}=slot
+      matrix.makeRotationY(p.yaw).multiply(tip.makeRotationX(p.tilt)).setPosition(p.x,p.y,p.z)
+      mesh.setMatrixAt(index,matrix)
+      changed.add(mesh)
+      // Move the contact shadow underneath the sleeve as it falls over.
+      const span=Math.sin(p.tilt),fade=1-.8*Math.min(1,(p.motion?.hop??0)/.24)
+      matrix.makeRotationY(p.yaw).setPosition(p.x,p.ground+.002,p.z)
+      matrix.multiply(tip.makeTranslation(0,0,.25*span))
+      matrix.multiply(tip.makeScale(fade,1,fade*(1+.96*span)))
+      this.coneGround.setMatrixAt(i,matrix)
+      changed.add(this.coneGround)
+    }
+    if(changed)for(const mesh of changed){
+      mesh.instanceMatrix.needsUpdate=true
+      mesh.computeBoundingSphere()
+    }
   }
   // The double mast is rooted at the collision post. Its arm projects along
   // +X and both heads face -Z, towards approaching right-hand traffic.
@@ -206,22 +265,34 @@ export class CityWorld{
   streets(){
     // Road vertices are world positions. uv: (across, along) in metres as
     // on the mountain road; tone: (0, kind, -distance along the segment).
-    const pos=[],uv=[],tone=[],y=0
-    const quad=(p,c,t)=>{for(const i of [0,1,2,0,2,3]){pos.push(...p[i]);uv.push(...c[i]);tone.push(...t[i])}}
+    const pos=[],uv=[],tone=[],damage=[],indices=[]
     const h=ROAD/2,o=HALF
+    const strip=(axis,i,j)=>{
+      const row=this.city?.repairs?.at(axis,i,j)
+      const center=line(i),start=blockMin(j)
+      function emit(u,t,y=0,x=0,z=0,kind=0,d=0){
+        const id=pos.length/3,a=center+u,b=start+t
+        pos.push(axis?b:a,y,axis?a:b)
+        uv.push(u,b+o);tone.push(0,axis?-.25:0,-t)
+        damage.push(x,z,kind,d)
+        return id
+      }
+      function triangle(a,b,c){indices.push(a,axis?c:b,axis?b:c)}
+      if(row?.length)repairedStrip(row,h,BLOCK,emit,triangle,this.touch)
+      else for(const [u,t] of [[-h,BLOCK],[h,BLOCK],[h,0],[-h,BLOCK],[h,0],[-h,0]]){
+        // Preserve the winding when swapping the longitudinal and lateral axes.
+        indices.push(emit(axis?-u:u,t))
+      }
+    }
     for(let i=0;i<=BLOCKS;i++)for(let j=0;j<=BLOCKS;j++){
       const x=line(i),z=line(j)
-      quad([[x-h,y,z+h],[x+h,y,z+h],[x+h,y,z-h],[x-h,y,z-h]],[[x-h+o,z+h+o],[x+h+o,z+h+o],[x+h+o,z-h+o],[x-h+o,z-h+o]],[[0,-1,0],[0,-1,0],[0,-1,0],[0,-1,0]])
-      if(j<BLOCKS){
-        // North-south segment: across = x offset, along = z.
-        const a=blockMin(j),b=a+BLOCK
-        quad([[x-h,y,b],[x+h,y,b],[x+h,y,a],[x-h,y,a]],[[-h,b+o],[h,b+o],[h,a+o],[-h,a+o]],[[0,0,-BLOCK],[0,0,-BLOCK],[0,0,0],[0,0,0]])
+      for(const [dx,dz] of [[-h,h],[h,h],[h,-h],[-h,h],[h,-h],[-h,-h]]){
+        indices.push(pos.length/3)
+        pos.push(x+dx,0,z+dz);uv.push(x+dx+o,z+dz+o)
+        tone.push(0,-1,0);damage.push(0,0,0,0)
       }
-      if(i<BLOCKS){
-        // East-west segment: across = z offset, along = x.
-        const a=blockMin(i),b=a+BLOCK
-        quad([[a,y,z+h],[b,y,z+h],[b,y,z-h],[a,y,z-h]],[[h,a+o],[h,b+o],[-h,b+o],[-h,a+o]],[[0,-.25,0],[0,-.25,-BLOCK],[0,-.25,-BLOCK],[0,-.25,0]])
-      }
+      if(j<BLOCKS)strip(0,i,j)
+      if(i<BLOCKS)strip(1,j,i)
     }
     // The road shader reads world positions directly: bake the city frame in.
     this.root.updateMatrixWorld(true)
@@ -229,7 +300,9 @@ export class CityWorld{
     for(let k=0;k<pos.length;k+=3){v.set(pos[k],pos[k+1],pos[k+2]).applyMatrix4(m);pos[k]=v.x;pos[k+1]=v.y;pos[k+2]=v.z}
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-    g.setAttribute('normal',new T.Float32BufferAttribute(new Array(pos.length).fill(0).map((_,k)=>k%3===1?1:0),3))
+    g.setIndex(indices)
+    g.computeVertexNormals()
+    g.setAttribute('damage',new T.Float32BufferAttribute(damage,4))
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     g.setAttribute('tone',new T.Float32BufferAttribute(tone,3))
     const asphalt=new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+roadFrag,uniforms:this.u,
@@ -322,6 +395,7 @@ export class CityWorld{
   update(s,time){
     const city=this.city
     this.u.signalPhase.value=(time/44)%1
+    this.updateCones()
     this.parked(city,s)
     this.kit.update(s.x,s.z)
     this.traffic(city)
