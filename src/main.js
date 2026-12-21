@@ -248,7 +248,7 @@ export class Strada {
   }
   async select(id,body=id){
     if(body!==id&&!(body===7&&id===1)&&!coachFor(id,body))return
-    if(body===this.game.car.data.variant||(this.state.competing||this.state.racing)&&this.state.started)return
+    if(body===this.game.car?.data?.variant||(this.state.competing||this.state.racing)&&this.state.started)return
     await this.game.changeCar(id,this.prefs.paints[paintSlot(id,body)],body)
     this.prefs.body=body
     this.prefs.concept=body===7
