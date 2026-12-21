@@ -1,3 +1,4 @@
+import {drawLeg} from './gps-ink.js'
 import {clamp,roadPoint,heading,LENGTH,STAGE,CHUNK} from './route.js'
 
 const TAU=Math.PI*2
@@ -16,7 +17,7 @@ function routeRibbon(lo,hi){
   path.lineTo(end.x,end.z)
   return path
 }
-function arrow(c){
+export function arrow(c){
   c.beginPath()
   c.moveTo(0,-12.9);c.lineTo(9.01,10.64);c.lineTo(0,6.42);c.lineTo(-9.01,10.64);c.closePath()
   c.lineWidth=3.64;c.strokeStyle='#10171cbb';c.stroke()
@@ -34,7 +35,7 @@ export function compass(canvas,chart){
   const bezel=c.createLinearGradient(22,0,153,196)
   bezel.addColorStop(0,'#fffdf4cb');bezel.addColorStop(.43,'#fffefa5d');bezel.addColorStop(1,'#e1e9ed48')
   let index,track
-  return (s,k)=>{
+  return (s,k,gps)=>{
     const d=s.d,pos=roadPoint(d,s.l),a=heading(d)+s.camYaw*.42
     const scale=.374-.093*clamp(Math.abs(s.vel)/66,0,1)
     const rc=Math.cos(a),rs=Math.sin(a)
@@ -58,18 +59,21 @@ export function compass(canvas,chart){
     c.rotate(-a);c.scale(scale,scale);c.translate(-pos.x,-pos.z)
     c.strokeStyle='#11191ed6';c.lineWidth=7.6/scale;c.stroke(track)
     c.strokeStyle='#e7e8e2b6';c.lineWidth=4.88/scale;c.stroke(track)
+    if(gps)drawLeg(c,gps.legs[0],scale,gps.legs.length===1,{pos,angle:a,offset:25})
     c.restore()
-    c.beginPath()
-    for(let i=0;i<111;i++){
-      const t=d+i*5
-      if(t>=LENGTH)break
-      const [x,y]=projection(t)
-      c.lineTo(x,y)
-      if(y< -135)break
+    if(!gps){
+      c.beginPath()
+      for(let i=0;i<111;i++){
+        const t=d+i*5
+        if(t>=LENGTH)break
+        const [x,y]=projection(t)
+        c.lineTo(x,y)
+        if(y< -135)break
+      }
+      if(LENGTH-d<558)c.lineTo(...projection(LENGTH))
+      c.lineWidth=4.73;c.strokeStyle=gold;c.stroke()
+      c.lineWidth=1.98;c.strokeStyle='#ffdf86';c.stroke()
     }
-    if(LENGTH-d<558)c.lineTo(...projection(LENGTH))
-    c.lineWidth=4.73;c.strokeStyle=gold;c.stroke()
-    c.lineWidth=1.98;c.strokeStyle='#ffdf86';c.stroke()
     for(const t of s.nearby){
       if(!t.active||Math.abs(t.d-d)>564)continue
       const [x,y]=projection(t.d,t.l)
@@ -82,7 +86,7 @@ export function compass(canvas,chart){
       c.beginPath();c.arc(x,y,3.54,0,TAU)
       c.fillStyle='#12272a';c.strokeStyle='#a5fbff';c.lineWidth=1.48;c.fill();c.stroke()
     }
-    if(k-d<598){
+    if(!gps&&k-d<598){
       const [x,y]=projection(k)
       c.save();c.translate(x,y);c.rotate(Math.PI/4)
       c.fillStyle='#11191e';c.fillRect(-6,-6,12,12)
@@ -124,7 +128,7 @@ export function zoneCompass(canvas){
     const g=cv.getContext('2d');g.translate(-x0,-z0);plan.draw(g)
     return cv
   }
-  return s=>{
+  return (s,gps)=>{
     const plan=s.city.plan
     if(!plans.has(plan))plans.set(plan,raster(plan))
     const img=plans.get(plan),p=s.walker??s,yaw=s.walker?.view??p.yaw,scale=.62
@@ -135,6 +139,7 @@ export function zoneCompass(canvas){
     c.fillStyle='#0d1418d0';c.fillRect(0,0,200,200)
     c.translate(100,112);c.scale(scale,scale);c.rotate(-yaw);c.translate(-p.x,-p.z)
     c.drawImage(img,plan.bounds[0],plan.bounds[2])
+    if(gps)drawLeg(c,gps.legs[0],scale,gps.legs.length===1,{pos:p,angle:yaw,offset:12})
     if(s.walker){
       const dx=s.x-p.x,dz=s.z-p.z,k=Math.min(1,124/Math.max(1,Math.hypot(dx,dz)))
       c.beginPath();c.arc(p.x+dx*k,p.z+dz*k,7,0,TAU)

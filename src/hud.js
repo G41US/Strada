@@ -1,3 +1,4 @@
+import {routeTo,guidance} from './gps.js'
 import {icon} from './icons.js'
 import {tyreMessage} from './casing.js'
 import {touchLayout,setTouch} from './touch.js'
@@ -60,7 +61,7 @@ export class HUD{
         </div>
         <div id="fps" hidden></div>
       </div>
-      <div class="navigator"><canvas id="map" width="448" height="448" aria-label="Route ahead"></canvas></div>
+      <button class="navigator" data-do="gps" aria-label="Open GPS map"><canvas id="map" width="448" height="448"></canvas></button>
       <div class="instruments">
         `+dial()+`
         <span id="gear">1</span>
@@ -97,6 +98,12 @@ export class HUD{
     this.dialVisible=p.camera!==4
     this.nextMap=0
   }
+  setWaypoint(target){
+    this.target=target
+    this.route=null
+    this.current=-1
+    this.nextMap=0
+  }
   peer(value){
     const partner=$('partner')
     text(partner,value)
@@ -129,16 +136,21 @@ export class HUD{
     this.root.classList.toggle('rolling',s.started)
     this.expire(now)
     if(now>=this.nextMap){
-      // The Corsa and Falco show the route on their passenger-side
-      // display. Keep the HUD map on the classic car and on narrow views
-      // where the in-dash display is outside the camera's field of view.
-      const onDash=!s.walker&&!this.dialVisible&&s.carId!==2&&this.wideCabin.matches
+      // Keep a tappable map in free drive, including cockpit view.
+      this.route=s.openRoad?routeTo(s,this.target):null
+      this.mapFrame.disabled=!s.openRoad
+      const onDash=!s.openRoad&&!s.walker&&!this.dialVisible&&s.carId!==2&&this.wideCabin.matches
       if(this.mapFrame.hidden!==onDash)this.mapFrame.hidden=onDash
-      if(!this.compact&&!onDash)s.city?.plan?this.drawZone(s):this.drawMap(s,dest)
+      if(!this.compact&&!onDash)s.city?.plan?this.drawZone(s,this.route):this.drawMap(s,dest,this.route)
+      if(this.route)this.cue=guidance(s,this.route,m=>lengthLabel(m,this.imperial))
       this.nextMap=now+48
       text($('remain'),lengthLabel(dest-s.d,this.imperial))
       $('progress').style.transform='scaleX('+clamp((s.d-section*STAGE)/STAGE,.01,1)+')'
       if(!$('fps').hidden)text($('fps'),fps>0?Math.round(fps)+' FPS':'— FPS')
+    }
+    if(this.route){
+      text($('next'),this.cue)
+      text($('remain'),lengthLabel(this.route.meters,this.imperial))
     }
     if(racing){
       text($('chrono'),timeStr(s.timing))

@@ -425,3 +425,33 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
 #hud .driftScore b{display:block;font-size:2em;font-weight:600;line-height:1.05}
 #hud .driftScore span{display:block;font-size:.9em;color:var(--gold);margin-top:.15em}
 .tunnelFade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40}
+
+#hud .navigator{border-radius:50%;touch-action:manipulation;opacity:1}
+#hud .navigator:disabled{pointer-events:none}
+#overlay.gps{background:#0c171f}
+#overlay.gps:before,#overlay.gps:after{display:none}
+.atlas{
+ height:100%;display:grid;grid-template-rows:auto 1fr auto;--gap:clamp(8px,2vw,34px);
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+ font:500 clamp(13px,1.65vw,17px) system-ui,sans-serif;letter-spacing:.012em
+}
+.atlas header,.atlas footer{display:flex;align-items:center;padding:0 var(--gap);gap:var(--gap);background:#101c26;min-height:clamp(44px,8vh,68px)}
+.atlas header{border-bottom:1px solid #91abb333}
+.atlas header b{color:var(--gold);letter-spacing:.17em;font-style:italic}
+.atlas [data-area]{height:100%;white-space:nowrap;color:#b2c4cd;border-bottom:2px solid transparent}
+.atlas [aria-pressed=true]{border-color:var(--gold);color:#ffcd69}
+.atlas #mapDone{display:flex;align-items:center;gap:5px;margin-left:auto;color:#ffce71;min-height:42px}
+.sheet{position:relative;min-height:0;background:linear-gradient(#81a9bb0a 1px,transparent 1px),linear-gradient(90deg,#81a9bb0a 1px,transparent 1px),radial-gradient(ellipse,#203947,#0e1b24);background-size:42px 42px,42px 42px,auto}
+.sheet canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.mapTools{position:absolute;right:var(--gap);top:50%;transform:translateY(-50%);display:grid;border:1px solid #a5d9ec45;border-radius:12px;background:#0e1a24ee;overflow:hidden}
+.mapTools button{width:44px;height:clamp(36px,10vh,46px);display:grid;place-items:center}
+.mapTools button+button{border-top:1px solid #c1e6ff24}
+.mapTools button:active{background:#374654}
+.atlas footer{border-top:1px solid #91abb333;font-variant-numeric:tabular-nums}
+.atlas footer svg{color:#59eeeb}
+.atlas footer button{min-height:42px;margin-left:auto;white-space:nowrap;color:#ffca66}
+@media(max-width:520px){
+ .atlas header b,.atlas #mapDone svg{display:none}
+ .atlas{font-size:12px;--gap:2vw}
+ .atlas footer svg{display:none}
+}

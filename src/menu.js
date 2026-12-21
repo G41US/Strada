@@ -1,3 +1,4 @@
+import {openGPS} from './gps-map.js'
 import {groups,preferenceRows,touchLabels,adjustVolume,lockReason} from './settings.js'
 import {qualityNames} from './fidelity.js'
 import {difficultyNames} from './race.js'
@@ -173,6 +174,7 @@ export class Menu {
     this.page=''
     this.history=[]
     this.root.hidden=true
+    this.closeGPS?.();this.closeGPS=null
     this.root.replaceChildren()
     this.app.clearInput()
     this.app.audio.paused(false)
@@ -180,6 +182,12 @@ export class Menu {
     this.app.invalidate()
   }
   build(){
+    this.closeGPS?.();this.closeGPS=null
+    if(this.page==='gps'){
+      this.items=[]
+      this.closeGPS=openGPS(this)
+      return
+    }
     const {state:s,prefs:p}=this.app
     const event=s.racing||s.competing
     const labelsMap={lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
@@ -372,6 +380,10 @@ export class Menu {
     }else this.highlight(this.index+step)
   }
   key(code){
+    if(this.page==='gps'){
+      if(['Escape','KeyG','Enter','Space'].includes(code))this.close()
+      return
+    }
     if(this.page==='settings'&&(code==='KeyQ'||code==='KeyE')){
       this.act('tab-'+((this.group+groups.length+(code==='KeyQ'?-1:1))%groups.length))
       return

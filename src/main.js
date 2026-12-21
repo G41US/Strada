@@ -1,3 +1,4 @@
+import {padPlan} from './gps.js'
 import {approach,gate,placeName} from "./san-lupo.js"
 import {profiles,pixelBudget} from './fidelity.js'
 import {showPlates} from './plates.js'
@@ -109,6 +110,7 @@ export class Strada {
     this.applyPrefs()
     this.state.cityMap=game.cityMap
     this.state.cityZone=game.cityZone
+    game.padZone.map.plan=padPlan
     this.state.padZone=game.padZone
     this.drift=new DriftScore()
     this.cityHud()
@@ -193,7 +195,7 @@ export class Strada {
       if(!score.parentNode)hud.root.querySelector('.nextLeg').after(score)
       score.hidden=!s.drift
       if(!s.city)return
-      const set=(id,v)=>{const el=$(id);if(el.textContent!==v)el.textContent=v}
+      const set=(id,v)=>{if(hud.route&&id!=='place')return;const el=$(id);if(el.textContent!==v)el.textContent=v}
       if(s.drift){
         const d=this.drift
         set('place','Lago di Sera');set('next','Drift pad');set('remain','Best '+Math.round(d.best).toLocaleString())
@@ -232,6 +234,7 @@ export class Strada {
   resetStats(){this.stats={start:0,count:0,steady:0,seconds:0,fast:0,lag:0}}
   // A free drive from the start begins on the drift pad, like a fresh load.
   restart(distance=0,mode=this.state.mode,zone=distance===0&&mode==='drive'?'pad':null){
+    this.hud.setWaypoint(null)
     this.state.difficulty=this.prefs.difficulty
     this.state.reset(distance,mode)
     this.journey.begin(this.state)
@@ -366,6 +369,7 @@ export class Strada {
   action(name){
     if(!this.ready||this.menu.page)return
     const s=this.state,p=this.prefs
+    if(name==='gps'&&s.openRoad&&!s.walker?.transfer){this.menu.show('gps');return}
     if(name==='pause'||name==='photo'){
       this.audio.cue('confirm')
       this.menu.show(name)
