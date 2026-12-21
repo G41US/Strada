@@ -21,7 +21,7 @@ export function drawLeg(c,leg,scale,mini){
   stroke(c,points,cyan,w)
   if(leg.walk){
     const a=points[0],b=points.at(-1)
-    const end=b.edge?.walk?b:a,start=b.edge?.walk?points.at(-2):points[1]
+    const end=leg.door||b.edge?.walk?b:a,start=end===b?points.at(-2):points[1]
     c.setLineDash([5/scale,5/scale]);stroke(c,[start,end],'#193535',w*.85)
   }
   c.restore()

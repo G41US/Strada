@@ -1,0 +1,67 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {buildCity,line} from '../src/city-map.js'
+import {cityFrame} from '../src/city-link.js'
+import {eastGate,eastLand,eastX,gate,deck,height,town} from '../src/san-lupo.js'
+import {buildDistrict,neonMap,CROSS,RING,NORTH} from '../src/neon-district.js'
+import {readSurvey} from '../src/bridges.js'
+import {viaduct} from '../src/san-lupo-bridge.js'
+import {venues,insideVenue,roomCamera} from '../src/venues.js'
+import {venueShell} from '../src/venue-art.js'
+import {moveWalker} from '../src/on-foot.js'
+import {routeTo,waypoint} from '../src/gps.js'
+
+const maps={city:buildCity(),neon:neonMap(buildDistrict())}
+const state=(name,p)=>({frame:{name},city:maps[name],...p})
+test('Levante reaches the quay with clear lanes, side rails and continuous height',()=>{
+  assert.equal(line(2),eastGate)
+  for(let z=gate;z>eastLand.z;z-=.5){
+    for(const dx of [-2,2]){
+      assert.equal(maps.city.collide(eastX(z)+dx,z,1.02),null)
+      assert.equal(height(eastX(z)+dx,z),deck(z))
+    }
+    if(z<gate-2&&z>eastLand.z+3)assert.ok(maps.city.collide(eastX(z)+6,z,1.02))
+  }
+  const raw=readFileSync('public/models/bridges.bin')
+  const original=readSurvey(Uint8Array.from(raw[0]===31?gunzipSync(raw):raw).buffer,null).root
+  const spans=viaduct(original,cityFrame.base,true)
+  assert.ok(spans.children.length>0)
+  for(const m of spans.children)assert.ok(m.geometry.attributes.position.array.every(Number.isFinite))
+})
+test('GPS chooses the shorter Levante crossing for the east quay in either direction',()=>{
+  const a={x:line(3),z:line(3)},p=town(143,75)
+  for(const [from,to] of [[a,p],[p,a]]){
+    const route=routeTo(state('city',from),waypoint('city',to))
+    assert.ok(Math.abs(route.meters-1079.893)<.01)
+    assert.ok(route.legs[0].points.some(q=>q.x===eastLand.x&&q.z===eastLand.z))
+  }
+})
+test('The five former dead ends and lantern alley connect to the waterfront loop',()=>{
+  const clear=(x,z)=>assert.equal(maps.neon.collide(x,z,1.02),null,x+' / '+z)
+  for(let x=-RING;x<RING;x+=.5){
+    for(const z of [NORTH,...CROSS])clear(x,z)
+    if(x<0)clear(x,0)
+  }
+  for(let z=NORTH;z<=CROSS[1];z+=.5)for(const x of [-RING,0,RING])clear(x,z)
+  const route=routeTo(state('neon',{x:RING,z:67}),waypoint('neon',{x:RING,z:-67}))
+  assert.equal(route.meters,134)
+})
+for(const v of venues)test(v.name+' has a physical door, a solid rear wall and an on-foot GPS arrival',()=>{
+  const door=waypoint(v.area,v)
+  door.venue=v
+  const s=state(v.area,{x:v.x+10*v.s,z:v.z+10*v.c,yaw:-v.yaw})
+  assert.ok(!routeTo(s,door).arrived)
+  const w=s.walker={x:v.x+3*v.s,z:v.z+3*v.c,y:v.y,view:-v.yaw,yaw:-v.yaw,pitch:.1,step:0}
+  const walk=(moveZ,n)=>{for(let i=0;i<n;i++)moveWalker(s,{moveZ},1/60,.15)}
+  walk(1,180)
+  assert.equal(insideVenue(v.area,w),v)
+  assert.ok(routeTo(s,door).arrived)
+  assert.ok(s.city.collide(v.x,v.z,1.02))
+  assert.ok(s.city.collide(v.x-7.8*v.s,v.z-7.8*v.c,.32))
+  assert.ok(roomCamera(v.area,{...w,view:w.view+Math.PI},7)<7)
+  walk(-1,180)
+  assert.ok(!insideVenue(v.area,w))
+  assert.ok(venueShell(v).geometry.attributes.position.array.every(Number.isFinite))
+})

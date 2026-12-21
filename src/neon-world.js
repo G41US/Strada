@@ -330,8 +330,22 @@ export class NeonWorld extends CityWorld{
   }
   scenery(){
     const B=new Builder(),D=this.D
+    // Continuous foundation under the piers and rear service courts.
+    B.box(-HALF_X,-6,-HALF_Z,HALF_X,-.18,HALF_Z,[.1,.12,.15,0],[.13,.15,.18,0])
     // Pavements and kerbs, alley paving.
     for(const w of [...D.walks,D.alley])B.box(w.x0,-.6,w.z0,w.x1,CURB,w.z1,[0,0,0,5],[0,0,0,5])
+    // Low sea rails leave a clear view of the skyline. Luminous bands
+    // and spaced reflectors carry the line around the two blind corners.
+    for(const {x0,x1,z0,z1} of D.quays){
+      const dark=[.08,.12,.16,0],light=[.24,.77,.96,4]
+      B.box(x0,-3,z0,x1,.62,z1,dark,dark)
+      B.box(x0,.62,z0,x1,.71,z1,light,light)
+      const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/9)
+      for(let i=0;i<n;i++){
+        const x=x0+(x1-x0)*i/n,z=z0+(z1-z0)*i/n
+        B.box(x-.1,.7,z-.1,x+.1,1.04,z+.1,dark,light)
+      }
+    }
     // The expressway tunnel portal under the south end building.
     const tone={concrete:[.32,.31,.3,0],lining:[.05,.05,.055,0],bore:[.003,.003,.004,0],lamp:[1,.82,.52,4]}
     for(const b of portal(TUNNEL))B.box(b.x0,b.y0,b.z0,b.x1,b.y1,b.z1,tone[b.role],tone[b.role])
@@ -424,8 +438,8 @@ export class NeonWorld extends CityWorld{
         else B.quad([x+n.w/2,y,zz],[x-n.w/2,y,zz],[x-n.w/2,y+h,zz],[x+n.w/2,y+h,zz],[0,0,1],t)
       }
     }
-    // Two big holo billboards over the avenue ends.
-    for(const [z,f] of [[-this.D.END+.2,1],[this.D.END-.2,-1]]){
+    // The south portal carries the remaining avenue billboard.
+    for(const [z,f] of [[this.D.END-.2,-1]]){
       B.quad([-14,22,z],[14,22,z],[14,36,z],[-14,36,z],[0,0,f],[0,0,0,1])
     }
     return B.geometry()

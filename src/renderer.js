@@ -1,7 +1,9 @@
+import {addVenues} from './venue-art.js'
+import {roomCamera} from './venues.js'
 import {expressway} from './expressway.js'
 import {boreLength,inBore,station} from './zone-tunnel.js'
 import {lampHeads,updateStreetLamps,lampPower} from './street-lamps.js'
-import {height,drawHarbour,deck,gate,approach} from "./san-lupo.js"
+import {height,drawHarbour,deck,gate,approach,eastX,eastLand} from "./san-lupo.js"
 import {viaduct,directionSigns} from "./san-lupo-bridge.js"
 import * as T from 'three'
 import {entryPose} from './boarding.js'
@@ -235,11 +237,13 @@ export class Renderer {
     this.cityMap.harbour=true
     const city=this.city=new CityWorld(this.u,cityFleet,BASE)
     placeCity(city.root)
-    city.root.add(viaduct(bridges.root,BASE),directionSigns())
+    city.root.add(viaduct(bridges.root,BASE),viaduct(bridges.root,BASE,true),directionSigns())
     await city.load(this.cityMap,images,this.r,this.handheld,terrainAbove)
     // Same lamp stations as the historic span in art/bridges.py.
     for(const half of [0,1])for(let i=18;i<228;i+=32)for(const side of [-1,1]){
       const z=gate-(half+i/232)*242.25
+      const ez=gate+(eastLand.z-gate)*(half+i/232)*.5
+      this.cityMap.harbourLamps.push({x:eastX(ez)+side*5.76,y:deck(ez),z:ez,nx:-side,nz:0,bulb:4.15})
       this.cityMap.harbourLamps.push({x:approach+side*5.76,y:deck(z),z,nx:-side,nz:0,bulb:4.15})
     }
     city.streetMesh.layers.set(1)
@@ -275,14 +279,16 @@ export class Renderer {
     this.neonTraffic=new NeonTraffic(this.handheld?12:18)
     this.neonZone.map.movers=[...this.neonDistrict.parked,...this.neonTraffic.cars]
     const D=this.neonDistrict
-    this.neonZone.map.plan={bounds:[-142,142,-230,230],draw:g=>{
-      g.fillStyle='#14161c';g.fillRect(-140,-228,280,456)
+    this.neonZone.map.plan={bounds:[-154,154,-234,234],draw:g=>{
+      g.fillStyle='#14161c';g.fillRect(-151,-231,302,462)
       g.fillStyle='#6a6470';for(const r of D.roads)g.fillRect(r.x0,r.z0,r.x1-r.x0,r.z1-r.z0)
       g.fillStyle='#3a3540';for(const w of [...D.walks,D.alley])g.fillRect(w.x0,w.z0,w.x1-w.x0,w.z1-w.z0)
       g.fillStyle='#050608';g.fillRect(-8.5,D.END,17,8) // tunnel to Porto Sera
       const hues=['#ff2e9e','#26e6ff','#ffd126','#6aff5a','#ff4a26','#b45aff']
       for(const n of D.neon){g.fillStyle=hues[n.color];g.fillRect(n.p[0]-1.5,n.p[2]-1.5,3,3)}
     }}
+    addVenues(city.root,'city',()=>new Motor(cityFleet[6]??cityFleet[0],this.u,common,1))
+    addVenues(this.neon.root,'neon')
     this.zones=[this.cityZone,this.padZone,this.neonZone]
     const inside=(f,x,z,m)=>{const [a,b]=f.toLocal(x,z),[x0,x1,z0,z1]=f.bounds;return a>x0-m&&a<x1+m&&b>z0-m&&b<z1+m}
     this.nature.exclude=(x,z)=>inside(cityFrame,x,z,8)||inside(padFrame,x,z,8)||inside(neonFrame,x,z,40)||inBore(this.cityMap.tunnel,...cityFrame.toLocal(x,z),14)
@@ -628,11 +634,16 @@ export class Renderer {
       // Baked model faces +z; the walker's yaw 0 heads along local -z.
       this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose)
       const distance=3.2+.44*(w.swing||0)
-      const back=distance*Math.cos(w.pitch),up=distance*Math.sin(w.pitch)
+      const back=roomCamera(f.name,w,distance*Math.cos(w.pitch))
+      const up=Math.min(2,back*Math.tan(w.pitch))
+      if(back<.68)this.avatar.mesh.visible=false
       const focus=t.y+1.12-.22*w.bend
       cam.position.set(x-Math.sin(yaw)*back,focus+up,z+Math.cos(yaw)*back)
       cam.fov=62;cam.near=.08
-      cam.lookAt(x,focus,z)
+      if(back<.68){
+        cam.position.set(x,t.y+1.6,z)
+        cam.rotation.set(-w.pitch,-yaw,0,'YXZ')
+      }else cam.lookAt(x,focus,z)
     }else if(onFoot&&!orbit){
       // Keep the same look direction while the player model is loading.
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view

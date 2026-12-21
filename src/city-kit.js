@@ -443,7 +443,7 @@ function waterfront(city){
     for(let i=a;i<c;i+=32)for(let j=d;j<e;j+=32)
       slab(i,Math.min(i+32,c),j,Math.min(j+32,e),-65,quay-.035,COBBLES)
   }
-  edge(-155,-9.75,-12,-11.35);edge(2.75,155,-12,-11.35)
+  edge(-155,-9.75,-12,-11.35);edge(2.75,73.75,-12,-11.35);edge(86.25,155,-12,-11.35)
   for(const s of [-1,1]){
     edge(s*154-.3,s*154+.3,-12,89)
     edge(s<0?-155:7,s<0?-7:155,89,89.6)
@@ -451,9 +451,9 @@ function waterfront(city){
   edge(14,68,18.5,19);edge(14,68,65,65.5)
   edge(13.5,14,19,65);edge(68,68.5,19,65)
   for(let u=-147;u<155;u+=22){
-    if(Math.abs(u)>10)prop('lanterna',u,-10)
+    if(Math.abs(u)>10&&Math.abs(u-80)>7)prop('lanterna',u,-10)
     if(Math.abs(u)>9)prop('lamp',u,86,quay,-1)
-    if(u%3&&Math.abs(u)>11)prop('bench',u+2,-9)
+    if(u%3&&Math.abs(u)>11&&Math.abs(u-78)>7)prop('bench',u+2,-9)
   }
   for(const x of [-6,-4,-2,2,4,6])prop('planter',x,89,quay,1,.47,.47,.56)
   for(const [left,right] of lupoBlocks){

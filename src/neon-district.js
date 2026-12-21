@@ -1,3 +1,4 @@
+import {roomContacts} from './venues.js'
 // Kabukichō-9 lies beyond the northern expressway in Porto Sera.
 import {ROAD,LANE_WIDTH,PARKING,CURB,laneOffset} from './city-map.js'
 import {cityFleetSize} from './serie.js'
@@ -6,7 +7,7 @@ import {cityFrame} from './city-link.js'
 import {boreLength,boreContact} from './zone-tunnel.js'
 import {HALF,BLOCKS,line} from './city-map.js'
 
-export const HALF_X=140,HALF_Z=228
+export const HALF_X=151,HALF_Z=231
 export const END=212, TUNNEL={x:0,wall:END,f:-1}
 export const offsetX=line(BLOCKS),offsetZ=-HALF-boreLength-END
 const toWorld=(x,z)=>cityFrame.toWorld(x+offsetX,z+offsetZ)
@@ -27,8 +28,9 @@ export const STOP=AVE+5.1,TURN_CLEAR=12
 export const FIRST=4.5,STOREY=3.3
 export const storeys=h=>Math.max(1,Math.floor((h-FIRST-1)/STOREY))
 export const CROSS=[-70,70],CROSS_HALF=AVE,CROSS_WALK=WALK
-export const ALLEY={z:0,half:2.4,x0:-70,x1:-AVE-WALK}
+export const ALLEY={z:0,half:2.4,x0:-82,x1:-AVE-WALK}
 export const FRONT=AVE+WALK,DEPTH=27,SIDE=132
+export const RING=SIDE+AVE,NORTH=-END-AVE
 
 function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
@@ -43,12 +45,37 @@ export function buildDistrict(){
     segments.push({axis,centre,start,length:end-start,half:AVE,terminal,work})
   }
   const [north,south]=CROSS
-  street(0,0,-END,north-AVE,-1)
+  street(0,0,-END,north-AVE,0)
   street(0,0,north+AVE,south-AVE,0,[1,87])
   street(0,0,south+AVE,END,1,[-1,41])
   for(const z of CROSS){
-    street(1,z,-SIDE,-AVE,-1,z===north?[-1,61]:null)
-    street(1,z,AVE,SIDE,1)
+    street(1,z,-SIDE,-AVE,0,z===north?[-1,61]:null)
+    street(1,z,AVE,SIDE,0)
+  }
+  const quays=[],promenades=[]
+  const rail=(x0,z0,x1,z1)=>quays.push({x0,z0,x1,z1})
+  roads.push({x0:-HALF_X,x1:HALF_X,z0:NORTH-AVE,z1:-END})
+  street(1,NORTH,-HALF_X,HALF_X,0)
+  rail(-HALF_X,-HALF_Z-.35,HALF_X,-HALF_Z)
+  for(const side of [-1,1]){
+    const x=side*RING
+    roads.push({x0:x-AVE,x1:x+AVE,z0:-END,z1:south+AVE})
+    street(0,x,-END,south+AVE,0)
+    rail(x-AVE,south+AVE,x+AVE,south+AVE+.35)
+    rail(side*HALF_X-.16,NORTH-AVE,side*HALF_X+.16,south+AVE)
+    // Paved promenades behind the shops. The arcade faces the east loop.
+    for(const [a,b] of [[-END,north-FRONT-24],[north+FRONT+24,south-FRONT-24]]){
+      const x0=side<0?-SIDE:FRONT+DEPTH,x1=side<0?-FRONT-DEPTH:SIDE
+      // The lantern alley opens onto the west promenade.
+      const inner=side<0&&a>-END?-82:side*(FRONT+DEPTH)
+      promenades.push({x0:side<0?x0:inner,x1:side<0?inner:x1,z0:a,z1:b})
+    }
+  }
+  // Enclose the rear service yards on the south side of the district.
+  for(const side of [-1,1]){
+    const edge=side*SIDE
+    rail(edge-.15,south+AVE,edge+.15,south+FRONT+24)
+    rail(Math.min(edge,side*41),south+FRONT+24,Math.max(edge,side*41),south+FRONT+24.3)
   }
   const repairs=nightRepairs(segments,BAY)
   const parked=[],pick=rng(77)
@@ -58,7 +85,7 @@ export function buildDistrict(){
     parked.push({...p,id:Math.floor(pick()*cityFleetSize),tint:Math.floor(pick()*8)})
   }
   // Avenue pavements stop at the cross streets, so cross traffic meets no kerb.
-  const walks=[]
+  const walks=[...promenades]
   for(const [z0,z1] of [[-END,CROSS[0]-CROSS_HALF],[CROSS[0]+CROSS_HALF,CROSS[1]-CROSS_HALF],[CROSS[1]+CROSS_HALF,END]])
     walks.push({x0:-FRONT,x1:-AVE,z0,z1,dir:'z'},{x0:AVE,x1:FRONT,z0,z1,dir:'z'})
   for(const z of CROSS)for(const sx of [-1,1]){
@@ -98,15 +125,15 @@ export function buildDistrict(){
   // Alley walls: low buildings with lanterns on both sides, beyond the avenue blocks.
   row('x',ALLEY.x0,-FRONT-DEPTH,ALLEY.z-ALLEY.half,14,-1)
   row('x',ALLEY.x0,-FRONT-DEPTH,ALLEY.z+ALLEY.half,14,1)
-  // Close the ends: tall blocks across the avenue, the cross streets and the alley.
-  buildings.push({x0:-FRONT-DEPTH,x1:FRONT+DEPTH,z0:-END-20,z1:-END,h:62,axis:'x',face:1,tile:4,shop:0,seed:1,end:true})
-  buildings.push({x0:-FRONT-DEPTH,x1:FRONT+DEPTH,z0:END,z1:END+20,arch:true,h:58,axis:'x',face:-1,tile:1,shop:2,seed:2,end:true})
-  for(const z of CROSS){
-    buildings.push({x0:SIDE,x1:SIDE+16,z0:z-CROSS_HALF-CROSS_WALK,z1:z+CROSS_HALF+CROSS_WALK,h:40,axis:'z',face:-1,tile:5,shop:3,seed:z,end:true})
-    buildings.push({x0:-SIDE-16,x1:-SIDE,z0:z-CROSS_HALF-CROSS_WALK,z1:z+CROSS_HALF+CROSS_WALK,h:36,axis:'z',face:1,tile:2,shop:4,seed:z+1,end:true})
+  // Break up the waterfront with outward-facing storefronts, leaving
+  // cross passages behind the lots and pedestrian access to the arcade.
+  for(const side of [-1,1]){
+    for(const [a,b] of [[-201,-170],[-159,-121],[-25,-9],[10,25]])
+      row('z',a,b,side*123,side<0?21:27,-side)
+    row('x',side<0?-90:50,side<0?-50:90,-202,24,1)
   }
-  buildings.push({x0:ALLEY.x0-12,x1:ALLEY.x0,z0:ALLEY.z-ALLEY.half,z1:ALLEY.z+ALLEY.half,h:18,axis:'z',face:1,tile:6,shop:5,seed:7,end:true})
-
+  // The five former end walls open onto a continuous waterfront circuit.
+  buildings.push({x0:-FRONT-DEPTH,x1:FRONT+DEPTH,z0:END,z1:END+20,arch:true,h:58,axis:'x',face:-1,tile:1,shop:2,seed:2,end:true})
   // Signs on the street faces of every building.
   const signs=[],neon=[],lamps=[],posters=[]
   const words=8
@@ -141,6 +168,10 @@ export function buildDistrict(){
   for(const z of CROSS)for(let x=-SIDE+10;x<SIDE-6;x+=22){
     if(Math.abs(x)>FRONT+4)lamp('Linea',x,z-CROSS_HALF-.6,-Math.PI/2)
   }
+  for(const side of [-1,1]){
+    for(const z of [-206,-182,-158,-134,-112,-22,22])lamp('Arco',side*(SIDE-1),z,side>0?0:Math.PI)
+    for(const x of [51,81,111])lamp('Linea',side*x,-END+1,Math.PI/2)
+  }
   // Use the gaps between the wall lanterns. Keep the walking path open.
   const gaps=[-18.75,-27.75,-41.25,-50.25,-63.75]
   gaps.forEach((x,i)=>lamp('Corte',x,ALLEY.z+(i%2?-1.65:1.65),0))
@@ -148,6 +179,7 @@ export function buildDistrict(){
   const lanes=[]
   const lane=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0);lanes.push({x0,z0,x1,z1,length:len,nx:(z1-z0)/len,nz:-(x1-x0)/len,y:CURB})}
   for(const w of walks){
+    if(!w.dir){lane(w.x0+2,w.z0+3,w.x1-2,w.z0+3);continue}
     if(w.dir==='z'){lane(w.x0+1.65,w.z0+2,w.x0+1.65,w.z1-2);lane(w.x1-1.65,w.z0+2,w.x1-1.65,w.z1-2)}
     else{const z=(w.z0+w.z1)/2;lane(w.x0+1,z,w.x1-1,z)}
   }
@@ -200,14 +232,14 @@ export function buildDistrict(){
     for(let k=0,n=1+Math.floor(r()*2.6);k<n;k++)
       put(roof[Math.floor(r()*4)],b.x0+2+r()*(b.x1-b.x0-4),b.h,b.z0+2+r()*(b.z1-b.z0-4),Math.floor(r()*4)*Math.PI/2)
   }
-  return {roads,repairs,parked,walks,alley,buildings,signs,neon,lamps,posters,lanes,props,crosswalks,spawn:{x:laneOffset(0),z:146,yaw:0},END,FRONT,SIDE}
+  return {roads,quays,repairs,parked,walks,alley,buildings,signs,neon,lamps,posters,lanes,props,crosswalks,spawn:{x:laneOffset(0),z:146,yaw:0},END,FRONT,SIDE}
 }
 
 // Collision and pavements for the free-roam driver and the walker.
 export function neonMap(D){
   const {buildings,walks,alley}=D
   const map={buildings,repairs:D.repairs}
-  const slabs=[...walks,alley]
+  const slabs=[...walks,alley],solids=[...buildings,...D.quays]
   map.kerbHeight=(x,z,radius)=>{
     let gap=CURB*(2*radius-CURB)
     for(const w of slabs){
@@ -219,12 +251,13 @@ export function neonMap(D){
   map.collide=(x,z,r,out={})=>{
     let best=0
     const test=(px,pz,nx,nz,depth,ref=null)=>{if(depth>best){best=depth;Object.assign(out,{x:px,z:pz,nx,nz,depth,ref})}}
+    roomContacts('neon',x,z,r,test)
     if(x<-HALF_X+r)test(-HALF_X,z,1,0,-HALF_X+r-x)
     if(x>HALF_X-r)test(HALF_X,z,-1,0,x-HALF_X+r)
     if(z<-HALF_Z+r)test(x,-HALF_Z,0,1,-HALF_Z+r-z)
     const tunnel=boreContact(TUNNEL,x,z,r,test)
     if(!tunnel&&z>HALF_Z-r)test(x,HALF_Z,0,-1,z-HALF_Z+r)
-    for(const b of buildings){
+    for(const b of solids){
       if(b.arch&&tunnel)continue
       if(x<b.x0-r||x>b.x1+r||z<b.z0-r||z>b.z1+r)continue
       const cx=Math.max(b.x0,Math.min(x,b.x1)),cz=Math.max(b.z0,Math.min(z,b.z1))

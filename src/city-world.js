@@ -1,4 +1,4 @@
-import {approach} from './san-lupo.js'
+import {approach,eastGate} from './san-lupo.js'
 import {roads} from "./san-lupo-bridge.js"
 import {citySlot} from './serie.js'
 import {roadPoint} from './route.js'
@@ -278,7 +278,8 @@ export class CityWorld{
     }
     for(const x of [-edge-.14,edge])parapet(x,-edge,x,edge)
     parapet(-edge,-edge-.14,approach-6.14,-edge-.14)
-    parapet(approach+6,-edge-.14,city.tunnel.x-ROAD/2,-edge-.14)
+    parapet(approach+6,-edge-.14,eastGate-6.14,-edge-.14)
+    parapet(eastGate+6,-edge-.14,city.tunnel.x-ROAD/2,-edge-.14)
     parapet(-edge,edge,e-ROAD-1,edge)
     world.add(new T.Mesh(boxes(rails),this.material(plain)))
     // The expressway tunnel portal set into the north retaining wall.

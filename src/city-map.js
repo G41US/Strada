@@ -1,5 +1,6 @@
+import {roomContacts} from './venues.js'
 import {roadGrade,roadHeading} from "./san-lupo.js"
-import {approach,harbourContacts,placeName} from './san-lupo.js'
+import {eastGate,approach,harbourContacts,placeName} from './san-lupo.js'
 // Porto Sera, an open grid city on the lake. Units are metres, +X east,
 // -Z north (the physics forward axis at zero yaw). Everything here is
 // deterministic, so the scene, collision and minimap always agree.
@@ -237,12 +238,13 @@ export function collide(city,x,z,r,out={}){
   let best=0
   let ref=null
   const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;out.x=px;out.z=pz;out.nx=nx;out.nz=nz;out.depth=depth;out.ref=ref}}
+  roomContacts('city',x,z,r,test)
   const edge=HALF-1
   if(z>=-edge&&x<-edge+r)test(-edge,z,1,0,-edge+r-x)
   if(z>=-edge&&x>edge-r)test(edge,z,-1,0,x-edge+r)
   if(z<-edge+1+r){
     const tunnel=boreContact(city.tunnel,x,z,r,test)
-    if(!tunnel&&z> -HALF-10&&Math.abs(x-approach)>=6)test(x,-edge,0,1,-edge+r-z)
+    if(!tunnel&&z> -HALF-10&&Math.abs(x-approach)>=6&&Math.abs(x-eastGate)>=6)test(x,-edge,0,1,-edge+r-z)
     harbourContacts(x,z,r,test)
   }
   // The south edge stays open where the coast road arrives through the gate.

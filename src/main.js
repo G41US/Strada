@@ -1,3 +1,4 @@
+import {insideVenue,venues} from './venues.js'
 import {padPlan} from './gps.js'
 import {approach,gate,placeName} from "./san-lupo.js"
 import {profiles,pixelBudget,PHONE,ULTRA} from './fidelity.js'
@@ -205,6 +206,16 @@ export class Strada {
         return
       }
       const p=s.walker??s
+      const venue=s.walker&&insideVenue(s.frame?.name,p)
+      if(venue){
+        const visited=this.visited??=new Set()
+        if(!visited.has(venue.name)){
+          visited.add(venue.name)
+          hud.toast(venue.name+'  ·  '+visited.size+' / '+venues.length+' discovered',2)
+        }
+        set('place',venue.name);set('next','Exploring');set('remain','On foot')
+        return
+      }
       if(s.city.tunnel&&inBore(s.city.tunnel,p.x,p.z)){
         set('place','Galleria Sera');set('next',Math.cos(p.view??p.yaw)>0?'Kabukichō-9':'Porto Sera');set('remain','Free roam');return
       }

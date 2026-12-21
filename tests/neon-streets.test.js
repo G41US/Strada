@@ -41,7 +41,7 @@ test('night streets cover both junctions once and match wheel heights on both de
       assert.ok(twice>0)
       area+=twice/2
     }
-    assert.ok(Math.abs(area-2*AVE*(2*END+CROSS.length*2*(SIDE-AVE)))<.5)
+    assert.ok(Math.abs(area-2*AVE*(2*END+CROSS.length*2*(SIDE-AVE)+2*(SIDE+2*AVE)+2*(END+CROSS[1]+AVE)))<.5)
     mesh.material.dispose()
     g.dispose()
   }

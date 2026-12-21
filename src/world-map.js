@@ -1,10 +1,11 @@
+import {venues} from './venues.js'
 // The atlas and both HUD views project the same physical frames. Nothing
 // in the drawing code moves a district to make it fit on the screen.
 import {cityFrame,GATE} from './city-link.js'
 import {padFrame} from './drift-pad.js'
-import {neonFrame} from './neon-district.js'
+import {neonFrame,RING} from './neon-district.js'
 import {line,HALF,BLOCKS} from './city-map.js'
-import {approach,town,avenues,streets} from './san-lupo.js'
+import {approach,eastPath,town,avenues,streets} from './san-lupo.js'
 import {boreLength} from './zone-tunnel.js'
 import {roadPoint,bridges,tunnels,CHUNK} from './route.js'
 import {cartography,chartPaths} from './chart.js'
@@ -92,19 +93,21 @@ function districts(c,game,s,center,r){
       }
     }
     for(let i=0;i<=BLOCKS;i++){
-      if(s<.09&&i!==1&&i!==BLOCKS&&i!==0)continue
+      if(s<.09&&i!==2&&i!==1&&i!==BLOCKS&&i!==0)continue
       const n=line(i)
       stroke(c,[pt(n,b),pt(n,a)],'#c7cccb',Math.max(12,1.8/s))
       stroke(c,[pt(b,n),pt(a,n)],'#c7cccb',Math.max(12,1.8/s))
     }
     stroke(c,[pt(a,a),pt(a,HALF-2.4)],'#c7cccb',14)
     street(c,[pt(approach,b),town(0,0)],s,11,'#ffcf75')
+    street(c,eastPath,s,11,'#ffcf75')
     for(const u of avenues)stroke(c,[town(u,0),town(u,75)],'#d9dcda',11)
     for(const v of streets)stroke(c,[town(-143,v),town(143,v)],'#d9dcda',12)
     c.save();c.setLineDash([3/s,3/s]);stroke(c,[town(0,75),town(0,225)],'#ffd16e',3/s);c.restore()
     c.restore()
     c.save();local(c,'neon')
     if(close)game.neonZone.map.plan.draw(c)
+    stroke(c,[pt(-RING,0),pt(0,0)],'#b8adb9',Math.max(4.8,1.5/s))
     for(const q of game.neonDistrict.roads){
       const x=(q.x0+q.x1)/2,z=(q.z0+q.z1)/2
       stroke(c,q.x1-q.x0>q.z1-q.z0?[pt(q.x0,z),pt(q.x1,z)]:[pt(x,q.z0),pt(x,q.z1)],'#ded1e4',Math.max(13,2.6/s))
@@ -142,6 +145,12 @@ export function drawWorld(c,game,s,center,r,chart,road=true){
     }
   }
   districts(c,game,s,center,r)
+  if(s>.14)for(const v of venues){
+    const p=worldPoint(v.area,v),k=4/s
+    c.fillStyle='#122531';c.fillRect(p.x-k*1.4,p.z-k*1.4,2.8*k,2.8*k)
+    c.fillStyle='#74f1c2';c.fillRect(p.x-k,p.z-k,2*k,2*k)
+    c.fillStyle='#163b3b';c.fillRect(p.x-.35*k,p.z,.7*k,k)
+  }
   c.restore()
 }
 export function drawRoute(c,route,scale,mini){
@@ -151,7 +160,7 @@ export function drawRoute(c,route,scale,mini){
     drawLeg(c,leg,scale,mini)
     c.restore()
   }
-  const q=worldPoint(route.target.area,route.target)
+  const q=worldPoint(route.target.area,route.target.venue??route.target)
   c.save()
   if(mini){
     const {pos,angle,offset}=mini,x=q.x-pos.x,z=q.z-pos.z

@@ -1,13 +1,18 @@
 import * as T from 'three'
 import {roadPoint,heading,bank} from './route.js'
-import {approach,deck,gate,shore,quay,town,avenues,streets} from './san-lupo.js'
+import {eastGate,eastLand,eastX,approach,deck,gate,shore,quay,town,avenues,streets} from './san-lupo.js'
 
 // Unbend the eight-arch viaduct at km 2.896 in survey space, before
 // applying the new grade. Leave the original road and LOD buffers intact.
-export function viaduct(root,base){
+function spanPoint(t,dx,east){
+  const end=east?eastLand.z:gate-484.5
+  const z=gate+(end-gate)*t-.28/.96*dx*Math.max(0,(t-.92)/.08)
+  return [east?eastX(gate+(end-gate)*t)+dx:approach+dx,deck(z),z]
+}
+export function viaduct(root,base,east=false){
   const source=root.getObjectByName('Viaduct 2896')
   const bridge=new T.Group(),p=new T.Vector3(),a=2896,b=3128
-  bridge.name='Ponte San Lupo'
+  bridge.name=east?'Ponte Levante':'Ponte San Lupo'
   const first=roadPoint(a),last=roadPoint(b)
   for(const mesh of source.children){
     const original=mesh.geometry,{position,packedNormal}=original.attributes
@@ -33,11 +38,10 @@ export function viaduct(root,base){
       const geo=new T.BufferGeometry(),points=new Float32Array(n*3)
       for(let i=0;i<n;i++){
         const t=(half+Math.max(0,Math.min(1,station[i])))*.5
-        const z=gate-484.5*t-.28/.96*offset[i]*Math.max(0,(t-.92)/.08)
-        const y=deck(z)
+        const [x,y,z]=spanPoint(t,offset[i],east)
         // Continue deep pier footings below the waterline.
         const h=relY[i]
-        points.set([approach+offset[i],y+(h< -7?h*Math.max(1,(base+y+3)/26):h),z],3*i)
+        points.set([x,y+(h< -7?h*Math.max(1,(base+y+3)/26):h),z],3*i)
       }
       const idx=original.index.array,keep=[]
       for(let i=0;i<idx.length;i+=3){
@@ -74,10 +78,7 @@ export function roads(pos,uv,tone,damage,indices){
       }
     }
   }
-  strip((side,t)=>{
-    const dx=side*4.44,z=gate-484.5*t-.28/.96*dx*Math.max(0,(t-.92)/.08)
-    return [approach+dx,deck(z),z]
-  },484.5,244)
+  for(const east of [false,true])strip((side,t)=>spanPoint(t,side*4.44,east),east?gate-eastLand.z:484.5,244)
   const pt=(u,v)=>{const {x,z}=town(u,v);return [x,quay,z]}
   for(const v of streets){
     for(let i=0;i<avenues.length;i++){
@@ -87,7 +88,7 @@ export function roads(pos,uv,tone,damage,indices){
     }
   }
   for(const u of avenues)strip((s,t)=>pt(u+s*5,5+t*65),65,1)
-  strip((s,t)=>pt(s*5,-12+t*7),7,1,true)
+  for(const u of [0,80])strip((s,t)=>pt(u+s*5,-12+t*7),7,1,true)
 }
 
 // Roadside direction plates use the same destinations as the pause menu.
@@ -115,6 +116,9 @@ export function directionSigns(){
     group.add(pole,panel,back)
   }
   sign(approach+6.5,0,gate-1,0,'SAN LUPO','↑   500 m')
+  sign(eastGate+6.5,0,gate-1,0,'LEVANTE','↑   San Lupo')
+  const east=town(87,-8)
+  sign(east.x,quay,east.z,Math.PI+.284,'PORTO SERA','↑   Levante')
   const q=town(-6.7,-8)
   sign(q.x,quay,q.z,Math.PI+.284,'PORTO SERA','↑   500 m')
   const p=town(5,86)

@@ -1,11 +1,12 @@
+import {insideVenue} from './venues.js'
 // Each map has its own coordinate system. Only transition between them at
 // the actual gates. Both directions use the same physical connections.
 import {seam,boreLength} from './zone-tunnel.js'
 import {roadPoint,heading,clamp,sections} from './route.js'
 import {BLOCKS,line,HALF,districtAt} from './city-map.js'
 import {GATE,fromRoad} from './city-link.js'
-import {town,avenues,streets,stairBase,stairTop,approach,shore} from './san-lupo.js'
-import {ALLEY,CROSS,SIDE,END,TUNNEL} from './neon-district.js'
+import {town,avenues,streets,stairBase,stairTop,approach,eastGate,eastPath} from './san-lupo.js'
+import {ALLEY,CROSS,RING,NORTH,TUNNEL} from './neon-district.js'
 import {W,E,L,PAD_D,CX,CZ,R,DONUT} from './drift-pad.js'
 
 export const areaOf=s=>s.frame?.name??'road'
@@ -50,14 +51,24 @@ function network(area){
     join(pt(line(BLOCKS),line(0)),pt(line(BLOCKS),-HALF))
     join(pt(line(BLOCKS),-HALF),portals.city)
     join(pt(approach,line(0)),town(0,0))
+    let previous=pt(eastGate,line(0))
+    for(const q of eastPath){join(previous,q);previous=q}
     grid(avenues,streets,town)
     join(town(0,streets.at(-1)),town(0,stairBase-3))
     join(town(0,stairBase-3),town(0,stairTop+3),true)
   }else{
     join(pt(0,TUNNEL.wall),portals.neon)
-    grid([0],[-END+3,...CROSS,ALLEY.z,TUNNEL.wall].sort((a,b)=>a-b),pt)
-    for(const z of CROSS)for(const side of [-1,1])join(pt(0,z),pt(side*(SIDE-3),z))
-    join(pt(0,ALLEY.z),pt(ALLEY.x0+3,ALLEY.z))
+    grid([0],[NORTH,...CROSS,ALLEY.z,TUNNEL.wall].sort((a,b)=>a-b),pt)
+    for(const side of [-1,1]){
+      const x=side*RING
+      for(const z of [NORTH,...CROSS])join(pt(0,z),pt(x,z))
+      join(pt(x,NORTH),pt(x,CROSS[0]))
+      if(side<0){
+        join(pt(x,CROSS[0]),pt(x,ALLEY.z))
+        join(pt(x,ALLEY.z),pt(x,CROSS[1]))
+      }else join(pt(x,CROSS[0]),pt(x,CROSS[1]))
+    }
+    join(pt(0,ALLEY.z),pt(-RING,ALLEY.z))
   }
   return {nodes,edges}
 }
@@ -162,9 +173,16 @@ export function routeTo(s,target){
     area=target.area;p=portals[area]
   }
   legs.push(leg(area,p,target))
+  if(target.venue){
+    const last=legs.at(-1),door=target.venue
+    const direct=legs.length===1&&s.walker&&distance(p,door)<19
+    if(direct){last.points=[p,door];last.meters=distance(p,door)}
+    else{last.points.push(door);last.meters+=distance(target,door)}
+    last.walk=true;last.door=true
+  }
   const meters=legs.reduce((sum,l)=>sum+l.meters,0)
   const walk=legs.some(l=>l.walk)
-  const arrived=legs.length===1&&meters<=(s.walker?4:10)&&
+  const arrived=target.venue?!!s.walker&&insideVenue(areaOf(s),s.walker)===target.venue:legs.length===1&&meters<=(s.walker?4:10)&&
     (area==='road'||distance(position(s),target)<=(s.walker?6:13))&&(!target.edge?.walk||!!s.walker)
   return {target,legs,meters,walk,arrived}
 }
@@ -185,7 +203,7 @@ export function guidance(s,route,format){
     if(first.end<first.start)return 'Back toward start'
     return next?'To Porto Sera':route.target.name
   }
-  if(!s.walker&&first.walk&&first.meters<152)return 'Continue on foot'
+  if(!s.walker&&first.walk&&first.meters<(route.target.venue?34:152))return 'Continue on foot'
   const points=first.points
   let dist=0
   for(let i=1;i<points.length;i++){

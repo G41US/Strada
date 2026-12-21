@@ -12,7 +12,7 @@ const areas=r=>r.legs.map(l=>l.area)
 const near=(a,b)=>assert.ok(Math.abs(a-b)<.01,a+' versus '+b)
 const pin=(x,z)=>waypoint('city',{x,z})
 test('San Lupo uses the bridge and a waterfront street, in both directions',()=>{
-  const p=town(143,75),a=at(line(3),line(3)),target=pin(p.x,p.z)
+  const p=town(-143,75),a=at(line(3),line(3)),target=pin(p.x,p.z)
   const to=routeTo(a,target),back=routeTo(at(p.x,p.z),pin(a.x,a.z))
   near(to.meters,back.meters)
   near(to.meters,5*103+line(0)-shore+143+75)

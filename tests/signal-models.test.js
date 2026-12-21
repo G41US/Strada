@@ -151,7 +151,7 @@ test('night streetlights share geometry, have live optics and keep footpaths cle
   localModels(t)
   const D=buildDistrict(),root=new T.Group(),map=neonMap(D)
   await NeonWorld.prototype.streetlights.call({D,root,material:new T.ShaderMaterial()})
-  for(const [name,count] of Object.entries({Arco:38,Linea:20,Corte:5})){
+  for(const [name,count] of Object.entries({Arco:38+14,Linea:20+6,Corte:5})){
     const batches=root.children.filter(o=>o.name===name)
     assert.ok(batches.every(m=>m.isInstancedMesh&&m.geometry===batches[0].geometry))
     assert.equal(batches.reduce((n,m)=>n+m.count,0),count)

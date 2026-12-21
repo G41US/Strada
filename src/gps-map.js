@@ -1,10 +1,11 @@
+import {venues} from './venues.js'
 import {areaOf,routeTo,waypoint} from './gps.js'
 import {drawWorld,worldPoint,playerMark,nearestPin,drawRoute,tunnelPoint} from './world-map.js'
 import {arrow} from './navigation.js'
 import {icon} from './icons.js'
 import {lengthLabel} from './hud.js'
 import {sections,roadPoint,clamp} from './route.js'
-import {town,approach,shore} from './san-lupo.js'
+import {town,approach,shore,eastX} from './san-lupo.js'
 import {TUNNEL} from './neon-district.js'
 import {HALF} from './city-map.js'
 
@@ -29,10 +30,11 @@ export function openGPS(menu){
   const status=find('[role=status]'),clear=find('#mapClear'),tabs=root.querySelectorAll('[data-area]')
   const labels=[]
   let area=here,route=routeTo(s,hud.target),w,h,scale,fit,rot,center,matrix
+  const screen=p=>matrix.transformPoint({x:p.x,y:p.z})
   function describe(){
     clear.hidden=!hud.target
     status.textContent=route?route.target.name+'  ·  '+lengthLabel(route.meters,app.prefs.imperial)+
-      (route.arrived?'  ·  Arrived':route.walk?'  ·  Walk stairs':''):'Tap a destination to set a waypoint'
+      (route.arrived?'  ·  Arrived':route.target.venue?'  ·  Enter on foot':route.walk?'  ·  Walk stairs':''):'Tap a destination to set a waypoint'
   }
   function reset(id,locate=false){
     area=id
@@ -56,7 +58,6 @@ export function openGPS(menu){
     c.restore()
     c.font='600 12px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle'
     c.lineJoin='round';c.lineWidth=3.5;c.strokeStyle='#0b171ff0'
-    const screen=p=>matrix.transformPoint({x:p.x,y:p.z})
     labels.length=0
     function label(name,dest,point,x=0,y=0,color='#f3f6f5'){
       const q=screen(worldPoint(dest,point)),half=c.measureText(name).width/2+3
@@ -67,6 +68,7 @@ export function openGPS(menu){
       c.fillStyle=color;c.strokeText(name,lx,ly);c.fillText(name,lx,ly)
     }
     const gold='#ffd073',compact=scale<.07
+    if(scale>.14)for(const v of venues)label(v.name,v.area,v,rot?0:12,rot?-16:-14,'#74f1c2')
     label('Porto Sera','city',{x:0,z:0},rot?-14:64,rot?32:5)
     label('Kabukichō-9','neon',{x:0,z:-10},rot?-5:58,rot?-31:-17,'#ffc4de')
     label('Drift pad','pad',{x:-70,z:45},rot?12:60,rot?34:0)
@@ -75,6 +77,7 @@ export function openGPS(menu){
       label('San Lupo','city',town(0,38),rot?0:58,rot?-26:0)
       label('Ponte San Lupo','city',{x:approach,z:shore+245},rot?0:66,rot?19:0,gold)
       if(scale>.25){
+        label('Ponte Levante','city',{x:eastX(-670),z:-670},rot?0:58,rot?21:0,gold)
         label('Piazza San Lupo','city',town(0,225),rot?30:63,rot?22:2)
         label('Tunnel entrance','neon',{x:0,z:TUNNEL.wall},rot?0:60,rot?21:0,gold)
         label('Tunnel entrance','city',{x:tunnelPoint.x,z:-HALF},rot?0:60,rot?21:0,gold)
@@ -140,7 +143,11 @@ export function openGPS(menu){
     start=null
     if(!tap)return
     const label=labels.find(l=>Math.abs(l.x-p.x)<l.half&&Math.abs(l.y-p.y)<10)
-    const target=label?waypoint(label.dest,label.point):nearestPin(world(p),14/scale)
+    const door=scale>.14&&venues.find(v=>gap([p,screen(worldPoint(v.area,v))])<10)
+    const target=door?waypoint(door.area,door):label?waypoint(label.dest,label.point):nearestPin(world(p),14/scale)
+    if(target&&(door||venues.includes(label?.point))){
+      target.venue=door||label.point;target.name=target.venue.name
+    }
     if(!target){status.textContent='Tap closer to a road';return}
     const path=routeTo(s,target)
     if(!path){status.textContent='No route found';return}
