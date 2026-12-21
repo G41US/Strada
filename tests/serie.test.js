@@ -77,7 +77,7 @@ test('garage switches bodies, mirrors and paint slots while retaining the matchi
   assert.equal(renderer.car.data.variant,0)
   assert.equal(renderer.scene.children.length,2)
   assert.equal(coachFor(0,7),undefined)
-  assert.equal(coachFor(0,serie[1].id),undefined)
+  assert.equal(coachFor(0,serie.find(c=>c.chassis!==0).id),undefined)
   await assert.rejects(coachData(serie[0],lite[1]),/chassis/)
 })
 

@@ -1,12 +1,10 @@
 // Stable garage IDs are independent of the physics IDs used by races,
 // cockpit instruments and older multiplayer clients. 7 is the Concetto.
 export const serie=[
-  {name:'Savio',kind:'Sports sedan',roof:1.448,chassis:0,tint:6},
-  {name:'Vetta',kind:'SUV',roof:1.76,chassis:1,tint:3},
-  {name:'Brenta',kind:'Pickup',roof:1.783,chassis:1,tint:2},
-  {name:'Lampo',kind:'GT coupe',roof:1.341,chassis:0,tint:1},
-  // Real car: three.js example model, credited in CREDITS.md.
-  {name:'Ferrari',kind:'458 Italia',roof:1.187,chassis:0,tint:1}
+  // Real cars, each fitted to the chassis closest to it. Credits in CREDITS.md.
+  {name:'Ferrari',kind:'Ferrari 458 Italia',roof:1.187,chassis:0,tint:1},
+  {name:'Porsche',kind:'Porsche 911 Carrera 4S',roof:1.307,chassis:0,tint:4},
+  {name:'Challenger',kind:'Dodge muscle car',roof:1.323,chassis:1,tint:5}
 ].map((s,i)=>({...s,id:8+i,paint:3+i,traffic:6+i,row:4+i}))
 export const cityFleetSize=6+serie.length
 export const coachFor=(chassis,body)=>serie.find(c=>c.chassis===chassis&&c.id===body)
