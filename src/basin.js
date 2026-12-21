@@ -1,3 +1,7 @@
+import {toWorld,HEADING} from "./city-link.js"
+import {approach,shore} from "./san-lupo.js"
+const [dockX,dockZ]=toWorld(approach,shore)
+const east=.96*Math.cos(HEADING)+.28*Math.sin(HEADING),north=.28*Math.cos(HEADING)-.96*Math.sin(HEADING)
 import * as T from 'three'
 import {binary} from './asset.js'
 import {bridges,ranges} from './route.js'
@@ -80,6 +84,14 @@ const fragment=/*glsl*/`
   }
   void main(){
     if(P.y<.016)discard;
+    // Only carve the occupied harbour and the stair corridor out of the
+    // distant San Lupo tile. Keep the passenger boat and the actual church.
+    vec2 harbour=P.xz-vec2(${dockX.toFixed(5)},${dockZ.toFixed(5)});
+    float u=dot(harbour,vec2(${east.toFixed(8)},-${north.toFixed(8)}));
+    float v=dot(harbour,vec2(-${north.toFixed(8)},-${east.toFixed(8)}));
+    bool ferry=u>14.&&u<68.&&v>19.&&v<65.;
+    if((abs(u)<155.&&v> -12.&&v<89.3&&!ferry)||
+       (abs(u)<6.9&&v>=89.3&&v<221.)||(abs(u)<19.&&v>=221.&&v<229.))discard;
     vec3 ray=P-eyePos;
     float dist=length(ray);
     vec3 dir=ray/max(dist,.001);

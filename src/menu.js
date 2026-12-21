@@ -265,7 +265,7 @@ export class Menu {
     if(this.page==='route'){
       body='<div class="stack"><div class="kicker">Passo Sera &nbsp; / &nbsp; '+km(24)+'</div><canvas id="routeMap" width="932" height="224"></canvas>'+bookmark+
        (event?'':row('lookouts','Scenic starts','view',icon('arrow',15)))+
-       (event?'':row('padNow','Drift pad','car','Lago di Sera')+row('cityNow','Porto Sera','pin','Free roam')+row('kaidoNow','Neon Kaido','pin','Night city'))+
+       (event?'':row('padNow','Drift pad','car','Lago di Sera')+row('cityNow','Porto Sera','pin','Free roam')+row('lupoNow','San Lupo','pin','Bridge approach')+row('kaidoNow','Neon Kaido','pin','Night city'))+
        sections.map((v,i)=>row('sector-'+i,v.name,'#0'+(i+1),km(i*4))).join('')+
        '<p class="detail">'+(event?'Finish or leave the event to start from a different section.':'Choose a section to start a new drive there.')+'</p></div>'
       footer=backHint
@@ -474,7 +474,7 @@ export class Menu {
     }
     app.audio.cue('confirm')
     if(event&&s.started&&(name.startsWith('car-')||name.startsWith('paint-')||name.startsWith('order-')||['factory','repaint','garage','workshop'].includes(name)))return
-    if(event&&(name.startsWith('site-')||name.startsWith('sector-')||['padNow','cityNow','kaidoNow','siteNow','travelNow','bookmarkNow','race','raceNow','lookouts','trialNow'].includes(name)))return
+    if(event&&(name.startsWith('site-')||name.startsWith('sector-')||['padNow','cityNow','lupoNow','kaidoNow','siteNow','travelNow','bookmarkNow','race','raceNow','lookouts','trialNow'].includes(name)))return
     if(s.competing&&['trial','endTrial','endTrialNow'].includes(name))return
     if(!s.competing&&['endRace','endRaceNow','standings'].includes(name))return
     if(name==='raceNow'){app.restart(0,'race');return}
@@ -522,6 +522,7 @@ export class Menu {
       this.choice=Number(name.slice(7));this.go('travel');return
     }
     // Neon Kaido is its own WebGPU game, hosted beside Strada.
+    if(name==='lupoNow'){app.enterZone('lupo');return}
     if(name==='kaidoNow'){app.enterZone('neon');return}
     if(name==='appUpdate'){globalThis.StradaApp?.checkUpdate();return}
     if(name==='padNow'||name==='cityNow'){app.enterZone(name==='padNow'?'pad':'city');return}

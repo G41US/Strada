@@ -1,3 +1,4 @@
+import {approach,gate,placeName} from "./san-lupo.js"
 import {profiles,pixelBudget} from './fidelity.js'
 import {showPlates} from './plates.js'
 import {warmDevice,loaderProgress} from './warmup.js'
@@ -200,6 +201,8 @@ export class Strada {
         return
       }
       if(s.frame?.name==='neon'){set('place','Kabukichō-9');set('next','Neon district');set('remain','Free roam');return}
+      const here=s.walker??s,place=placeName(here.x,here.z)
+      if(place){set("place",place);set("next","San Lupo");set("remain","Free roam");return}
       set('place',districtAt(s.walker?.x??s.x,s.walker?.z??s.z));set('next','Porto Sera');set('remain','Free roam')
     }
   }
@@ -247,7 +250,7 @@ export class Strada {
     this.menu.close()
     this.applyPrefs()
     if(zone&&!this.state.pair&&this.game.padZone){
-      const z={pad:[this.game.padZone,padSpawn],city:[this.game.cityZone,citySpawn],neon:[this.game.neonZone,this.game.neonDistrict.spawn]}[zone]
+      const z={pad:[this.game.padZone,padSpawn],city:[this.game.cityZone,citySpawn],lupo:[this.game.cityZone,{x:approach+2,z:gate+12,yaw:0}],neon:[this.game.neonZone,this.game.neonDistrict.spawn]}[zone]
       enterZone(this.state,z[0],{...z[1]})
     }
   }

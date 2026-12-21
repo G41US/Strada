@@ -1,4 +1,6 @@
 import {lampHeads,updateStreetLamps,lampPower} from './street-lamps.js'
+import {height,drawHarbour,deck,gate,approach} from "./san-lupo.js"
+import {viaduct,directionSigns} from "./san-lupo-bridge.js"
 import * as T from 'three'
 import {entryPose} from './boarding.js'
 import {boscoData} from './bosco.js'
@@ -228,16 +230,24 @@ export class Renderer {
     // Porto Sera beyond Punta Stella, lit and filmed by this renderer.
     const cityFleet=this.cityFleet=[...lite,...await additions]
     this.cityMap=buildCity()
+    this.cityMap.harbour=true
     const city=this.city=new CityWorld(this.u,cityFleet,BASE)
     placeCity(city.root)
+    city.root.add(viaduct(bridges.root,BASE),directionSigns())
     await city.load(this.cityMap,images,this.r,this.handheld,terrainAbove)
+    // Same lamp stations as the historic span in art/bridges.py.
+    for(const half of [0,1])for(let i=18;i<228;i+=32)for(const side of [-1,1]){
+      const z=gate-(half+i/232)*242.25
+      this.cityMap.harbourLamps.push({x:approach+side*5.76,y:deck(z),z,nx:-side,nz:0,bulb:4.15})
+    }
     city.streetMesh.layers.set(1)
     this.scene.add(city.root,city.streetMesh)
     this.cityMap.traffic=new CityTraffic(this.handheld?26:48)
     this.cityMap.movers=this.cityMap.traffic.cars
     this.cityZone={map:this.cityMap,frame:cityFrame}
-    this.cityMap.plan={bounds:[-HALF-2,HALF+2,-HALF-2,HALF+2],draw:g=>{
+    this.cityMap.plan={bounds:[-570,HALF+2,-1210,HALF+2],draw:g=>{
       g.fillStyle='#5d6266';g.fillRect(-HALF,-HALF,2*HALF,2*HALF)
+      drawHarbour(g)
       const fill={park:'#3f6b3a',plaza:'#9a8f7c',tower:'#262b30',mid:'#30353a'}
       for(const b of this.cityMap.blocks){g.fillStyle=fill[b.kind]??'#383d42';g.fillRect(b.x0,b.z0,b.x1-b.x0,b.z1-b.z0)}
     }}
@@ -470,6 +480,12 @@ export class Renderer {
       const roadY=w?roadPoint(f.edge,l,-.00117*l*l+.009).y:0
       this.car.position.set(x,mix(f.base+s.y+.009,roadY,w),z)
       this.car.rotation.set(w&&Math.atan(grade(f.edge))*w,-a,w&&Math.atan(bank(f.edge))*w,'YXZ')
+      if(f===cityFrame&&s.z< -471){
+        const dx=Math.sin(s.yaw),dz=-Math.cos(s.yaw),h=height(s.x,s.z)
+        const slope=(x,z)=>Math.atan((height(s.x+x,s.z+z)-height(s.x-x,s.z-z))*.5)
+        this.car.position.y+=h
+        this.car.rotation.set(slope(dx,dz),-a,slope(-dz,dx),"YXZ")
+      }
     }else{
       this.car.position.copy(roadPoint(d,l,-.00117*l*l+.009))
       this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
@@ -593,7 +609,7 @@ export class Renderer {
       // Third person on foot in the towns: shoulder camera behind the avatar.
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
       const t=this._av??=new T.Vector3()
-      t.set(x,f.base+w.y,z)
+      t.set(x,f.base+w.y+(f===cityFrame?height(w.x,w.z):0),z)
       this.avatar.mesh.visible=true
       // Baked model faces +z; the walker's yaw 0 heads along local -z.
       this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose)
@@ -606,7 +622,7 @@ export class Renderer {
     }else if(onFoot&&!orbit){
       // Keep the same look direction while the player model is loading.
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
-      cam.position.set(x,f.base+w.y+1.64+Math.abs(Math.sin(w.step*1.9))*.035,z)
+      cam.position.set(x,f.base+w.y+(f===cityFrame?height(w.x,w.z):0)+1.64+Math.abs(Math.sin(w.step*1.9))*.035,z)
       cam.fov=68
       cam.near=.08
       cam.rotation.set(-w.pitch,-yaw,0,'YXZ')
@@ -631,9 +647,9 @@ export class Renderer {
       cam.position.copy(this.car.position)
       cam.position.x-=Math.sin(rot)*z
       cam.position.z+=Math.cos(rot)*z
-      cam.position.y+=y+(s.shake||0)
+      cam.position.y+=y-z*Math.sin(this.car.rotation.x)+(s.shake||0)
       cam.fov=v.fov+(relAspect-1)*(look?8:14)+speed*6
-      cam.rotation.set(-v.tilt+(s.pitch||0)*.32,-rot,(s.camRoll||0),'YXZ')
+      cam.rotation.set(this.car.rotation.x-v.tilt+(s.pitch||0)*.32,-rot,(s.camRoll||0),'YXZ')
     }else{
       if(this.cityYaw!==undefined)this.cityYaw=heading(d)+(s.yaw||0)
       const look=this.camIndex>=2
@@ -694,7 +710,7 @@ export class Renderer {
       const ahead=new V(Math.sin(-this.car.rotation.y),0,-Math.cos(-this.car.rotation.y))
       const f=this.activeFrame
       const porto=f===cityFrame
-      const center=f?this.car.position.clone().addScaledVector(ahead,porto?15:28).setY(f.base+3.8):roadPoint(plan.anchor+28,0,3.8)
+      const center=f?this.car.position.clone().addScaledVector(ahead,porto?15:28).setY(this.car.position.y+3.8):roadPoint(plan.anchor+28,0,3.8)
       const dir=u.sun.value.clone()
       if(!porto)dir.y=mix(.537,.354,u.dusk.value)
       // Cover cross streets and allow high roofs to cast across the avenue.
@@ -748,8 +764,8 @@ export class Renderer {
     const u=this.u,cam=this.camera,c=this.mirrorCamera
     const dir=new V(Math.sin(heading(d)),0,-Math.cos(heading(d)))
     const lateral=new V(-dir.z,0,dir.x)
-    const normal=this.activeFrame?new V(0,1,0):new V(0,1,0).addScaledVector(dir,-grade(d)).addScaledVector(lateral,-bank(d)).normalize()
-    const plane=this.activeFrame?new V(0,this.activeFrame.base,0):roadPoint(d)
+    const normal=this.activeFrame?new V(0,1,0).applyQuaternion(this.car.quaternion):new V(0,1,0).addScaledVector(dir,-grade(d)).addScaledVector(lateral,-bank(d)).normalize()
+    const plane=this.activeFrame?new V(this.car.position.x,this.car.position.y-.009,this.car.position.z):roadPoint(d)
     const h=cam.position.clone().sub(plane).dot(normal)
     c.position.copy(cam.position).addScaledVector(normal,-2*h)
     c.up.set(0,1,0).applyQuaternion(cam.quaternion).reflect(normal)
@@ -875,9 +891,9 @@ export class Renderer {
     if(this.city&&nearCity!==this.nearCity){this.nearCity=nearCity;for(const o of [this.city.root,this.city.streetMesh])nearCity?this.scene.add(o):this.scene.remove(o)}
     if(this.pad&&nearPad!==this.nearPad){this.nearPad=nearPad;for(const o of [this.pad.root,this.pad.asphalt,this.pad.cut])nearPad?this.scene.add(o):this.scene.remove(o)}
     if(this.city){
-      flatGround(s.frame?s.frame.base:null)
+      flatGround(s.frame?this.car.position.y-.009-s.y:null)
       const p=this.car.position,[x,z]=s.frame===cityFrame?[s.x,s.z]:toLocal(p.x,p.z)
-      if(nearCity)this.city.update({x,z},performance.now()/1000)
+      if(nearCity)this.city.update(s.walker??{x,z},performance.now()/1000)
       if(s.frame===cityFrame&&!this.cityPeople)this.cityPeople=(this.peopleData??=loadPeople()).then(data=>{
         // Porto Sera's pavements: a lane round each block, 1.3 m in from the kerb.
         const lanes=[],lane=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0);lanes.push({x0,z0,x1,z1,length:len,nx:(z1-z0)/len,nz:-(x1-x0)/len,y:CURB})}
@@ -904,8 +920,8 @@ export class Renderer {
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     if(s.frame===cityFrame)this.city.roadLights(this.localCars)
     // The eight nearest lamp posts light the road, walls and cars.
-    const heads=s.frame===cityFrame?this.cityHeads??=lampHeads(this.cityMap.lamps,this.city.root.updateWorldMatrix(true,false)||this.city.root.matrixWorld,
-      l=>[l.nx*1.1,5.2,l.nz*1.1,0]):
+    const heads=s.frame===cityFrame?this.cityHeads??=lampHeads(this.cityMap.lamps.concat(this.cityMap.harbourLamps),this.city.root.updateWorldMatrix(true,false)||this.city.root.matrixWorld,
+      l=>[l.nx*1.1,l.bulb??5.2,l.nz*1.1,0]):
       nearNeon?this.neonHeads??=lampHeads(this.neonDistrict.lamps,this.neon.root.updateWorldMatrix(true,false)||this.neon.root.matrixWorld,
       l=>l.name==='Corte'?[0,3.4,0,2]:l.name==='Linea'?[Math.cos(l.yaw)*1.77,6.05,-Math.sin(l.yaw)*1.77,0]:[Math.cos(l.yaw)*2.46,8.04,-Math.sin(l.yaw)*2.46,1]):null
     if(heads!==this.lampHeads||++this.lampTick%6===0){

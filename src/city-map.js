@@ -1,3 +1,5 @@
+import {roadGrade,roadHeading} from "./san-lupo.js"
+import {approach,harbourContacts,placeName} from './san-lupo.js'
 // Porto Sera, an open grid city on the lake. Units are metres, +X east,
 // -Z north (the physics forward axis at zero yaw). Everything here is
 // deterministic, so the scene, collision and minimap always agree.
@@ -135,6 +137,8 @@ export function buildCity(seed=77){
   city.link=(x,z)=>entering(city.tunnel,x,z)?'neon':null
   city.onWalk=(x,z)=>onWalk(city,x,z)
   city.kerbHeight=kerbHeight
+  city.roadGrade=roadGrade
+  city.roadHeading=roadHeading
   city.near=(x,z)=>nearParked(city,x,z)
   return city
 }
@@ -216,6 +220,7 @@ export function kerbHeight(x,z,radius){
 }
 export const onWalk=(city,x,z)=>!!blockAt(city,x,z)
 export function districtAt(x,z){
+  if(z< -HALF)return placeName(x,z)
   const r=Math.max(Math.abs(x),Math.abs(z))
   if(r<170)return districts[0]
   if(z<-HALF*.35)return districts[1]
@@ -231,9 +236,12 @@ export function collide(city,x,z,r,out={}){
   let ref=null
   const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;out.x=px;out.z=pz;out.nx=nx;out.nz=nz;out.depth=depth;out.ref=ref}}
   const edge=HALF-1
-  if(x<-edge+r)test(-edge,z,1,0,-edge+r-x)
-  if(x>edge-r)test(edge,z,-1,0,x-edge+r)
-  if(z<-edge+r)test(x,-edge,0,1,-edge+r-z)
+  if(z>=-edge&&x<-edge+r)test(-edge,z,1,0,-edge+r-x)
+  if(z>=-edge&&x>edge-r)test(edge,z,-1,0,x-edge+r)
+  if(z<-edge+r){
+    if(z> -HALF-10&&Math.abs(x-approach)>=6)test(x,-edge,0,1,-edge+r-z)
+    harbourContacts(x,z,r,test)
+  }
   // The south edge stays open where the coast road arrives through the gate.
   if(z>edge-r&&x<HALF-ROAD-1)test(x,edge,0,-1,z-edge+r)
   if(z>HALF+2-r)test(x,HALF+2,0,-1,z-HALF-2+r) // the gate is one-way: no driving back out

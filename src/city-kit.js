@@ -1,3 +1,5 @@
+import {town,blocks as lupoBlocks,houses,quay,steps,terrace} from "./san-lupo.js"
+import {widths} from "./villages.js"
 // Porto Sera's buildings and street furniture in the village kit: the
 // authored Lago houses, lamps, cypresses and drains from villages.bin, plus
 // palazzi and towers assembled here from the same atlas tiles. Every block
@@ -385,6 +387,7 @@ export async function loadCityKit(u,images,city,renderer,top=null){
   if(top)blocks.push(retaining(city,top))
   const lookup=(x,z)=>blocks.find(k=>{const s=k.source;return x>=s.x0&&x<=s.x1&&z>=s.z0&&z<=s.z1})
   furnish(blocks,city,lookup)
+  if(city.harbour)blocks.push(...waterfront(city))
   const root=new T.Group()
   root.name='Porto Sera'
   for(const b of blocks)b.activate(kit,material,b.source.kind==='edge',root)
@@ -403,4 +406,101 @@ export async function loadCityKit(u,images,city,renderer,top=null){
     if(next&&next.prepare(kit,true,performance.now()+4))next.activate(kit,material,true,root)
   }
   return {root,update,material}
+}
+
+// The harbour faces the actual hillside and boat in the lake survey. Use
+// the village atlas and the same near/far batching as the blocks in Porto.
+function waterfront(city){
+  city.harbourLamps=[]
+  const blocks=[]
+  function batch(u,v){
+    const {x,z}=town(u,v)
+    const b=cityBlock({x0:x-1,x1:x+1,z0:z-1,z1:z+1,i:90,j:90,kind:'lupo'})
+    blocks.push(b)
+    return b
+  }
+  let b=batch(0,42)
+  function point(u,v,h){
+    const {x,z}=town(u,v)
+    return new V(x,h,z)
+  }
+  function prop(id,u,v,y=quay,side=1,sx=1,sy=1,sz=1,tone=white){
+    const p=town(u,v)
+    if(id==='lamp'||id==='lanterna')city.harbourLamps.push({...p,y,nx:.28*side,nz:.96*side,bulb:id==='lamp'?5.2:4})
+    place(b,id,p.x,y-CURB,p.z,.28*side,.96*side,tone,sx,sy,sz)
+  }
+  function slab(a,c,d,e,lo,hi,slot=PAVING,tint=stoneTone){
+    const p=point(a,d,hi),q=point(c,d,hi),r=point(c,e,hi),s=point(a,e,hi)
+    const width=(c-a)/TILE,depth=(e-d)/TILE
+    face(b,[p,q,r,s],slot,tint,width,depth)
+    for(const [x,y] of [[p,q],[q,r],[r,s],[s,p]]){
+      face(b,[x.clone().setY(lo),y.clone().setY(lo),y,x],ASHLAR,tint,x.distanceTo(y)/TILE,(hi-lo)/TILE)
+    }
+  }
+  const edge=(a,c,d,e)=>slab(a,c,d,e,quay-.06,quay+.87,STONE)
+  // Short repeating bands keep masonry UVs inside the signed 16-bit atlas.
+  for(const [a,c,d,e] of [[-156,14,-12,90],[14,68,-12,19],[14,68,65,90],[68,156,-12,90]]){
+    for(let i=a;i<c;i+=32)for(let j=d;j<e;j+=32)
+      slab(i,Math.min(i+32,c),j,Math.min(j+32,e),-65,quay-.035,COBBLES)
+  }
+  edge(-155,-9.75,-12,-11.35);edge(2.75,155,-12,-11.35)
+  for(const s of [-1,1]){
+    edge(s*154-.3,s*154+.3,-12,89)
+    edge(s<0?-155:7,s<0?-7:155,89,89.6)
+  }
+  edge(14,68,18.5,19);edge(14,68,65,65.5)
+  edge(13.5,14,19,65);edge(68,68.5,19,65)
+  for(let u=-147;u<155;u+=22){
+    if(Math.abs(u)>10)prop('lanterna',u,-10)
+    if(Math.abs(u)>9)prop('lamp',u,86,quay,-1)
+    if(u%3&&Math.abs(u)>11)prop('bench',u+2,-9)
+  }
+  for(const x of [-6,-4,-2,2,4,6])prop('planter',x,89,quay,1,.47,.47,.56)
+  for(const [left,right] of lupoBlocks){
+    b=batch((left+right)/2,38)
+    slab(left,right,13.8,61.2,quay-.065,quay+.55,STONE)
+    for(const h of houses){
+      if(h.u<=left||h.u>=right)continue
+      const names=['Luna','Sole','Gelato','Bottega','Cicli','Rosa','Fiori','Alba','DuePini','Pineta','Pane']
+      const id=names[h.id%names.length],side=h.side
+      prop(id,h.u,h.v,quay,side,h.width/widths[id],1.1,.87+.12*(h.id%4))
+      if(h.id%3===0)prop(h.id%2?'market':'cafe',h.u,h.v-2*side,quay,side)
+    }
+    for(const u of [left+1,right-1]){
+      prop('cypress',u,10);prop('lanterna',u,64,quay,-1)
+      for(let j=0;j<2;j++){
+        const side=u<right-1?-1:1,v=26+j*14
+        const p=town(u,v)
+        place(b,j?'Albergo':'Belvedere',p.x,quay-CURB,p.z,side*.96,-side*.28,white,j?.81:.93,1,.95)
+      }
+    }
+  }
+  b=batch(0,161)
+  // Broad limestone flights with a flat landing every twelve metres.
+  slab(-7,7,89.9,222,quay-1,quay-.025)
+  for(let i=0;i<11;i++){
+    const v=90+i*12,h=steps(v)
+    for(let j=0;j<30;j++){
+      const end=v+(j+1)*.35
+      slab(-7,7,end-.35,end,h-.28,steps(end),ASHLAR)
+    }
+    slab(-7,7,v+10.5,v+12,h-.28,steps(v+12))
+    for(const side of [-1,1]){
+      const u=side*6.85
+      for(let j=0;j<6;j++){
+        const start=v+j*2
+        slab(u-.37,u+.37,start,start+2,steps(start)-9,steps(start+1)+1.35,STONE)
+      }
+      prop('lanterna',side*6.05,v+11,steps(v+11))
+      if(i%2===0)prop('cypress',side*5.2,v+11,steps(v+11),1,.86,.86,.8)
+    }
+  }
+  slab(-20,20,220.8,230,terrace-9,terrace)
+  for(const side of [-1,1]){
+    const x=side*19
+    slab(x-.4,x+.4,221,229,terrace,terrace+1.1,STONE)
+    prop('bench',side*13,226,terrace)
+    prop('lanterna',side*17.9,222,terrace)
+  }
+  return blocks
 }

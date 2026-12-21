@@ -1,3 +1,4 @@
+import {roads} from "./san-lupo-bridge.js"
 import {citySlot} from './serie.js'
 import {portal,portalSign} from './zone-tunnel.js'
 // Porto Sera's scenery for any renderer that owns a LightRig: streets in
@@ -308,6 +309,7 @@ export class CityWorld{
       if(j<BLOCKS)strip(0,i,j)
       if(i<BLOCKS)strip(1,j,i)
     }
+    if(this.city?.harbour)roads(pos,uv,tone,damage,indices)
     // The road shader reads world positions directly: bake the city frame in.
     this.root.updateMatrixWorld(true)
     const m=this.root.matrixWorld,v=new V()

@@ -177,7 +177,7 @@ export function stepChassis(s,input,dt){
   const u=s.vel,v=s.sideVel,r=s.rot,speed=abs(u)
   // An open, level plane (city mode) has no road tangent to follow.
   const flat=!!s.flat
-  const slope=flat?0:grade(s.d)
+  const slope=flat?(s.city?.roadGrade?.(s.x,s.z)??0):grade(s.d)
   const incline=flat?0:bank(s.d)-.00234*s.l
   const k=flat?0:curve(s.d)
   const rRoad=flat?0:heading(s.d)
@@ -216,7 +216,8 @@ export function stepChassis(s,input,dt){
   const headingError=clamp(course,-.47,.47)
   // City streets run on a grid: Tour gently squares the car to the nearest
   // street axis, the way it follows the mountain road's own heading.
-  const grid=course-Math.round(course/(Math.PI/2))*(Math.PI/2)
+  const street=course-(flat?s.city?.roadHeading?.(s.x,s.z)??0:0)
+  const grid=street-Math.round(street/(Math.PI/2))*(Math.PI/2)
   const aimAssist=reverse?0:flat?(tour&&!s.drift&&abs(grid)<.32?-straighten*.6*grid:0):(rFeed-straighten*headingError)
   // After driving off the pad the road's steering aid and stability control
   // fade in over 1.5 s instead of switching on in one step.

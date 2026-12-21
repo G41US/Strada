@@ -54,7 +54,7 @@ export class CityTraffic{
     for(const c of this.cars){
       // Like the mountain road, traffic lives around the driver: a car
       // that falls far behind reappears on a street ahead of them.
-      if(player&&hypot(c.x-player.x,c.z-player.z)>290&&!c.turn)this.recycle(c,player)
+      if(player&&player.z> -HALF-240&&hypot(c.x-player.x,c.z-player.z)>290&&!c.turn)this.recycle(c,player)
       if(c.hold>0){c.hold-=dt;c.speed=Math.max(0,c.speed-9*dt);c.brake=1;continue}
       this.step(c,dt,time,player)
     }
@@ -197,6 +197,7 @@ export class CityTraffic{
   }
   // Light-touch road rules for the player: right-hand lanes and signals.
   rules(s,time,toast){
+    if(s.z< -HALF){this.wrong=0;this.wasStreet=undefined;return}
     if(Math.abs(s.vel)<4||s.wrecked)return
     const rx=((s.x+HALF)%PITCH+PITCH)%PITCH,rz=((s.z+HALF)%PITCH+PITCH)%PITCH
     const onX=rx<ROAD,onZ=rz<ROAD
