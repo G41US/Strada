@@ -964,7 +964,7 @@ export class Renderer {
     // The pad lies behind the start line: show the original land well behind it too.
     this.visible(d,this.activeFrame===padFrame?330:around?this.view.back:74,this.view.ahead)
     this.r.setRenderTarget(this.mainTarget)
-    const restore=!s.walker&&beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
+    const restore=s.walker?null:beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
     const cover=this.car.cover
     if(cover){
       cover.geometry=this.car.shell.geometry
