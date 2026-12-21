@@ -987,7 +987,7 @@ export async function loadCockpit(u){
   const own=new Map()
   await Promise.all(serie.filter(c=>c.cockpit).map(async c=>{
     try{
-      const r=await binary(`./models/${c.name}-cockpit.bin`)
+      const r=await binary(`./models/${c.file??c.name}-cockpit.bin`)
       if(!r.ok)return
       let b=await r.arrayBuffer()
       if(new Uint8Array(b)[0]===31)b=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()

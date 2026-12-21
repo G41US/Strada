@@ -17,11 +17,19 @@ Street furniture (traffic and pedestrian signals, utility poles, lanterns, andon
 
 ## Ferrari 458 Italia
 
-Body model "Ferrari 458 Italia" by vicent091036 on Sketchfab (https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6), as distributed with the three.js examples (examples/models/gltf/ferrari.glb). Simplified and fitted to the Corsa 6S running gear for Strada. Ferrari names and designs are trademarks of Ferrari S.p.A.; this is a fan project with no affiliation.
+Body model "Ferrari 458 Italia" by vicent091036 on Sketchfab (https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6), as distributed with the three.js examples (examples/models/gltf/ferrari.glb). Simplified and fitted to the Corsa 6S running gear for Strada. The cockpit uses the model's own interior. Ferrari names and designs are trademarks of Ferrari S.p.A.; this is a fan project with no affiliation.
 
 ## Porsche 911 Carrera 4S
 
 This work is based on "(FREE) Porsche 911 Carrera 4S" (https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) by Karol Miklas (https://sketchfab.com/karolmiklas), licensed under CC-BY-SA-4.0 (http://creativecommons.org/licenses/by-sa/4.0/). The simplified body in public/models/Porsche.bin and Porsche-lite.bin is shared under the same licence. Porsche names and designs are trademarks of Dr. Ing. h.c. F. Porsche AG; no affiliation.
+
+## Porsche 911 GT3
+
+This work is based on "Porsche 911 GT3" (https://sketchfab.com/3d-models/porsche-911-gt3-78d5c47ab2554c2592b7e499179a0792) by ChevroletSS (https://sketchfab.com/ChevroletSS), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Body and cockpit simplified and fitted to the Corsa 6S running gear (public/models/GT3*.bin). Porsche names and designs are trademarks of Dr. Ing. h.c. F. Porsche AG; no affiliation.
+
+## Porsche 911 GT3 RS
+
+This work is based on "Porsche 911 Gt3 Rs" (https://sketchfab.com/3d-models/porsche-911-gt3-rs-73a595bff7d5498fa1891c4a78787d26) by musiss (https://sketchfab.com/musiss), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Body and cockpit simplified and fitted to the Corsa 6S running gear (public/models/GT3RS*.bin). Porsche names and designs are trademarks of Dr. Ing. h.c. F. Porsche AG; no affiliation.
 
 ## Dodge Challenger
 

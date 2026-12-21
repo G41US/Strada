@@ -38,7 +38,7 @@ export async function vehicleData(id,lite=false){
 // rolling assembly so steering, brake travel and the tyre rig stay intact.
 export async function coachData(spec,donor){
   if(spec.chassis!==donor.id)throw Error('Mismatched coach chassis')
-  const res=await binary('./models/'+spec.name+(donor.lite?'-lite':'')+'.bin')
+  const res=await binary('./models/'+(spec.file??spec.name)+(donor.lite?'-lite':'')+'.bin')
   if(!res.ok)throw Error('Body unavailable: '+spec.name)
   const raw=res.body.pipeThrough(new DecompressionStream('gzip'))
   const buf=await new Response(raw).arrayBuffer()
