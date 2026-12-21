@@ -64,7 +64,8 @@ export class Duo{
   }
   get active(){return !!this.app.state.pair}
   get setup(){return this.link?.setup}
-  get invitation(){return location.origin+location.pathname+'#join='+this.link.code}
+  // In the Android app the page is local, so invitations name the live site.
+  get invitation(){return (globalThis.StradaApp?'https://g41us.github.io/Strada/':location.origin+location.pathname)+'#join='+this.link.code}
   get waiting(){return !!this.link&&!this.link.start}
   get startDelay(){return this.link?.start?this.link.start-this.link.clock:0}
   updateExpiry(){

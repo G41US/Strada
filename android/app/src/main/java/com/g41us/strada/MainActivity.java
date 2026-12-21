@@ -14,11 +14,13 @@ import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import androidx.core.content.FileProvider;
+import androidx.webkit.WebViewAssetLoader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -28,10 +30,13 @@ import java.util.Scanner;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// The game is the live site, full screen and landscape. The site always has
-// the newest game; the app itself updates from the repo's latest release.
+// The game ships inside the APK (assets/, served from a local https origin)
+// so nothing streams in mid-drive; it updates through the Settings button
+// with each release. Neon Kaido (350 MB) stays on the live site.
 public class MainActivity extends Activity {
-  static final String GAME = "https://g41us.github.io/Strada/";
+  static final String HOST = "appassets.androidplatform.net";
+  static final String GAME = "https://" + HOST + "/index.html";
+  static final String LIVE = "https://g41us.github.io/Strada/";
   static final String RELEASES = "https://api.github.com/repos/G41US/Strada/releases/latest";
   WebView web;
   final Handler ui = new Handler(Looper.getMainLooper());
@@ -50,12 +55,27 @@ public class MainActivity extends Activity {
     web.setBackgroundColor(0xff000000);
     web.addJavascriptInterface(new Bridge(), "StradaApp");
     web.setWebChromeClient(new WebChromeClient());
+    WebViewAssetLoader assets = new WebViewAssetLoader.Builder().setDomain(HOST)
+        .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
     web.setWebViewClient(new WebViewClient() {
-      // Links off the game (credits, GitHub) open in the browser.
+      @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+        Uri u = r.getUrl();
+        String path = u.getPath();
+        if (path != null && path.endsWith("/")) u = u.buildUpon().path(path + "index.html").build();
+        return assets.shouldInterceptRequest(u);
+      }
+      // Kaido opens from the live site; a way back from it returns to the
+      // bundled game; other links (credits, GitHub) open in the browser.
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-        String url = r.getUrl().toString();
-        if (url.startsWith(GAME)) return false;
-        startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()));
+        Uri u = r.getUrl();
+        String url = u.toString(), path = u.getPath() == null ? "/" : u.getPath();
+        if (HOST.equals(u.getHost())) {
+          if (path.startsWith("/kaido")) { v.loadUrl(LIVE + path.substring(1)); return true; }
+          return false;
+        }
+        if (url.startsWith(LIVE + "kaido")) return false;
+        if (url.startsWith(LIVE)) { v.loadUrl(GAME); return true; }
+        startActivity(new Intent(Intent.ACTION_VIEW, u));
         return true;
       }
     });

@@ -1,15 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {profiles,qualityNames,pixelBudget,screenScale} from '../src/fidelity.js'
+import {profiles,qualityNames,pixelBudget,screenScale,PHONE} from '../src/fidelity.js'
 import {Landscape} from '../src/landscape.js'
 import {CHUNK,LENGTH,terrainHeight} from '../src/route.js'
 import {cuts} from '../src/verge-ground.js'
 import {SunCache} from '../src/sun-cache.js'
 
 test('Manual quality advances optical and geometric distance independently of the automatic pixel budget',()=>{
-  assert.deepEqual(qualityNames,['Auto','Low','Medium','High','X-High','Ultra'])
+  assert.deepEqual(qualityNames,['Auto','Low','Medium','High','X-High','Ultra','Phone'])
+  // Low to Ultra climb in every budget; Phone, the app default, sits under Low.
   for(const key of ['ahead','limbs','crown','forest','stone','verge','density','probe','mirror','air','pixels','shadow','scale']){
-    for(let i=2;i<profiles.length;i++)assert.ok(profiles[i][key]>profiles[i-1][key],key)
+    for(let i=2;i<PHONE;i++)assert.ok(profiles[i][key]>profiles[i-1][key],key)
+    assert.ok(profiles[PHONE][key]<profiles[1][key],key)
   }
   const high=pixelBudget(3,.74,false)
   assert(high.scale>=1&&high.view.pixels>=4020000&&high.view.density>=1&&high.mirrorScale>=.634)

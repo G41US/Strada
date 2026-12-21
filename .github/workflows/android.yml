@@ -1,8 +1,9 @@
 name: Android app
+# Every push to city is a release: the APK carries the whole game, and the
+# app's Settings update button installs the newest one.
 on:
   push:
     branches: [city]
-    paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,6 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - name: Game
+        run: |
+          npm ci
+          npm run build
+          mkdir -p android/app/src/main/assets
+          cp -r dist/. android/app/src/main/assets/
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4

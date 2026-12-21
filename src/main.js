@@ -1,6 +1,6 @@
 import {padPlan} from './gps.js'
 import {approach,gate,placeName} from "./san-lupo.js"
-import {profiles,pixelBudget} from './fidelity.js'
+import {profiles,pixelBudget,PHONE,ULTRA} from './fidelity.js'
 import {showPlates} from './plates.js'
 import {warmDevice,loaderProgress} from './warmup.js'
 import {Journey} from './journey.js'
@@ -37,7 +37,7 @@ const saveKey='strada-passo-sera-1'
 function settings(){
   const choices=[...lineup,...serie]
   const p={
-    body:0,sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:profiles.length-1,dynamic:true,frameLimit:0,traffic:true,hands:true,concept:false,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    body:0,sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:globalThis.StradaApp?PHONE:ULTRA,dynamic:true,frameLimit:0,traffic:true,hands:true,concept:false,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
     ultra:true,muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:choices.map(c=>c.tint),designs:choices.map(()=>designFor())
   }

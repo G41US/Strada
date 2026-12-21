@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {RepeatWrapping,LinearMipmapLinearFilter} from 'three'
 import {parseOnda} from '../src/onda.js'
 import {reflectionBudget} from '../src/basin.js'
-import {profiles} from '../src/fidelity.js'
+import {profiles,PHONE} from '../src/fidelity.js'
 import {bridges} from '../src/route.js'
 
 test('Lake ripples are centred with bounded, independent slope pairs',()=>{
@@ -36,7 +36,10 @@ test('Lake ripples are centred with bounded, independent slope pairs',()=>{
 test('Each bridge enters the reflection atlas before its first pier and remains through departure',()=>{
   for(const [a,b] of bridges){
     let width=0
-    for(const view of profiles.slice(1)){
+    // Phone keeps the crossings, below Low's atlas width.
+    const phone=profiles[PHONE]
+    assert(reflectionBudget(a+3,phone,false).crossings&&reflectionBudget(b-9,phone,true).crossings)
+    for(const view of profiles.slice(1,PHONE)){
       const start=reflectionBudget(a-505,view,false)
       const close=reflectionBudget(a+3,view,false)
       const orbit=reflectionBudget(b-9,view,true)

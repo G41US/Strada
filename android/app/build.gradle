@@ -20,6 +20,9 @@ android{
   }
   buildTypes{release{minifyEnabled false;signingConfig signingConfigs.release}}
   buildFeatures{buildConfig true}
+  // Models, textures and audio are already compressed; storing them as-is
+  // lets the WebView read them straight from the APK.
+  androidResources{noCompress 'bin','car','glb','webp','png','jpg','mp3'}
   compileOptions{sourceCompatibility JavaVersion.VERSION_17;targetCompatibility JavaVersion.VERSION_17}
 }
-dependencies{implementation 'androidx.core:core:1.13.1'}
+dependencies{implementation 'androidx.core:core:1.13.1';implementation 'androidx.webkit:webkit:1.11.0'}
