@@ -55,6 +55,7 @@ import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
 import {buildCity,HALF,CURB} from './city-map.js'
+import {citySun,CityLightTravel} from './city-light.js'
 import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
 import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame} from './city-link.js'
@@ -200,6 +201,7 @@ export class Renderer {
     this.scene.add(this.riva.root,this.nature.root,ivy.root,sprigs.root,cascade.root,understory.root)
     this.shadowCamera=new T.OrthographicCamera(-55,55,33,-33,1,238)
     this.sunCache=new SunCache()
+    this.cityTravel=new CityLightTravel()
     this.shadowDepth=new T.MeshDepthMaterial({side:T.DoubleSide})
     this.shadowDepth.colorWrite=false
     this.mirrorTex=target(720,405,false,true)
@@ -655,10 +657,15 @@ export class Renderer {
     if(plan.first){
       const ahead=new V(Math.sin(-this.car.rotation.y),0,-Math.cos(-this.car.rotation.y))
       const f=this.activeFrame
-      const center=f?this.car.position.clone().addScaledVector(ahead,28).setY(f.base+3.8):roadPoint(plan.anchor+28,0,3.8)
+      const porto=f===cityFrame
+      const center=f?this.car.position.clone().addScaledVector(ahead,porto?15:28).setY(f.base+3.8):roadPoint(plan.anchor+28,0,3.8)
       const dir=u.sun.value.clone()
-      dir.y=mix(.537,.354,u.dusk.value)
-      c.position.copy(center).addScaledVector(dir,116)
+      if(!porto)dir.y=mix(.537,.354,u.dusk.value)
+      // Cover cross streets and allow high roofs to cast across the avenue.
+      c.zoom=porto ? .8 : 1
+      c.far=porto?420:238
+      c.updateProjectionMatrix()
+      c.position.copy(center).addScaledVector(dir,porto?210:116)
       c.lookAt(center);c.updateMatrixWorld()
       snapShadow(c,this.shadowTex.width,this.shadowTex.height)
       plan.vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
@@ -719,7 +726,8 @@ export class Renderer {
     this.visible(d,this.activeFrame===padFrame?330:this.look.enabled||this.incident?267:this.cockpit.root.visible?155:79,267)
     this.nature.selectPass(1)
     const target=this.mirrorTex
-    const rows=this.adaptive&&this.reflectionCrop!==false&&!this.look.enabled&&!this.incident?
+    // Mountain ribbon bounds exclude the free-roam roads.
+    const rows=!this.activeFrame&&this.adaptive&&this.reflectionCrop!==false&&!this.look.enabled&&!this.incident?
       reflectionBand(this.chunks,u.mirrorVP.value,target.height):target.height
     target.scissor.set(0,0,target.width,rows)
     target.scissorTest=rows!==target.height
@@ -770,6 +778,7 @@ export class Renderer {
     this.stream(s.frame===padFrame?Math.max(d,0):d)
     this.barriers.apply(s.rails,this.chunks,this.index)
     this.rig.update(d,time)
+    if(s.frame===cityFrame)citySun(this.u)
     this.u.timedRun.value=Number(!!(s.racing||s.competing))
     this.forte.update(d,time)
     this.cascade.update(d,this.nature.density)
@@ -847,10 +856,12 @@ export class Renderer {
       }
       if(nearPad)this.pad.update()
     }
+    if(this.activeFrame!==s.frame)this.force=true
     this.activeFrame=s.frame
     this.crashes.update(s,this.car,s.frame===padFrame?t=>this.pad.cars[this.drifters.cars.indexOf(t)]:
       s.city?t=>this.city.trafficCars[this.cityMap.traffic.cars.indexOf(t)]:this.trafficLookup)
     this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
+    if(s.frame===cityFrame)this.city.roadLights(this.localCars)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
     const around=!!orbit||!!free||this.look.enabled||this.incident
@@ -870,8 +881,9 @@ export class Renderer {
     const proj=s.frame?.toRoad(s.x,s.z,0)
     // The day clock nudges the mark so shadows and reflections follow the sun.
     const mark=(proj?proj.d+.6*Math.abs(proj.l):d)+(sky?(sky.dusk+sky.night)*600:0)
-    const request=this.sunCache.begin(mark,this.lightMark,this.scale,this.u.clock.value,this.force,still||!!orbit)
-    this.sunCache.advance(this.u,mark,this.u.clock.value,!!request)
+    const shadowMark=s.frame===cityFrame?this.cityTravel.update(s.x,s.z,s.yaw,sky.dusk+sky.night):mark
+    const request=this.sunCache.begin(shadowMark,this.lightMark,this.scale,this.u.clock.value,this.force,still||!!orbit)
+    this.sunCache.advance(this.u,shadowMark,this.u.clock.value,!!request)
     if(request)this.shadow(request)
     this.basin.update(this.r,this.camera,this.force||this.prevView!==this.camIndex,!!orbit,this.view)
     // Puddles keep their world-space projection between refreshes.
