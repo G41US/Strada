@@ -570,7 +570,7 @@ export class Renderer {
     // Clear the raised cowl in hood view and keep a sightline over the roof
     // in chase view. The seated camera uses its own calibrated eye point.
     const lift=Math.max(0,(this.car.data?.coach?.roof??0)-1.3)
-    const viewY=v.y+lift*(this.camIndex<2?.91:this.camIndex===2?.84:0)
+    const viewY=v.y+lift*(this.camIndex<2?.91:this.camIndex===2?.84:0)+(this.camIndex===2?this.car.data?.coach?.hood??0:0)
     const glance=this.look.enabled&&!orbit
     const cutaway=!orbit&&!glance&&impactView(s)
     this.incident=!!cutaway

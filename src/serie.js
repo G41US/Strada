@@ -4,7 +4,7 @@ export const serie=[
   // Real cars, each fitted to the chassis closest to it. Credits in CREDITS.md.
   {name:'Ferrari',kind:'Ferrari 458 Italia',roof:1.187,chassis:0,tint:1},
   {name:'Porsche',kind:'Porsche 911 Carrera 4S',roof:1.307,chassis:0,tint:4},
-  {name:'Challenger',kind:'Dodge muscle car',roof:1.323,chassis:1,tint:5}
+  {name:'Challenger',kind:'Dodge muscle car',roof:1.323,chassis:1,tint:5,hood:.1}
 ].map((s,i)=>({...s,id:8+i,paint:3+i,traffic:6+i,row:4+i}))
 export const cityFleetSize=6+serie.length
 export const coachFor=(chassis,body)=>serie.find(c=>c.chassis===chassis&&c.id===body)
