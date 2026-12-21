@@ -12,6 +12,10 @@ varying vec3 P,N;
 varying vec2 coord;
 varying vec3 paint;
 attribute vec3 tone;
+#ifdef CITY_LANE
+  attribute vec4 damage;
+  varying vec4 vRepair;
+#endif
 #ifdef RAIL
   attribute vec4 enamel;
   varying vec4 vScuff;
@@ -19,6 +23,9 @@ attribute vec3 tone;
 void main(){
   #ifdef RAIL
     vScuff=enamel;
+  #endif
+  #ifdef CITY_LANE
+    vRepair=damage;
   #endif
   P=position;
   #ifdef BROOK
@@ -72,6 +79,9 @@ vec3 localLight(vec3 w,vec3 p,vec3 axis,float brake,float lamps,float grain,vec4
   return tail*mix(bulbs.z,bulbs.w,rear)+head*cone*mix(bulbs.x,bulbs.y,project);
 }`
 export const roadFrag=/*glsl*/`
+#ifdef CITY_LANE
+  varying vec4 vRepair;
+#endif
 uniform sampler2D chip,weather,mirrorMap;
 uniform mat4 mirrorVP;
 uniform float damp,rain;
@@ -173,6 +183,13 @@ void main(){
   float water=top.g*.95+shape.y*.39+.074*fine+.083*shoulder-wear*.053;
   #ifdef CITY_LANE
     water+=channel*.26+.07*wear-.055*road;
+    // Shared with city-repairs.js. xy are local coordinates, z packs
+    // the defect type and age, w measures distance to the surveyed rim.
+    float kind=floor(vRepair.z),age=fract(vRepair.z)*2.;
+    float repairAA=clamp(fwidth(vRepair.w)*.55,.012,.26);
+    float cut=vRepair.w+fine*(kind==2.?.36:.105)+large*.085;
+    float basin=(kind==1.||kind==2.||kind==4.)?1.-smoothstep(.48,.94,cut):0.;
+    water+=.72*basin;
   #endif
   float puddle=smoothstep(.643,.783,water+.029*rain)*wet;
   float moisture=wet*sat(.28+water*.56+fine*.06+laneWear*.035);
@@ -248,6 +265,41 @@ void main(){
     rough=mix(rough,.44-.16*moisture,lines);
   #endif
   base=mix(base,vec3(.812,.79,.719)+grain*.29,lines*.83);
+  #ifdef CITY_LANE
+    if(kind>.5){
+      float fill=1.-smoothstep(1.-repairAA,1.+repairAA,cut);
+      float pebbles=smoothstep(.04,.21,fine+large*.31);
+      if(kind==1.){
+        // A shallow wheel rut retains its old pavement and polished centre.
+        base*=1.-.19*basin;
+        rough*=1.-.2*basin;
+      }else if(kind==2.){
+        // Exposed aggregate, a fractured lip and narrow cracks radiating out.
+        vec2 q=vRepair.xy;
+        float a=atan(q.y,q.x+.0001);
+        float split=abs(sin(a*3.+sin(a*7.+age*6.)*.62+grain*.84));
+        float crack=(1.-smoothstep(.014,.052+repairAA,split))*(1.-smoothstep(1.,1.32,cut));
+        float lip=1.-smoothstep(.035,.17+repairAA,abs(cut-.97));
+        vec3 stone=vec3(.115,.097,.083)+fine*.37+.11*pebbles;
+        stone*=1.-.45*basin-.23*moisture;
+        base=mix(base,max(stone,vec3(.023)),fill);
+        base*=1.-.65*crack-.34*lip;
+        base+=lip*pebbles*vec3(.29,.25,.215);
+        rough=mix(rough,.85-.74*puddle,fill);
+      }else{
+        // New asphalt cools to charcoal and fades with age. Open excavations
+        // expose a coarser, warm stone bed instead of a sealed surface.
+        bool openCut=kind==4.;
+        float tar=1.-smoothstep(.008,.029+repairAA,abs(cut-1.));
+        vec3 fresh=vec3(.088,.098,.109)+.095*age+fine*.24+large*.062;
+        vec3 bed=vec3(.29,.235,.18)+fine*.47+pebbles*.09;
+        base=mix(base,(openCut?bed:fresh)*(1.-.26*moisture),fill);
+        base*=1.-tar*(.58-.19*age);
+        rough=mix(rough,(openCut?.81:.55)-.38*moisture,fill);
+        rough=mix(rough,.24,tar);
+      }
+    }
+  #endif
   // Depth and footprint of the deck combs are tied to the same bay
   // survey used for axle impulses and the two close-spaced audio taps.
   float spanAA=clamp(fwidth(d),.001,.53);

@@ -107,6 +107,7 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
   impactResponse(ride,cfg,dt)
   weightF=clamp(weightF+ride.frontShock,.172,.84)
   const bridge=s.flat?null:ranges(s.d,bridges,5)
+  const repairs=s.flat?s.city?.repairs:null
   const wet=s.wetness*(1-.64*s.lamps)
   const sampler=wet>0&&typeof s.sampleWater==='function'?s.sampleWater:null
   const loss=.016+.073*smooth(7,47,speed)+.012*s.rain
@@ -134,8 +135,12 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
     const dash=abs(((d+5)%9+9)%9-4.5)
     w.paint=1-smooth(.019,.151,abs(lane-3.937))+
       (1-smooth(.019,.151,lane))*(1-smooth(1.63,1.78,dash))
+    // Transform this contact patch into the city frame once for both
+    // suspension and standing water on sunken pavement.
+    const height=repairs?repairs.height(s.x+w.x*cy-w.z*sy,s.z+w.z*cy+w.x*sy):0
     const sample=sampler?sampler(l,d):0
     w.puddle=Number.isFinite(sample)?clamp(sample,0,1)*wet:0
+    if(height<0)w.puddle=max(w.puddle,wet*smooth(.004,.032,-height))
     w.film=wet>0?mix(w.film,w.puddle,w.puddle>w.film?join:shed):0
     w.stud=lane>3.86?shoulderContact(previous,d,l,w):0
     // At speed a continuous pool can support part of the footprint. A
@@ -159,6 +164,8 @@ export function sampleRide(s,cfg,dt,speed,cy,sy,weightF,g){
     const fine=noise(d*1.18+13,l*1.263)*(.0011+w.shoulder*.014)*filter
     w.relief=move*((broad+grain+fine)*(1-.491*deck)+.00093*w.paint-
       .0063*w.joint-.0012*w.shoulder+.0082*w.stud*(.44+.56*filter))
+    // A rolling tyre bridges some of the cavity, especially at speed.
+    if(height)w.relief+=clamp(height,-.052,.014)*(.92-.43*smooth(9,40,speed))
     // A pinched sidewall increases drag and loses grip before deflation.
     // Its flat spot returns once per wheel revolution, including in reverse.
     stepCasing(s,w,i,dt,speed,load,move)

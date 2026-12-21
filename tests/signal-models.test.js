@@ -97,3 +97,21 @@ test('Kabukicho keeps horizontal heads and walk signs on their assigned crossing
     }
   }
 })
+
+test('road cones load at grade with reflective bands and instanced contact shadows',async t=>{
+  localModels(t)
+  const city=buildCity(),world=new CityWorld({},[],0)
+  await world.roadCones(city)
+  const cones=world.root.children.filter(m=>m.name==='road_cone')
+  assert.equal(cones.reduce((n,m)=>n+m.count,0),city.repairs.cones.length)
+  assert.ok(cones.every(m=>m.isInstancedMesh&&m.geometry===cones[0].geometry))
+  const g=cones[0].geometry
+  g.computeBoundingBox()
+  assert.ok(Math.abs(g.boundingBox.min.y)<1e-5)
+  assert.ok(Math.abs(g.boundingBox.max.y-.75)<1e-5)
+  const {tone,position}=g.attributes
+  const bands=new Set()
+  for(let i=0;i<tone.count;i++)if(tone.getY(i)>.7)bands.add(position.getY(i)>.4?'upper':'lower')
+  assert.equal(bands.size,2)
+  assert.equal(world.root.getObjectByName('Road cone contact shadows').count,city.repairs.cones.length)
+})

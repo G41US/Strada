@@ -2,6 +2,7 @@
 // -Z north (the physics forward axis at zero yaw). Everything here is
 // deterministic, so the scene, collision and minimap always agree.
 import {random} from './route.js'
+import {streetRepairs} from './city-repairs.js'
 import {widths} from './villages.js'
 
 // Two through lanes per direction. Keep parking outside the moving lanes.
@@ -122,7 +123,9 @@ export function buildCity(seed=77){
   for(const t of trees)post(t.x,t.z,.3*t.s*(t.park?1.15:1))
   for(const s of signals)for(const [cx,cz] of [[1,1],[-1,-1],[1,-1],[-1,1]])post(s.x+cx*(ROAD/2+.8),s.z+cz*(ROAD/2+.8),.12)
   for(const sx of [-1,1])post(line(BLOCKS)+sx*GATE_PIER,HALF-1.2,GATE_PIER*1.15/6.75)
-  const city={blocks,buildings,trees,lamps,parked,signals,drains,posts}
+  const repairs=streetRepairs(seed,{BLOCKS,BLOCK,ROAD,LANE_WIDTH,line,blockMin})
+  const city={blocks,buildings,trees,lamps,parked:parked.filter(p=>!repairs.reserved(p)),signals,
+    drains:drains.filter(p=>!repairs.reserved(p)),posts,repairs}
   // The interface every free-roam zone offers to city-drive.js.
   city.collide=(x,z,r,out)=>collide(city,x,z,r,out)
   city.onWalk=(x,z)=>onWalk(city,x,z)

@@ -53,7 +53,8 @@ def load(name):
             raise ValueError(f'Unhide and enable selection for {obj.name} first')
 
 
-for scene, filename in [('PortoSignal', 'porto_signal.glb'),
+for scene, filename in [('RoadCone', 'road_cone.glb'),
+                        ('PortoSignal', 'porto_signal.glb'),
                         ('TrafficSignal', 'traffic_signal.glb'),
                         ('PedSignal', 'ped_signal.glb')]:
     load(scene)
