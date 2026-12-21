@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
   static final String GAME = "https://" + HOST + "/index.html";
   static final String LIVE = "https://g41us.github.io/Strada/";
   static final String RELEASES = "https://api.github.com/repos/G41US/Strada/releases/latest";
+  static final String LATEST_PAGE = "https://github.com/G41US/Strada/releases/latest";
   WebView web;
   final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -110,17 +111,33 @@ public class MainActivity extends Activity {
   void check(boolean asked) {
     new Thread(() -> {
       try {
-        HttpURLConnection c = (HttpURLConnection) new URL(RELEASES).openConnection();
-        c.setRequestProperty("Accept", "application/vnd.github+json");
-        String body = new Scanner(c.getInputStream()).useDelimiter("\\A").next();
-        JSONObject release = new JSONObject(body);
-        int latest = Integer.parseInt(release.getString("tag_name").replaceAll("\\D", ""));
+        int latest;
         String apk = null;
-        JSONArray assets = release.getJSONArray("assets");
-        for (int i = 0; i < assets.length(); i++)
-          if (assets.getJSONObject(i).getString("name").endsWith(".apk")) apk = assets.getJSONObject(i).getString("browser_download_url");
+        try {
+          HttpURLConnection c = (HttpURLConnection) new URL(RELEASES).openConnection();
+          c.setRequestProperty("Accept", "application/vnd.github+json");
+          c.setRequestProperty("User-Agent", "Velora-Android");
+          String body = new Scanner(c.getInputStream()).useDelimiter("\\A").next();
+          JSONObject release = new JSONObject(body);
+          latest = Integer.parseInt(release.getString("tag_name").replaceAll("\\D", ""));
+          JSONArray assets = release.getJSONArray("assets");
+          for (int i = 0; i < assets.length(); i++)
+            if (assets.getJSONObject(i).getString("name").endsWith(".apk")) apk = assets.getJSONObject(i).getString("browser_download_url");
+        } catch (Exception api) {
+          // The API allows 60 checks an hour per address, and mobile networks
+          // share addresses. The release page itself is not limited: its
+          // redirect names the newest tag.
+          // shortcut: assumes the release file is Velora.apk; update if renamed.
+          HttpURLConnection c = (HttpURLConnection) new URL(LATEST_PAGE).openConnection();
+          c.setInstanceFollowRedirects(false);
+          String to = c.getHeaderField("Location");
+          String tag = to.substring(to.lastIndexOf('/') + 1);
+          latest = Integer.parseInt(tag.replaceAll("\\D", ""));
+          apk = "https://github.com/G41US/Strada/releases/download/" + tag + "/Velora.apk";
+        }
         final String url = apk;
-        if (latest > BuildConfig.VERSION_CODE && url != null) ui.post(() -> offer(url, latest));
+        final int newest = latest;
+        if (newest > BuildConfig.VERSION_CODE && url != null) ui.post(() -> offer(url, newest));
         else if (asked) ui.post(() -> Toast.makeText(this, "Velora is up to date", Toast.LENGTH_SHORT).show());
       } catch (Exception e) {
         if (asked) ui.post(() -> Toast.makeText(this, "Couldn't check for updates", Toast.LENGTH_SHORT).show());
