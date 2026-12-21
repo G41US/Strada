@@ -65,14 +65,17 @@ const vert=common+weatherVertex+/*glsl*/`
     int role=int(finish.z+.5);
     occ=finish.y;
     if((finish.x>=45.&&finish.x<=53.)||finish.x==57.||finish.x==69.){
-      int side=position.x>0.?1:0;
+      // Pick each side with constant indices: some phone GPUs (Adreno) read
+      // element 0 for a uniform array indexed by a variable.
+      bool right=position.x>0.;
       float t=clamp((-.028-position.y)/.083,0.,1.);
       float arm=t*t*(3.-2.*t);
-      vec4 palm=palms[side];
-      vec4 pose=normalize(mix(palm,sleeves[side],arm));
+      vec4 palm=right?palms[1]:palms[0],sleeve=right?sleeves[1]:sleeves[0];
+      vec3 wristAt=right?wrists[1]:wrists[0];
+      vec4 pose=normalize(mix(palm,sleeve,arm));
       vec3 joint=vec3(sign(position.x)*.214,-.054,.074);
       vec3 offset=position-joint;
-      float curve=gripCurve[side];
+      float curve=right?gripCurve.y:gripCurve.x;
       if(abs(curve)>.00001&&position.y>-.087){
         // Follow the local bend of the hoop from the little finger to
         // the index. Account for the shear when lighting the leather.
@@ -84,7 +87,7 @@ const vert=common+weatherVertex+/*glsl*/`
         float slope=6.*(sign(position.y)*w*t*(1.-t)/reach+s*u*(1.-u)/.043);
         posedNormal.y-=curve*slope*normal.x;
       }
-      displaced=wrists[side];
+      displaced=wristAt;
       if(position.y<-.028){
         // Integrate the wrist's turn along its centreline. Rotating every
         // sleeve ring around a single point kinks the cuff under full lock.
@@ -94,8 +97,8 @@ const vert=common+weatherVertex+/*glsl*/`
         float handLength=.083*(t-t*t*t*(1.-.5*t))-.026;
         float armLength=distanceFromWrist-handLength;
         offset-=line*distanceFromWrist;
-        displaced+=twist(line,palm)*handLength+twist(line,sleeves[side])*armLength;
-        float lift=smoothstep(.02,.138,wrists[side].y);
+        displaced+=twist(line,palm)*handLength+twist(line,sleeve)*armLength;
+        float lift=smoothstep(.02,.138,wristAt.y);
         displaced.xy+=vec2(sign(position.x)*min(.034,.213*armLength),-.018*arm)*lift;
       }
       displaced+=twist(offset,pose);
@@ -104,7 +107,7 @@ const vert=common+weatherVertex+/*glsl*/`
         // the stationary paddle can also press the other finger pads.
         // Work in the pitched column frame, where Z points at the driver.
         float x=abs(displaced.x),y=displaced.y;
-        float pull=side==0?shiftPull.x:shiftPull.y;
+        float pull=right?shiftPull.y:shiftPull.x;
         float travel=pull*smoothstep(.081,.134,x);
         float reach=smoothstep(-.062,-.048,y)*(1.-smoothstep(.079,.094,y));
         float contact=reach*smoothstep(.094,.106,x)*(1.-smoothstep(.143,.161,x));
@@ -137,7 +140,7 @@ const vert=common+weatherVertex+/*glsl*/`
     }else if(role==9||role==10){
       bent=0.;
       int slot=role-9;
-      vec4 f=wingRig[slot];
+      vec4 f=slot==1?wingRig[1]:wingRig[0];
       mat2 spin=mat2(f.x,-f.y,f.y,f.x);
       displaced=position;
       displaced.xz=spin*position.xz+f.zw;
