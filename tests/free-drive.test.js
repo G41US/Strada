@@ -7,6 +7,7 @@ import {roadFixtures} from '../src/villages.js'
 import {towns,tunnels,bridges} from '../src/route.js'
 import {Crowd,pedestrianImpact} from '../src/people.js'
 import {padFrame} from '../src/drift-pad.js'
+import {serie} from '../src/serie.js'
 
 const {colliders}=roadFixtures()
 function driver(d,id=0){
@@ -97,4 +98,15 @@ test('A struck walker falls, waits for the car to clear and gets up',()=>{
   for(let i=0;i<40;i++)crowd.update(.05,0,null,0,car)
   assert.ok(!a.fall)
   assert.equal(attr.getX(a.slot),0)
+})
+test('Garage variants clear a U-turn across six sectors and all ten villages',()=>{
+  const stations=[1100,4700,9300,12300,17300,22000,...towns.map(([a,b])=>(a+b)/2)]
+  for(const {chassis,id,name} of serie)for(const d of stations)for(const turn of [-1,1]){
+    const s=driver(d,chassis)
+    s.select(chassis,true,id)
+    s.l=-turn*2.9;s.vel=3
+    for(let i=0;i<650&&Math.cos(s.yaw)>-.99;i++)
+      s.tick({...coast,turn,throttle:s.vel<3?.3:0},TICK)
+    assert.ok(Math.cos(s.yaw)<-.98&&s.damage===0,name+' at '+d+' turning '+turn)
+  }
 })

@@ -234,7 +234,8 @@ export function stepChassis(s,input,dt){
   const kinematic=atan(cfg.wb*target/max(.61,speed))*dir
   const slipComp=target*speed*.00176*dir
   const rateComp=clamp((target-r)*.098*dir,-.104,.104)
-  const steeringLock=free?mix(.91,cfg.lock,smooth(4,11,speed)):cfg.lock
+  // Longer rear axle offsets need more lock to clear the opposite guardrail at a crawl.
+  const steeringLock=free?mix(max(.91,atan(b/.98)),cfg.lock,smooth(4,11,speed)):cfg.lock
   const manual=s.angle*steeringLock
   // On the drift pad the rack is direct (no yaw-rate steering aid) with a
   // wider drift lock and full lock available once sliding. Caster adds only
