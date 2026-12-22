@@ -1,4 +1,4 @@
-import {Career,carFor} from './career.js'
+import {Career,carFor,cash,jobs} from './career.js'
 import {careerDisplay,guide} from './career-menu.js'
 import {insideVenue,venues} from './venues.js'
 import {padPlan} from './gps.js'
@@ -84,6 +84,14 @@ export class Strada {
     this.wallet.id='wallet';this.wallet.hidden=true
     this.wallet.onclick=()=>{if(this.ready&&!this.menu.page)this.menu.show('career')}
     this.hud.root.append(this.wallet)
+    // Tap an app on the phone he is holding. A drag still looks around.
+    let down
+    addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]})
+    addEventListener('click',e=>{
+      if(!this.state.walker?.phone||this.menu.page||e.target.closest?.('button,a,#menu')||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>12)return
+      const app=this.game.phoneAt(e.clientX,e.clientY)
+      if(app)this.menu.show(app)
+    })
     this.trial=new Trial()
     this.sectors=new SectorBook(staging)
     this.journey=new Journey(staging)
@@ -202,6 +210,7 @@ export class Strada {
       hud.root.classList.toggle('onFoot',!!s.walker)
       hud.root.classList.toggle('transferring',!!s.walker?.transfer)
       $('enterCar').hidden=!atDoor(s)
+      if(s.walker?.phone)this.phoneInfo()
       hud.root.classList.toggle('hasPlan',!!s.city?.plan)
       const score=this.driftHud??=Object.assign(document.createElement('div'),{className:'driftScore'})
       if(!score.parentNode)hud.root.querySelector('.nextLeg').after(score)
@@ -303,6 +312,15 @@ export class Strada {
     this.game.car.setPaint(this.prefs.paints[id])
     this.state.railPaint=paint(this.prefs.paints[id]).toArray()
     this.game.car.setDesign(this.prefs.designs[id])
+  }
+  // What the lead's phone shows while he is looking at it.
+  phoneInfo(){
+    const phone=this.game.avatar?.phone,c=this.career
+    if(!phone)return
+    const j=c.active&&c.data.job,job=j&&jobs[j.id],left=j&&j.stage&&job.limit?Math.ceil(j.left):0
+    phone.info={title:document.getElementById('place').textContent,cash:c.active?cash(c.data.cash):null,
+      lines:j?[job.name,venues[c.stop].name,left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' left':'Pays '+cash(job.pay)]:
+        c.active?['Jobs','No active job','Tap to pick one']:['Career','Free drive','Tap to start earning']}
   }
   setPaint(){
     this.applyDesign()
@@ -424,6 +442,11 @@ export class Strada {
         this.game.force=true
       }else this.hud.toast(walkBlock(s),1.4)
     }
+    if(name==='phone'&&s.walker&&!s.walker.transfer){
+      s.walker.phone=!s.walker.phone
+      this.audio.cue('tap');this.game.force=true
+      return
+    }
     if(s.walker&&['pilot','upshift','downshift','camera'].includes(name))return
     if(name==='upshift'||name==='downshift')s.paddle(name==='upshift'?1:-1)
     if(name==='pilot'){
@@ -452,7 +475,7 @@ export class Strada {
     if(type==='walk'){
       this.input.clear()
       hud.toast(data?(this.input.controller?'Left stick to move   /   B to enter':hud.isTouch.matches?
-        'Swipe to look around   /   Hold Run to sprint':'WASD to move   /   Shift to run   /   T to enter'):'Back in the car',2.5)
+        'Swipe to look around   /   Hold Run to sprint':'WASD to move   /   Shift to run   /   J for phone   /   T to enter'):'Back in the car',2.5)
       g.force=true
       return
     }

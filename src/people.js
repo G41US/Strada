@@ -2,7 +2,6 @@
 // WebGL can draw a whole crowd with one instanced draw per outfit and no
 // skeletons: every frame of every clip is a row of vertex positions and
 // normals; the vertex shader picks two frames and blends them.
-import {skinBoarding} from './boarding.js'
 import * as T from 'three'
 import {common} from './light.js'
 import {shade} from './city-world.js'
@@ -15,15 +14,7 @@ attribute vec4 anim;      // first frame row, frame count, period (s), phase
 uniform sampler2D vatPos,vatNrm;
 uniform vec4 vatSize;     // texture width, height, rows per frame, unused
 uniform float peopleTime;
-#ifndef PLAYER_POSE
 attribute vec2 tumble;
-#endif
-#ifdef PLAYER_POSE
-uniform vec2 boarding;
-attribute vec3 posed,posedN;
-uniform float inDoor;
-mat2 swivel(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
-#endif
 varying vec3 P,N,L;
 varying vec4 vTone;
 vec2 vatUV(float frame){
@@ -32,37 +23,10 @@ vec2 vatUV(float frame){
 }
 void main(){
   float f=fract(peopleTime/anim.z+anim.w)*anim.y;
-  #ifndef PLAYER_POSE
   f*=1.-tumble.x;
-  #endif
   float f0=floor(f),f1=mod(f0+1.,anim.y),a=f-f0;
   vec3 p=mix(texture2D(vatPos,vatUV(anim.x+f0)).xyz,texture2D(vatPos,vatUV(anim.x+f1)).xyz,a);
   vec3 n=mix(texture2D(vatNrm,vatUV(anim.x+f0)).xyz,texture2D(vatNrm,vatUV(anim.x+f1)).xyz,a)*2.-1.;
-  #ifdef PLAYER_POSE
-  // The jacket model faces +Z. Bend the legs about knee and hip height,
-  // lean the torso and lift the outside arm toward the handle. Keep both
-  // soles planted. Only the player's material compiles this pose.
-  if(inDoor>.5){p=posed;n=posedN;}
-  else if(boarding.x+boarding.y>0.){
-    float bend=boarding.x,reach=boarding.y;
-    float y=p.y;
-    float arm=smoothstep(.155,.255,p.x)*smoothstep(.65,.88,y)*(1.-smoothstep(1.28,1.49,y));
-    float trunk=smoothstep(.81,1.03,y);
-    mat2 hand=swivel(-1.05*reach*arm);
-    p.yz=hand*(p.yz-vec2(1.38,0.))+vec2(1.38,0.);
-    n.yz=hand*n.yz;
-    float shin=.52*bend,thigh=-.85*bend;
-    vec2 knee=swivel(shin)*vec2(.44,0.)+vec2(.06,0.);
-    vec2 hip=knee+swivel(thigh)*vec2(.44,0.);
-    vec2 leg=mix(swivel(shin)*vec2(y-.06,p.z)+vec2(.06,0.),
-                 knee+swivel(thigh)*vec2(y-.50,p.z),smoothstep(.43,.57,y));
-    mat2 lean=swivel(.68*bend+.12*reach);
-    vec2 upper=hip+lean*(p.yz-vec2(.94,0.));
-    float upperWeight=max(trunk,smoothstep(.17,.25,abs(p.x))*smoothstep(.65,.8,y));
-    p.yz=mix(p.yz,mix(leg,upper,upperWeight),smoothstep(.06,.16,y));
-    n.yz=mix(swivel(mix(shin,thigh,smoothstep(.43,.57,y)))*n.yz,lean*n.yz,upperWeight);
-  }
-  #else
   // Local +Z points upward as the body rolls onto its back. Flex the
   // knees and spread the arms independently of the root rotation.
   if(tumble.x>0.){
@@ -74,7 +38,6 @@ void main(){
     p.y+=.51*spread;
     p.z+=tumble.x*(knee*(.32+side*.11)+arm*.18+.1*smoothstep(1.36,1.68,y));
   }
-  #endif
   #ifdef USE_INSTANCING
   mat4 m=modelMatrix*instanceMatrix;
   #else
@@ -266,50 +229,5 @@ export class Crowd{
     }
     this.previous=car?{x:car.x,z:car.z}:null
     for(const mesh of this.meshes)mesh.instanceMatrix.needsUpdate=true
-  }
-}
-
-// The player on foot: the baked jacket outfit, idle / walk / run by pace.
-export class Avatar{
-  constructor(u,data,extra){
-    const m=model(data.meta.player,data.buf,u,extra)
-    this.clips=m.clips
-    m.material.defines.PLAYER_POSE=1
-    this.boarding=new T.Vector2()
-    m.material.uniforms.boarding={value:this.boarding}
-    const mesh=this.mesh=new T.InstancedMesh(m.geometry.clone(),m.material,1)
-    this.doorPose=m.material.uniforms.inDoor={value:0}
-    this.rest=m.geometry.attributes.position.array
-    this.norm=new Float32Array(this.rest.length)
-    const source=m.material.uniforms.vatNrm.value.image.data
-    for(let i=0;i<this.norm.length;i++)this.norm[i]=(source[4*Math.floor(i/3)+i%3]-128)/127
-    for(const key of ['posed','posedN'])mesh.geometry.setAttribute(key,
-      new T.BufferAttribute(new Float32Array(this.rest.length),3).setUsage(T.DynamicDrawUsage))
-    this.anim=new T.InstancedBufferAttribute(new Float32Array(4),4)
-    mesh.geometry.setAttribute('anim',this.anim)
-    mesh.frustumCulled=false
-    mesh.visible=false
-    this.state=''
-    this.m=new T.Matrix4();this.q=new T.Quaternion();this.up=new T.Vector3(0,1,0);this.one=new T.Vector3(1,1,1)
-  }
-  pose(world,yaw,pace,time,bend=0,reach=0,pose=null){
-    this.doorPose.value=pose?1:0
-    if(pose&&this.lastBoarding!==pose){
-      const {posed,posedN}=this.mesh.geometry.attributes
-      skinBoarding(this.rest,this.norm,posed.array,posedN.array,pose)
-      posed.needsUpdate=posedN.needsUpdate=true
-    }
-    this.lastBoarding=pose
-    this.boarding.set(bend,reach)
-    const clip=Math.abs(pace)>3?'walk_fast':Math.abs(pace)>.2?'walk':'idle'
-    if(clip!==this.state){
-      const c=this.clips[clip]
-      // Restart the cycle at the current time so the switch doesn't jump mid-stride.
-      this.anim.array.set([c.start,c.frames,c.period,-(time/c.period)%1]);this.anim.needsUpdate=true
-      this.state=clip
-    }
-    this.q.setFromAxisAngle(this.up,yaw)
-    this.m.compose(world,this.q,this.one)
-    this.mesh.setMatrixAt(0,this.m);this.mesh.instanceMatrix.needsUpdate=true
   }
 }

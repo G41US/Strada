@@ -44,6 +44,7 @@ export function toggleWalk(s){
   const entering=!!s.walker,d=door(s)
   s.vel=s.sideVel=s.rot=s.throttle=s.reverseHold=0
   s.autopilot=false
+  if(s.walker)s.walker.phone=false
   const w=s.walker??={...d,y:s.y,yaw:s.yaw,view:s.yaw,pitch:.12,step:0,pace:0}
   const dist=hypot(w.x-d.x,w.z-d.z)
   w.transfer={entering,mount:s.doorMount,time:0,approach:dist>.06?dist/1.8:0,
@@ -99,6 +100,7 @@ export function moveWalker(s,control,dt,curb){
     const x=control.moveX||0,z=control.moveZ||0
     const size=hypot(x,z)
     const speed=(control.run?4.4:1.7)*min(1,size)
+    if(size>.01)w.phone=false
     if(size>.01)w.yaw=turn(w.yaw,w.view+atan2(x,z),1-exp(-18*dt))
     const d=speed*dt/(size||1)
     w.x+=(cos(w.view)*x+sin(w.view)*z)*d

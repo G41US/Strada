@@ -75,7 +75,8 @@ import {PadWorld} from './drift-world.js'
 import {neonFrame,buildDistrict,neonMap} from './neon-district.js'
 import {NeonWorld} from './neon-world.js'
 import {NeonTraffic} from './neon-traffic.js'
-import {loadPeople,Crowd,Avatar} from './people.js'
+import {loadPeople,Crowd} from './people.js'
+import {loadLead,Avatar} from './lead.js'
 import {dayLight} from './day-cycle.js'
 import {flatGround} from './crash-road.js'
 
@@ -633,7 +634,7 @@ export class Renderer {
       t.set(x,f.base+w.y+(f===cityFrame?height(w.x,w.z):0),z)
       this.avatar.mesh.visible=true
       // Baked model faces +z; the walker's yaw 0 heads along local -z.
-      this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose)
+      this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose,w.phone)
       const distance=3.2+.44*(w.swing||0)
       const back=roomCamera(f.name,w,distance*Math.cos(w.pitch))
       const up=Math.min(2,back*Math.tan(w.pitch))
@@ -645,6 +646,7 @@ export class Renderer {
         cam.position.set(x,t.y+1.6,z)
         cam.rotation.set(-w.pitch,-yaw,0,'YXZ')
       }else cam.lookAt(x,focus,z)
+      this.avatar.phoneView?.(cam)
     }else if(onFoot&&!orbit){
       // Keep the same look direction while the player model is loading.
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
@@ -826,14 +828,27 @@ export class Renderer {
     this.r.render(this.scene,this.camera)
     this.optics.finish(this.r)
   }
+  phoneAt(x,y){
+    const phone=this.avatar?.phone,box=this.canvas.getBoundingClientRect()
+    if(!phone?.root.visible)return null
+    const ray=new T.Raycaster()
+    ray.setFromCamera(new T.Vector2((x-box.left)/box.width*2-1,1-(y-box.top)/box.height*2),this.camera)
+    const hit=ray.intersectObject(phone.screen)[0]
+    return hit?phone.hit(hit.uv):null
+  }
+  // One lead for every town. The neon street glow follows him in and out.
+  addAvatar(neon){
+    const light=this.leadLight??={neonLight:{value:Object.assign(new T.DataTexture(new Uint8Array(4),1,1),{needsUpdate:true})},
+      neonXform:{value:new T.Vector4(0,0,1,0)},neonRect:{value:new T.Vector4(0,0,1,1)},peopleGlow:{value:0}}
+    if(neon)for(const k of ['neonLight','neonXform','neonRect'])light[k].value=this.neon.uniforms[k].value
+    light.peopleGlow.value=neon?1:0
+    this.leadData??=loadLead().then(data=>{
+      this.avatar=new Avatar(this.u,data,light)
+      this.scene.add(this.avatar.mesh);this.force=true
+    }).catch(e=>console.warn('lead',e))
+  }
   // Porto Sera and Kabukichō-9 run a 12-minute day: day, sunset, night, dawn.
   // Porto Sera starts at the sunset the road ends in; the neon district at night.
-  // One avatar for every town, made with whichever crowd loads first.
-  addAvatar(data,extra){
-    if(this.avatar)return
-    this.avatar=new Avatar(this.u,data,extra)
-    this.scene.add(this.avatar.mesh)
-  }
   dayCycle(s){
     if(s.frame!==cityFrame&&s.frame!==neonFrame){this.dayZone=null;return null}
     const now=performance.now()/1000
@@ -922,7 +937,6 @@ export class Renderer {
           peopleGlow:{value:1},peopleTime:this.peopleTime}
         this.crowd=new Crowd(this.u,data,extra,this.neonDistrict.lanes,this.handheld?110:180)
         this.neon.root.add(this.crowd.root)
-        this.addAvatar(data,extra)
         this.force=true
       }).catch(e=>console.warn('people',e))
     }
@@ -937,6 +951,7 @@ export class Renderer {
       this.crowd?.update(step,clock%(44*1000),null,0,s.frame===neonFrame?s:null)
     }
     this.peopleTime.value=performance.now()/1000%10000
+    if(s.frame===cityFrame||s.frame===neonFrame)this.addAvatar(s.frame===neonFrame&&this.neon)
     if(this.city&&nearCity!==this.nearCity){this.nearCity=nearCity;for(const o of [this.city.root,this.city.streetMesh])nearCity?this.scene.add(o):this.scene.remove(o)}
     if(this.pad&&nearPad!==this.nearPad){this.nearPad=nearPad;for(const o of [this.pad.root,this.pad.asphalt,this.pad.cut])nearPad?this.scene.add(o):this.scene.remove(o)}
     if(this.city){
@@ -953,7 +968,6 @@ export class Renderer {
         const extra={neonLight:{value:dark},neonXform:{value:new T.Vector4(0,0,1,0)},neonRect:{value:new T.Vector4(0,0,1,1)},peopleGlow:{value:0},peopleTime:this.peopleTime}
         this.cityCrowd=new Crowd(this.u,data,extra,lanes,this.handheld?90:150)
         this.city.root.add(this.cityCrowd.root)
-        this.addAvatar(data,extra)
       }).catch(e=>console.warn('people',e))
       if(nearCity&&this.cityCrowd){
         const w=s.walker

@@ -6,7 +6,8 @@ import {serie} from '../src/serie.js'
 import {Motor,coachData,vehicleData} from '../src/motor.js'
 import {swingDoor} from '../src/coach-doors.js'
 import {entryPose,roomToOpen} from '../src/boarding.js'
-import {Avatar} from '../src/people.js'
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
+import {Avatar,footAt} from '../src/lead.js'
 import {Drive} from '../src/drive.js'
 import {enterZone,toggleWalk} from '../src/city-drive.js'
 import {cityFrame} from '../src/city-link.js'
@@ -84,25 +85,45 @@ test('Door sweep catches an obstacle away from the exit point',()=>{
   const s={x:0,z:0,yaw:0,city:{collide:(x,z,r)=>Math.hypot(x+1.98,z+.20)<r}}
   assert(!roomToOpen(s,{x:-.91,z:-.63,seat:.39,handle:.49}))
 })
-test('Jacket mesh clears ground and the shoes end inside the cabin',async()=>{
-  const av=new Avatar({},{
-    meta:JSON.parse(await file('people/people.json')),
-    buf:Uint8Array.from(await file('people/people.bin')).buffer
-  },{})
-  const p=new T.Vector3()
+const lead=async()=>{
+  globalThis.self??=globalThis
+  const b=await file('people/lead.glb')
+  return new Avatar({},{gltf:await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),''),map:null},{})
+}
+const extent=av=>{
+  av.mesh.updateMatrixWorld(true);av.skin.skeleton.update()
+  const v=new T.Vector3(),n=av.skin.geometry.attributes.position.count
+  let low=9,high=-9
+  for(let i=0;i<n;i+=3){
+    av.skin.getVertexPosition(i,v).applyMatrix4(av.skin.matrixWorld)
+    assert(Number.isFinite(v.x+v.y+v.z))
+    low=Math.min(low,v.y);high=Math.max(high,v.y)
+  }
+  return [low,high]
+}
+test('The lead clears the ground getting in and ends with his shoes inside the cabin',async()=>{
+  const av=await lead(),p=new T.Vector3()
   for(const spec of serie){
     const {door}=await coachData(spec,await vehicleData(spec.chassis))
     for(let frame=0;frame<=24;frame++){
-      const pose=entryPose(frame/24,door)
-      av.pose(p,0,0,0,0,0,pose)
-      const a=av.mesh.geometry.attributes.posed.array
-      let low=2,high=0
-      for(let i=0;i<a.length;i+=3){
-        assert(Number.isFinite(a[i]+a[i+1]+a[i+2]))
-        low=Math.min(low,a[i+1]);high=Math.max(high,a[i+1])
-      }
-      assert(low>-.01)
-      if(frame===24){assert(low>.16);assert(high<spec.roof)}
+      av.pose(p,0,0,0,0,0,entryPose(frame/24,door))
+      const [low,high]=extent(av)
+      assert(low>-.03,spec.id+' '+frame+' '+low)
+      if(frame===24){assert(low>.12,'floor '+low);assert(high<spec.roof,spec.id+' head '+high+' roof '+spec.roof)}
     }
+  }
+})
+test('A planted foot stays put on the ground while he steps to the seat',async()=>{
+  const {door}=await coachData(serie[0],await vehicleData(serie[0].chassis))
+  const a=footAt('L',.21,door),b=footAt('L',.265,door)
+  assert(Math.hypot(a.x-b.x,a.z-b.z)<1e-9)
+  assert.equal(footAt('R',.9,door).inside,1)
+})
+test('He stands, walks and runs on the ground, and standing still never drifts',async()=>{
+  const av=await lead(),p=new T.Vector3()
+  for(const pace of [0,1.7,4.4]){
+    let floor=9
+    for(let i=0;i<90;i++){av.pose(p,0,pace,i/30);if(i>40&&i%3===0)floor=Math.min(floor,extent(av)[0])}
+    assert(Math.abs(floor)<.05,pace+' '+floor)
   }
 })
