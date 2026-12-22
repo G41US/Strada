@@ -1,3 +1,4 @@
+import {onRidge} from './ridge.js'
 import {lineup} from './motor.js'
 import {resetRide,sampleRide} from './ride.js'
 import {stepAero,stepBrakes} from './thermals.js'
@@ -72,7 +73,7 @@ function powertrain(s,cfg,dt){
   const coupled=s.setRatio(s.wrecked)
   const back=s.gear<0
   const rev=cfg.redline
-  const throttle=s.emptyTank?0:back?(s.reverseHold>.39?s.brake:0):s.throttle
+  const throttle=s.emptyTank||s.engineOff?0:back?(s.reverseHold>.39?s.brake:0):s.throttle
   const brake=s.wrecked ? .845:back?(s.reverseHold<.39?max(.22,s.throttle):0):s.brake
   s.brakeLight=s.wrecked?1:back?(s.throttle>.18?s.throttle:0):s.brake
   s.reverseLight=back&&!s.wrecked?1:0
@@ -103,7 +104,7 @@ function powertrain(s,cfg,dt){
   const scrub=s.scrape*(.34+.076*speed+(.00083+.00126*s.grinding)*speed*speed)
   const bent=s.bodyWear*(.271+.000546*speed*speed)
   const resist=drag+rolling+scrub+bent+(1-throttle)*(.373+.692*load)+hand*.29
-  const force=s.wrecked?0:demand*(1-.839*brake)*(1-.454*s.engineDamage)
+  const force=s.wrecked||s.engineOff?0:demand*(s.careerBoost?1.12:1)*(1-.839*brake)*(1-.454*s.engineDamage)
   const overrun=paddle?(1-throttle)*.511*load*load+smooth(1,1.049,coupled/rev)*1.71:0
   return [force,brake,resist+overrun]
 }
@@ -168,7 +169,7 @@ export function stepChassis(s,input,dt){
   const pilot=auto||tour
   const hand=s.wrecked?0:clamp(+input.hand||0,0,1)
   const turn=s.wrecked?0:clamp(+input.turn||0,-1,1)
-  const gas=s.wrecked||s.emptyTank?0:clamp(+input.throttle||0,0,1)
+  const gas=s.wrecked||s.emptyTank||s.engineOff?0:clamp(+input.throttle||0,0,1)
   const stop=s.wrecked ? .83:clamp(+input.brake||0,0,1)
   s.throttle=damp(s.throttle,gas,gas>s.throttle?19:31,dt)
   s.hand=damp(s.hand,hand,hand>s.hand?13:8,dt)
@@ -223,7 +224,7 @@ export function stepChassis(s,input,dt){
   const grid=street-Math.round(street/(Math.PI/2))*(Math.PI/2)
   const free=s.openRoad&&!flat&&!auto
   const aid=free?(1-smooth(.12,.7,abs(s.angle)))*(1-smooth(.18,.46,abs(headingError))):1
-  const aimAssist=reverse?0:flat?(tour&&!s.drift&&abs(grid)<.32?-straighten*.6*grid:0):aid*(rFeed-straighten*headingError)
+  const aimAssist=reverse?0:flat?(tour&&!s.drift&&!(s.frame?.name==='city'&&onRidge(s.x,s.z))&&abs(grid)<.32?-straighten*.6*grid:0):aid*(rFeed-straighten*headingError)
   // After driving off the pad the road's steering aid and stability control
   // fade in over 1.5 s instead of switching on in one step.
   const ease=s.ease=Math.min(1,(s.ease??1)+dt/1.5)

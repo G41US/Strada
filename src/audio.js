@@ -371,6 +371,10 @@ export class AudioDirector{
   }
   update(s){
     if(this.asleep||this.pause)return
+    if(this.engine&&this.off!==!!s.engineOff){
+      this.off=!!s.engineOff
+      move(this.engine.gain,this.off?0:.81,this.ac.currentTime,.07)
+    }
     const state=this.sonic
     // The free-drive wreck shot leaves the cabin. Restore the selected
     // microphone as soon as the shot ends or the driver cancels it.

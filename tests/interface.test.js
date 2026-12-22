@@ -655,3 +655,23 @@ test('The puncture indicator locates all four corners, separates the warning fro
   assert.equal(button.hidden,true)
   assert.equal(button.hasAttribute('aria-label'),false)
 })
+
+test('Phone is reachable in free drive and starts a tracked contract from the career launcher',async()=>{
+  const a=app(),m=a.menu
+  const {buildCity}=await import('../src/city-map.js')
+  const {cityFrame}=await import('../src/city-link.js')
+  a.state.cityZone=a.game.cityZone={frame:cityFrame,map:buildCity()}
+  a.drift={reset:empty};a.game.padZone={};a.game.neonDistrict={spawn:{}}
+  m.show('pause')
+  assert.ok(m.root.querySelector('[data-action="phone"]'))
+  await m.act('phone')
+  assert.equal(m.root.querySelectorAll('.phoneGrid button').length,12)
+  await m.act('mob-app-0');await m.act('career')
+  assert.ok(m.root.querySelector('[data-action="life-start"]'))
+  await m.act('life-start')
+  assert.ok(a.career.active);assert.equal(a.state.frame,cityFrame);assert.equal(a.hud.target.name,"Sera Motors")
+  m.show('phone');await m.act('mob-app-0')
+  await m.act('mob-run-0')
+  assert.equal(a.hud.target.name,'Porto taxi rank')
+  assert.equal(a.career.data.life.run.id,0)
+})

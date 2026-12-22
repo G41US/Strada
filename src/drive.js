@@ -49,6 +49,7 @@ export class Drive {
     this.reset()
   }
   select(i,replaceBody=false,body=i){
+    this.panel=0;this.openDoor=false
     this.body=body
     const changed=replaceBody||i!==this.carId
     if(changed&&this.competing&&this.started&&!this.finished)return
@@ -75,7 +76,7 @@ export class Drive {
     const d=mode==='race'?0:clamp(distance,0,LENGTH)
     this.hitHistory.clear()
     this.rails=new RailHistory()
-    Object.assign(this,{city:null,frame:null,zone:null,drift:false,walker:null,flat:false,mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
+    Object.assign(this,{panel:0,engineOff:false,signal:0,openDoor:false,careerBoost:false,grime:0,city:null,frame:null,zone:null,drift:false,walker:null,flat:false,mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
       started:false,finished:false,sector:stageAt(d),entry:d,passes:0,
       sectorTimes:[],sectorPeaks:[],legPeak:0,lastGate:0,autopilot:false,valid:d===0,prevHeading:heading(d)})
     if(this.weather!=null)climate(this,this.weather,d)
@@ -101,7 +102,7 @@ export class Drive {
   get timing(){return this.runTime+this.penalty}
   get racing(){return this.mode==='trial'}
   // Free drive continues past the finish into Porto Sera once it is loaded.
-  get openRoad(){return !!this.cityZone&&this.mode==='drive'&&!this.pair}
+  get openRoad(){return !!this.cityZone&&(this.mode==='drive'&&!this.pair||!!this.pair?.convoy)}
   get competing(){return this.mode==='race'}
   recover(){
     if(this.city)return cityRecover(this)

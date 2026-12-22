@@ -1,3 +1,5 @@
+import {ridge} from './ridge.js'
+import {drawWest} from './ponente.js'
 import {venues} from './venues.js'
 // The atlas and both HUD views project the same physical frames. Nothing
 // in the drawing code moves a district to make it fit on the screen.
@@ -84,6 +86,7 @@ function districts(c,game,s,center,r){
     c.lineTo(-9000,-1350);c.closePath();c.fillStyle='#245562';c.fill()
     c.fillStyle='#37444b';c.fillRect(-HALF,-HALF,2*HALF,2*HALF)
     const close=s>=.14
+    if(!close)drawWest(c)
     if(close){
       game.cityZone.map.plan.draw(c)
       if(s>.32){
@@ -145,6 +148,9 @@ export function drawWorld(c,game,s,center,r,chart,road=true){
     }
   }
   districts(c,game,s,center,r)
+  c.save();local(c,'city')
+  street(c,ridge,s,18,'#e4c189')
+  c.restore()
   if(s>.14)for(const v of venues){
     const p=worldPoint(v.area,v),k=4/s
     c.fillStyle='#122531';c.fillRect(p.x-k*1.4,p.z-k*1.4,2.8*k,2.8*k)

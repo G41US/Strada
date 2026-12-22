@@ -276,7 +276,8 @@ export class CityWorld{
         rails.push({x0:x,z0:z,x1:x+.14,z1:z+.14,y0:.22,y1:.62,t:[.34,.36,.35,0]})
       }
     }
-    for(const x of [-edge-.14,edge])parapet(x,-edge,x,edge)
+    parapet(edge,-edge,edge,edge)
+    for(const [a,b] of [[-edge,-268.5],[-246.5,246.5],[268.5,edge]])parapet(-edge-.14,a,-edge-.14,b)
     parapet(-edge,-edge-.14,approach-6.14,-edge-.14)
     parapet(approach+6,-edge-.14,eastGate-6.14,-edge-.14)
     parapet(eastGate+6,-edge-.14,city.tunnel.x-ROAD/2,-edge-.14)

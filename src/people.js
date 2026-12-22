@@ -181,6 +181,21 @@ export class Crowd{
       // of reach steps onto a pavement near them instead.
       if(!a.fall&&reach&&player&&a.lane.signal==null&&!this.inReach(a,player,reach))this.move(a,player,reach)
       const L=a.lane
+      const danger=car&&!a.fall&&L.signal==null&&Math.abs(car.vel)>6&&
+        Math.hypot(L.x0+(L.x1-L.x0)*a.t-car.x,L.z0+(L.z1-L.z0)*a.t-car.z)<12
+      if(L.signal==null&&!a.fall){
+        const resting=this.day!=null&&(this.day+a.phase)%1<.14
+        if(!!danger!==!!a.flee||!!resting!==!!a.rest){
+          a.cruise??=a.speed||1.26
+          a.flee=!!danger;a.rest=!!resting
+          a.idle=resting&&!danger;a.speed=danger?3.9:a.cruise
+          this.clip(a,a.idle)
+        }
+      }
+      if(danger){
+        const dot=(car.x-L.x0)*(L.x1-L.x0)+(car.z-L.z0)*(L.z1-L.z0)
+        a.dir=dot<a.t*L.length*L.length?1:-1
+      }
       if(!a.fall&&L.signal!=null){
         // Zebra walkers: wait at the kerb, cross on the walk man, turn round.
         if(a.wait==null){a.wait=true;a.speed=1.45;this.clip(a,true)}
@@ -189,11 +204,12 @@ export class Crowd{
           a.t+=a.dir*a.speed*dt/L.length
           if(a.t>=1||a.t<=0){a.t=a.t>=1?1:0;a.dir=-a.dir;a.wait=true;this.clip(a,true)}
         }
-      }else if(!a.fall&&!a.idle){
-        a.t+=a.dir*a.speed*dt/L.length
+      }else if(!a.fall&&(!a.idle||danger)){
+        a.t+=a.dir*(danger?3.9:a.speed)*dt/L.length
         if(a.t>1){a.t=1;a.dir=-1}else if(a.t<0){a.t=0;a.dir=1}
       }
       const x=L.x0+(L.x1-L.x0)*a.t+L.nx*a.off,z=L.z0+(L.z1-L.z0)*a.t+L.nz*a.off
+      a.x=x;a.z=z
       // Model faces +z; turn to the direction of travel.
       // Waiting walkers face across the street they are about to cross.
       const yaw=Math.atan2(L.x1-L.x0,L.z1-L.z0)+(a.dir>0?0:Math.PI)+(a.idle?a.phase*6.28:0)

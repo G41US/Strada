@@ -132,6 +132,17 @@ export function zoneCompass(canvas,chart){
     c.translate(100,114);c.rotate(-a);c.scale(scale,scale);c.translate(-p.x,-p.z)
     drawWorld(c,chart.game,scale,p,310,chart)
     drawRoute(c,gps,scale,{pos:p,angle:a,offset:14})
+    if(s.pair?.convoy){
+      const f=s.pair.friend,k=Math.min(1,72/scale/Math.max(.01,Math.hypot(f.x-p.x,f.z-p.z)))
+      if(performance.now()-f.seen<2400){
+        c.beginPath();c.arc(p.x+(f.x-p.x)*k,p.z+(f.z-p.z)*k,5/scale,0,TAU)
+        c.fillStyle='#67f5ff';c.fill()
+      }
+    }
+    if(s.responder){
+      const [x,z]=s.frame.toWorld(s.responder.x,s.responder.z)
+      c.fillStyle='#ffae3f';c.fillRect(x-4/scale,z-4/scale,8/scale,8/scale)
+    }
     if(s.patrol){
       const [x,z]=s.frame.toWorld(s.patrol.x,s.patrol.z)
       c.fillStyle=s.patrol.lit?'#ff575f':'#569eff'

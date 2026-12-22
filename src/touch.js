@@ -13,7 +13,6 @@ export function touchLayout(){
     '<div class="footMove"><button data-hold="move" aria-label="Move character"><span></span></button></div>'+
     '<div class="footActions">'+
     '<button data-do="walk" id="enterCar" hidden aria-label="Enter car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="m3 12 2-6h14l2 6v7h-3v-2H6v2H3zM3 12h18M6 14.5h3m6 0h3"/></svg>Enter</button>'+
-    '<button data-do="phone" aria-label="Phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5h2"/></svg>Phone</button>'+
     '<button data-hold="run" aria-label="Hold to run"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="4" r="2"/><path d="m5 11 3-4 6 1 3 4h4M14 8l-4 6 5 2-1 6m-4-8-3 5H2"/></svg>Run</button></div>'+
     '<div class="touchSteer">'+
       '<button class="handSlide" data-hold="steer" aria-label="Slide left and right to steer">'+

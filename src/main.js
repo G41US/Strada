@@ -1,3 +1,8 @@
+import {onRidge} from './ridge.js'
+import {updateFleet} from './transit.js'
+import {streetAction,useStreet} from './street-life.js'
+import {snapshot} from './phone.js'
+import {forecast,runs,currentPin} from './life.js'
 import {Career,carFor,cash,jobs} from './career.js'
 import {careerDisplay,guide} from './career-menu.js'
 import {insideVenue,venues} from './venues.js'
@@ -90,8 +95,26 @@ export class Strada {
     addEventListener('click',e=>{
       if(!this.state.walker?.phone||this.menu.page||e.target.closest?.('button,a,#menu')||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>12)return
       const app=this.game.phoneAt(e.clientX,e.clientY)
+      if(app==='phone')this.menu.mobile=-1
       if(app)this.menu.show(app)
     })
+    this.quick=document.createElement('div')
+    this.quick.id='quick'
+    this.quick.hidden=true
+    this.quick.innerHTML='<button data-do="phone">Phone</button><button data-do="jump">Jump</button><button data-do="low">Crouch</button><button data-do="street" hidden></button>'
+    this.quick.onclick=e=>{
+      const s=this.state,w=s.walker,op=e.target.dataset.do
+      e.target.blur()
+      if(!this.ready||this.menu.page||w?.transfer||w?.climb)return
+      if(op==='street')useStreet(this)
+      if(op==='phone')this.action('phone')
+      if(w&&op==='jump'){
+        if(w.swim)w.dive=2.5
+        else if(!w.lift){w.vertical=4.2;w.crouch=false}
+      }
+      if(w&&op==='low')w.crouch=!w.crouch
+    }
+    this.hud.root.append(this.quick)
     this.trial=new Trial()
     this.sectors=new SectorBook(staging)
     this.journey=new Journey(staging)
@@ -237,10 +260,11 @@ export class Strada {
       if(s.city.tunnel&&inBore(s.city.tunnel,p.x,p.z)){
         set('place','Galleria Sera');set('next',Math.cos(p.view??p.yaw)>0?'Kabukichō-9':'Porto Sera');set('remain','Free roam');return
       }
+      if(s.frame?.name==='city'&&onRidge(p.x,p.z)){set('place','Passo Alto');set('next','Western pass');set('remain','Free roam');return}
       if(s.frame?.name==='neon'){set('place','Kabukichō-9');set('next','Neon district');set('remain','Free roam');return}
       const here=s.walker??s,place=placeName(here.x,here.z)
       if(place){set("place",place);set("next","San Lupo");set("remain","Free roam");return}
-      set('place',districtAt(s.walker?.x??s.x,s.walker?.z??s.z));set('next','Porto Sera');set('remain','Free roam')
+      set('place',districtAt(s.walker?.x??s.x,s.walker?.z??s.z));set('next',here.x< -473?'Ponente':'Porto Sera');set('remain','Free roam')
     }
   }
   installStudio(){
@@ -317,10 +341,10 @@ export class Strada {
   phoneInfo(){
     const phone=this.game.avatar?.phone,c=this.career
     if(!phone)return
-    const j=c.active&&c.data.job,job=j&&jobs[j.id],left=j&&j.stage&&job.limit?Math.ceil(j.left):0
+    const run=c.active&&c.data.life.run,j=c.active&&c.data.job,job=j&&jobs[j.id],left=j&&j.stage&&job.limit?Math.ceil(j.left):0
     phone.info={title:document.getElementById('place').textContent,cash:c.active?cash(c.data.cash):null,
-      lines:j?[job.name,venues[c.stop].name,left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' left':'Pays '+cash(job.pay)]:
-        c.active?['Jobs','No active job','Tap to pick one']:['Career','Free drive','Tap to start earning']}
+      lines:run?[runs[run.id][0],currentPin(c.data.life).name,'Pays '+cash(runs[run.id][2])]:j?[job.name,venues[c.stop].name,left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' left':'Pays '+cash(job.pay)]:
+        c.active?['Apps','No active job','Tap to open']:['Apps','Free drive','Tap to open']}
   }
   setPaint(){
     this.applyDesign()
@@ -397,6 +421,7 @@ export class Strada {
       }
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
       if(!blob)throw new Error('Empty image')
+      snapshot(canvas,this.career.storage)
       const a=document.createElement('a')
       a.href=URL.createObjectURL(blob)
       a.download='Velora - '+name+' - '+Date.now()+'.png'
@@ -434,6 +459,7 @@ export class Strada {
       if(this.career.active)this.menu.show('career')
       else s.recover()
     }
+    if(name==='walk'&&s.walker?.ride){useStreet(this);return}
     if(name==='walk'&&s.city&&!s.walker?.transfer){
       s.doorMount=this.game.car?.data?.door
       if(toggleWalk(s)){
@@ -442,9 +468,14 @@ export class Strada {
         this.game.force=true
       }else this.hud.toast(walkBlock(s),1.4)
     }
-    if(name==='phone'&&s.walker&&!s.walker.transfer){
-      s.walker.phone=!s.walker.phone
-      this.audio.cue('tap');this.game.force=true
+    if(name==='phone'){
+      const w=s.walker
+      // On his feet he takes it out; at the wheel the apps open directly.
+      if(w&&!w.ride&&!w.swim&&this.game.avatar){
+        if(w.transfer||w.climb||w.lift)return
+        w.phone=!w.phone;w.crouch=false
+        this.audio.cue('tap');this.game.force=true
+      }else if(s.openRoad&&!w?.transfer){this.menu.mobile=-1;this.menu.show('phone')}
       return
     }
     if(s.walker&&['pilot','upshift','downshift','camera'].includes(name))return
@@ -483,7 +514,7 @@ export class Strada {
       this.drift.reset()
       this.zoneAt=performance.now()
       hud.current=-1 // repaint the road labels after a zone
-      hud.toast(data==='city'?'Welcome to Porto Sera':data==='pad'?'Drift pad   /   Space to kick the rear out':data==='neon'?'Kabukichō-9   /   T to walk':'Passo Sera',2.4)
+      hud.toast(data==='city'?(s.z>500?'Passo Alto · Western pass':'Welcome to Porto Sera'):data==='pad'?'Drift pad   /   Space to kick the rear out':data==='neon'?'Kabukichō-9   /   T to walk':'Passo Sera',2.4)
       // No forced redraw: driving across a zone edge must not rebuild every cache at once.
       return
     }
@@ -558,9 +589,18 @@ export class Strada {
     const seconds=this.last?(now-this.last)*.001:0
     this.last=now
     const input=this.input.read()
+    if(s.panel&&(input.throttle||Math.abs(s.vel)>.6))s.panel=0
+    if(s.openDoor&&(s.walker||input.throttle||input.brake||Math.abs(s.vel)>.5))s.openDoor=false
+    if(this.career.active){
+      const a=this.career.data.life
+      const mode=a.live?forecast(a.clock):this.prefs.weather
+      if(s.weather!==mode){
+        s.weather=g.rig.weather=mode;climate(s,mode,s.d);g.force=true
+      }
+    }
     if(s.pair)this.duo.tickGate()
     if(g.look.update(input,seconds,!!this.menu.page,this.reducedMotion.matches))this.invalidate()
-    const parked=!s.walker&&!s.pair&&!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&
+    const parked=!s.walker&&!s.pair&&!s.panel&&!s.signal&&!g.car?.inspection?.angle&&!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&
       !input.brake&&!input.hand&&!input.throttle&&!input.turn
     const still=!!this.menu.page||parked||this.duo.locked
     if(this.still!==still){
@@ -582,8 +622,11 @@ export class Strada {
         if(s.wrecked&&s.wreckTime>wreckDuration)s.recover()
       }
       const traffic=g.cityMap?.traffic
+      if(g.cityMap?.services&&g.nearCity!==false)updateFleet(g.cityMap.services,s,clamp(seconds,0,.1))
       if(traffic&&g.nearCity!==false){
         // One clock for the signals drawn by the renderer and the traffic.
+        const hour=((g.dayP??.25)*24+6)%24
+        traffic.rush=!!s.city&&(hour>=7&&hour<9||hour>=16&&hour<19)
         traffic.update(clamp(seconds,0,.1),now/1000,s.city?s:null)
         if(s.frame?.name==='city'&&!s.walker)traffic.rules(s,now/1000,m=>{
           if(m==='Red light')this.career.report(1)
@@ -592,8 +635,8 @@ export class Strada {
       }
       if(g.nearPad!==false)g.drifters?.update(clamp(seconds,0,.1))
       if(s.drift)this.drift.update(s,clamp(seconds,0,.1))
-      this.career.step(s,clamp(seconds,0,.1),m=>this.hud.toast(m,2.5),i=>guide(this,i))
-      if(!this.career.active)this.journey.checkpoint(s)
+      this.career.step(s,clamp(seconds,0,.1),m=>this.hud.toast(m,2.5),i=>guide(this,i),p=>this.hud.setWaypoint(p))
+      if(!this.career.active&&!s.pair)this.journey.checkpoint(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)
       const active=!!s.pair||!!s.city||s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started
@@ -618,6 +661,19 @@ export class Strada {
       }
     }
     careerDisplay(this)
+    this.quick.hidden=!!s.pair||!s.openRoad||!!s.walker?.transfer
+    if(!this.quick.hidden){
+      const w=s.walker
+      this.quick.classList.toggle('walking',!!w)
+      const action=streetAction(s),button=this.quick.children[3]
+      button.hidden=!action||!!w?.phone
+      if(action&&button.textContent!==action.name)button.textContent=action.name
+      this.quick.children[1].hidden=!!(w?.ride||w?.phone)
+      const mode=w?.swim?'Dive':'Jump'
+      if(this.quick.children[1].textContent!==mode)this.quick.children[1].textContent=mode
+      this.quick.children[2].hidden=!!(w?.swim||w?.ride||w?.phone)
+      this.quick.children[2].classList.toggle('chosen',!!w?.crouch)
+    }
     if(s.walker?.transfer||canvas.style.opacity){
       canvas.style.opacity=s.walker?.fade&&!this.menu.page?String(1-s.walker.fade):''
     }

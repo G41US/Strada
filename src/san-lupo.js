@@ -1,3 +1,4 @@
+import {onRidge,ridgeY} from './ridge.js'
 // City coordinates, metres. The second northbound avenue lines up with
 // the harbour below the basilica in art/promontorio.py. u runs along the
 // quay, v runs inland. North in the town is turned 16.26° west.
@@ -28,6 +29,7 @@ export function steps(v){
   return quay+(terrace-quay)*(Math.floor(d/12)+min(1,(d%12)/10.5))/11
 }
 export function height(x,z){
+  if(onRidge(x,z))return ridgeY(z)
   if(z>=gate||x>0)return 0
   if(z>eastLand.z-3&&abs(x-eastX(z))<9||z>shore&&abs(x-approach)<9)return deck(z)
   const {v}=local(x,z)

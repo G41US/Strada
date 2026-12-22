@@ -102,6 +102,7 @@ void main(){
 const fragmentShader=/*glsl*/`
 ${liveryShader}
 uniform vec3 paintRGB,tunnelHue;
+uniform vec2 roadWear;
 uniform float odometer,damp,rain;
 uniform sampler2D beads;
 uniform samplerCube probe;
@@ -414,13 +415,20 @@ void main(){
     float tag=surfaceTag;
   #endif
   if(lampPower>.5&&(m==9 || (m==8 && brake>.1))) tag+=.116;
+  if(roadWear.x>0.&&m==0){
+    float grime=roadWear.x*(1.-smoothstep(.16,.92,vLocal.y+.056*sin(vLocal.z*21.)));
+    color=mix(color,vec3(.21,.15,.091),.69*grime);
+  }
+  if(roadWear.y>0.&&abs(vLocal.x)>.48&&abs(vLocal.z)>1.48&&(m==8||m==9||m==10||m==11||m==13)){
+    if(roadWear.y>2.5||(roadWear.y<1.5)==(vLocal.x<0.))color=vec3(2.3,.64,.013);
+  }
   gl_FragColor=vec4(aerial(color,P),tag);
 }`
 export class Motor extends T.Group{
   constructor(data,common,lib,tint,sharedLayout){
     super()
     this.data=data
-    const uniforms=this.params={...common,paintRGB:{value:paint(tint)},brake:{value:0},lamps:{value:0},lampPower:{value:1},reverse:{value:0},interiorShade:{value:1}}
+    const uniforms=this.params={...common,roadWear:{value:new T.Vector2()},paintRGB:{value:paint(tint)},brake:{value:0},lamps:{value:0},lampPower:{value:1},reverse:{value:0},interiorShade:{value:1}}
     uniforms.coachFinish={value:new T.Vector4(0,0,0,data.id)}
     if(data.lite)uniforms.mirrorLamps={value:new T.Vector4(1,1,1,1)}
     if(!data.lite){

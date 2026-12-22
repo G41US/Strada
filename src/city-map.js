@@ -1,3 +1,5 @@
+import {ridgeContact,ridgeY,onRidge} from './ridge.js'
+import {ponenteContact} from './ponente.js'
 import {roomContacts,nearRoom,venues} from './venues.js'
 import {roadGrade,roadHeading} from "./san-lupo.js"
 import {eastGate,approach,harbourContacts,placeName} from './san-lupo.js'
@@ -134,15 +136,15 @@ export function buildCity(seed=77){
   const city={blocks,buildings,trees,lamps,parked:parked.filter(p=>!repairs.reserved(p)),signals,
     drains:drains.filter(p=>!repairs.reserved(p)),posts,repairs}
   // The interface every free-roam zone offers to city-drive.js.
-  city.collide=(x,z,r,out)=>collide(city,x,z,r,out)
+  city.collide=(x,z,r,out,deck)=>collide(city,x,z,r,out,deck)
   // The expressway tunnel to Kabukichō-9, at the north end of the eastern avenue.
   city.tunnel={x:line(BLOCKS),wall:-HALF,f:1}
   // Back out through the gate onto the coast road, 1.5 m short of where
   // the road hands over to the city, so the car is not sent straight back.
-  city.exit=(x,z)=>z>HALF-.9&&Math.abs(x-line(BLOCKS))<ROAD/2+1
+  city.exit=(x,z)=>z<500&&z>HALF-.9&&Math.abs(x-line(BLOCKS))<ROAD/2+1
   city.onWalk=(x,z)=>onWalk(city,x,z)
   city.kerbHeight=kerbHeight
-  city.roadGrade=roadGrade
+  city.roadGrade=(x,z)=>onRidge(x,z)?(ridgeY(z-1)-ridgeY(z+1))*.5:roadGrade(x,z)
   city.roadHeading=(x,z)=>x>0?0:roadHeading(x,z)
   city.near=(x,z)=>nearParked(city,x,z)
   return city
@@ -225,6 +227,8 @@ export function kerbHeight(x,z,radius){
 }
 export const onWalk=(city,x,z)=>!!blockAt(city,x,z)
 export function districtAt(x,z){
+  if(onRidge(x,z))return 'Passo Alto'
+  if(x< -473&&z>=-473)return 'Ponente'
   if(z< -HALF)return placeName(x,z)
   const r=Math.max(Math.abs(x),Math.abs(z))
   if(r<170)return districts[0]
@@ -236,10 +240,14 @@ export function districtAt(x,z){
 
 // Circle against every solid within reach: buildings, parked cars and the
 // harbour wall around the grid. Returns the deepest contact or null.
-export function collide(city,x,z,r,out={}){
+export function collide(city,x,z,r,out={},deck=false){
   let best=0
   let ref=null
   const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;out.x=px;out.z=pz;out.nx=nx;out.nz=nz;out.depth=depth;out.ref=ref}}
+  if(onRidge(x,z)){
+    ridgeContact(x,z,r,test)
+    return best>0?out:null
+  }
   roomContacts('city',x,z,r,test)
   for(const door of city.locked??[]){
     // Homes have glass walls and side openings, so a locked one is solid all round.
@@ -251,7 +259,7 @@ export function collide(city,x,z,r,out={}){
       test(x,door.z,0,1,r+.2+door.z-z)
   }
   const edge=HALF-1
-  if(z>=-edge&&x<-edge+r)test(-edge,z,1,0,-edge+r-x)
+  if(z>=-edge)ponenteContact(x,z,r,test,deck)
   if(z>=-edge&&x>edge-r)test(edge,z,-1,0,x-edge+r)
   if(z<-edge+1+r){
     const tunnel=boreContact(city.tunnel,x,z,r,test)
@@ -282,6 +290,11 @@ export function collide(city,x,z,r,out={}){
       const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz)
       if(d<r+p.r&&d>1e-4)test(p.x+dx/d*p.r,p.z+dz/d*p.r,dx/d,dz/d,r+p.r-d)
     }
+  }
+  for(const p of city.services??[])for(const o of p.probes){
+    const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o
+    const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
+    if(d<r+p.radius&&d>.0001)test(px+dx/d, pz+dz/d,dx/d,dz/d,r+p.radius-d)
   }
   // Parked cars near the player, then the moving traffic.
   for(const list of [city.parkedNear??[],city.movers??[],city.units??[]])for(const p of list){
