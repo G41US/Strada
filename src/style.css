@@ -466,3 +466,14 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
 .careerBalance b{color:var(--gold);font-size:1.45em}
 .career .stack .detail{margin:.75em 0;line-height:1.5;flex-shrink:0}
 .career .row{flex-shrink:0}
+#quick{position:absolute;left:var(--edge);top:calc(env(safe-area-inset-top,0px) + 7em);pointer-events:auto}
+#quick button{font:600 12px system-ui;background:#13222def;color:#f4f7fc;border:1px solid #ffffff52;border-radius:22px;padding:9px 13px;margin-right:5px}
+#quick:not(.walking) button:not(:first-child){display:none}
+#quick button.chosen{color:#ffc675}
+.phoneGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 4px}
+.phoneGrid .row{padding:8px 0;gap:6px;flex-direction:column;justify-content:center;background:#284053b8;border-radius:13px;font-size:clamp(11px,1.6vw,18px);min-height:58px}
+.phoneGrid .row svg{color:#85dace;width:1.65em;height:1.65em}
+.phoneGrid .row:nth-child(3n)>svg{color:#ffd07e}
+.phoneGrid .row.selected{background:#3e637c}
+.albumPhoto{width:100%;height:auto;border-radius:10px;margin:6px 0}
+@media(max-height:500px){#quick{left:34%;top:calc(env(safe-area-inset-top,0px) + 4.7em)}.phoneGrid .row{min-height:48px}}

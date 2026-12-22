@@ -78,7 +78,7 @@ export class PadWorld{
       }
     }
     const x0=-W+b,x1=E-b,z0=-L+b,z1=L-b
-    run(x0,z1,x1,z1);run(x0,z0,x0,z1);run(x1,-L+PAD_D-.4,x1,z1);run(x0,z0,x1,z0,x=>x>-GAP)
+    run(x0,z1,x1,z1);run(x0,z0,x0,-10);run(x0,10,x0,z1);run(x1,-L+PAD_D-.4,x1,z1);run(x0,z0,x1,z0,x=>x>-GAP)
     // The exit lane's left barrier runs on to the start line; the east one already does.
     run(-GAP,z0,-GAP,-L+PAD_D-.4)
     // Quay walls down to the lake on three sides; a wall against the hill.

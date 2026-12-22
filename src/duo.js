@@ -1,3 +1,4 @@
+import {convoyFrame,receiveConvoy} from './convoy.js'
 import {PrivateLink,arrival,normalizeCode,roomText,validTicket} from './private-link.js'
 import {RoadPair,readFrame} from './road-pair.js'
 import {scanCode} from './invite-qr.js'
@@ -101,8 +102,10 @@ export class Duo{
     const app=this.app,p=app.prefs
     const identity=op==='resume'?this.resume:join?{code:this.code,seat:1}:{}
     const l=this.link=new PrivateLink(identity,{
-      frame:clock=>app.state.pair?.frame(app.state,p,clock,!!app.menu.page||document.hidden),
-      receive:(data,clock)=>app.state.pair?.receive(data,clock),
+      convoyFrame:clock=>convoyFrame(app.state,app.game.car,clock),
+      convoyReceive:(data,clock)=>receiveConvoy(app.state,data,clock),
+      frame:clock=>app.state.pair?.convoy?undefined:app.state.pair?.frame(app.state,p,clock,!!app.menu.page||document.hidden),
+      receive:(data,clock)=>!app.state.pair?.convoy&&app.state.pair?.receive(data,clock),
       changed:()=>this.refresh(),
       start:row=>this.enter(row),
       end:error=>this.ended(error)
@@ -127,7 +130,7 @@ export class Duo{
   }
   checkpoint(){
     const {state,prefs}=this.app,l=this.link
-    if(!state.pair||!l?.running||!l.start)return
+    if(state.pair?.convoy||!state.pair||!l?.running||!l.start)return
     // On the direct route the server copy can lag a few seconds. This is
     // only a position hint for this tab, never an alternative to admission.
     const parked=state.pair.frame(state,prefs,l.clock,true)
@@ -176,6 +179,12 @@ export class Duo{
   status(){
     const a=this.app,s=a.state,l=this.link
     if(!s.pair||!l)return ''
+    if(s.pair.convoy){
+      const f=s.pair.friend,p=a.game.car.position
+      return performance.now()-f.seen>2400?'Convoy · Reconnecting':'Convoy · '+Math.round(Math.hypot(p.x-f.x,p.z-f.z))+' m'
+    }
+    if(s.pair.friend&&performance.now()-s.pair.friend.seen<2000)return 'Convoy invited · Pause to join'
+    if(s.pair.requested)return 'Convoy · Waiting for driver'
     const t=s.pair.peer
     const d=Math.round((t.d-s.d)*(a.prefs.imperial?3.28084:1))
     const gap=Math.abs(d)
@@ -241,6 +250,12 @@ export class Duo{
     if(name==='leave'){this.disconnect();return}
     if(name==='cancel'){this.disconnect();a.menu.back();return}
     if(this.busy)return
+    if(name==='convoy'){
+      const s=a.state
+      if(!s.pair||s.pair.convoy||!l?.fast||!s.cityZone)return
+      s.pair.requested=!s.pair.requested
+      a.menu.close();return
+    }
     if(name==='regroup'){this.regroup();return}
     if(name!=='forget')this.confirmForget=false
     if(name==='create'||name==='replace'){await this.connect('create',name==='replace');return}

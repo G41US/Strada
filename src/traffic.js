@@ -267,6 +267,7 @@ export function updateTraffic(s,dt){
   if(s.competing)return stepRace(s,dt)
   const near=s.nearby
   near.length=0
+  if(s.pair?.convoy)return
   if(s.pair){
     const t=s.pair.peer
     s.pair.step(s,dt)

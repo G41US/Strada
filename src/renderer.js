@@ -1,3 +1,11 @@
+import {inspectPanel} from './access-panels.js'
+import {fleet} from './transit.js'
+import {displayFleet,transport} from './transit-art.js'
+import {ridgeWorld} from './ridge-art.js'
+import {onRidge} from './ridge.js'
+const outfits=[[0,0,0],[1.9,.58,.64],[.44,1.15,1.88],[2.6,2.22,1.55]]
+import {island} from './ponente-art.js'
+import {drawWest} from './ponente.js'
 import {showPatrol} from './patrol.js'
 import {addVenues} from './venue-art.js'
 import {roomCamera} from './venues.js'
@@ -16,7 +24,7 @@ import {PhotoLens} from './lens.js'
 import {orbitCamera,orbitCity} from './orbit.js'
 import {impactView} from './incident.js'
 import {BarrierMeshes} from './rail-repair.js'
-import {LightRig,makeSky,common,surfaceFiles,fetchMaps,snapShadow} from './light.js'
+import {LightRig,makeSky,common,vehicleShadow,surfaceFiles,fetchMaps,snapShadow} from './light.js'
 import {loadCockpit} from './cockpit.js'
 import {habitatData,Nature} from './nature.js'
 import {loadCrinale} from './crinale.js'
@@ -67,7 +75,7 @@ import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
 import {buildCity,HALF,CURB} from './city-map.js'
 import {citySun,CityLightTravel} from './city-light.js'
-import {CityWorld} from './city-world.js'
+import {CityWorld,plain} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
 import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame} from './city-link.js'
 import {padFrame,padMap,Drifters} from './drift-pad.js'
@@ -238,6 +246,24 @@ export class Renderer {
     this.cityMap.harbour=true
     const city=this.city=new CityWorld(this.u,cityFleet,BASE)
     placeCity(city.root)
+    const land=city.material(vehicleShadow+`void main(){
+      vec3 n=normalize(N);
+      if(dot(n,cameraPosition-P)<0.)n=-n;
+      float grain=texture2D(groves,P.xz*.37+P.y*.1).g;
+      vec3 c=lit(vTone.rgb*(.84+.32*grain),n,P,.15)*playerShadow(P);
+      gl_FragColor=vec4(aerial(c,P),1.);
+    }`)
+    land.side=T.DoubleSide
+    city.root.add(island(land))
+    this.cityMap.services=fleet()
+    const fleetMaterial=city.material(plain)
+    this.services=this.cityMap.services.map(v=>transport(v.kind,fleetMaterial))
+    city.root.add(...this.services.map(m=>m.root))
+    this.assistance=transport('Recovery',fleetMaterial)
+    city.root.add(this.assistance.root)
+    this.ridge=ridgeWorld(land)
+    placeCity(this.ridge)
+    this.scene.add(this.ridge)
     city.root.add(viaduct(bridges.root,BASE),viaduct(bridges.root,BASE,true),directionSigns())
     await city.load(this.cityMap,images,this.r,this.handheld,terrainAbove)
     // Same lamp stations as the historic span in art/bridges.py.
@@ -257,9 +283,10 @@ export class Renderer {
     this.cityMap.traffic=new CityTraffic(this.handheld?26:48)
     this.cityMap.movers=this.cityMap.traffic.cars
     this.cityZone={map:this.cityMap,frame:cityFrame}
-    this.cityMap.plan={bounds:[-570,HALF+2,-1210,HALF+80],draw:g=>{
+    this.cityMap.plan={bounds:[-1620,HALF+2,-1210,HALF+80],draw:g=>{
       g.fillStyle='#5d6266';g.fillRect(-HALF,-HALF,2*HALF,2*HALF)
       drawHarbour(g)
+      drawWest(g)
       const fill={park:'#3f6b3a',plaza:'#9a8f7c',tower:'#262b30',mid:'#30353a'}
       for(const b of this.cityMap.blocks){g.fillStyle=fill[b.kind]??'#383d42';g.fillRect(b.x0,b.z0,b.x1-b.x0,b.z1-b.z0)}
       // The coast road out through the gate, and the tunnel to Kabukichō-9.
@@ -309,7 +336,7 @@ export class Renderer {
   // The original terrain, rocks, plants and road stop at Porto Sera's
   // footprint: each of their shaders discards fragments inside it.
   clipCity(){
-    const keep=new Set([this.city.root,this.city.streetMesh,this.pad.root,this.pad.asphalt,this.pad.cut,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
+    const keep=new Set([this.ridge,this.city.root,this.city.streetMesh,this.pad.root,this.pad.asphalt,this.pad.cut,this.cockpit.root,this.sky,this.crashes.root,this.stella.root,this.precipitation.mesh,this.leaves.mesh].filter(Boolean))
     // Two rectangles: Porto Sera (with its terraces) and the drift pad.
     const clip={clipA:{value:new T.Vector4(...cityFrame.clip)},boundsA:{value:new T.Vector4(...cityFrame.bounds)},
       clipB:{value:new T.Vector4(...padFrame.clip)},boundsB:{value:new T.Vector4(...padFrame.bounds)},
@@ -500,7 +527,7 @@ export class Renderer {
       const roadY=w?roadPoint(f.edge,l,-.00117*l*l+.009).y:0
       this.car.position.set(x,mix(f.base+s.y+.009,roadY,w),z)
       this.car.rotation.set(w&&Math.atan(grade(f.edge))*w,-a,w&&Math.atan(bank(f.edge))*w,'YXZ')
-      if(f===cityFrame&&s.z< -471){
+      if(f===cityFrame&&(s.z< -471||onRidge(s.x,s.z))){
         const dx=Math.sin(s.yaw),dz=-Math.cos(s.yaw),h=height(s.x,s.z)
         const slope=(x,z)=>Math.atan((height(s.x+x,s.z+z)-height(s.x-x,s.z-z))*.5)
         this.car.position.y+=h
@@ -520,7 +547,12 @@ export class Renderer {
     this.car.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
     setCoat(this.car.params,s)
     this.car.updateAero?.(s)
-    swingDoor(this.car,s.walker?.swing)
+    const flash=s.signal&&Math.sin(s.time*7)>0?s.signal:0
+    this.car.params.roadWear.value.set(s.grime||0,flash)
+    swingDoor(this.car,s.openDoor?1.05:s.walker?.swing)
+    const panelDt=clamp(s.time-(this.panelTime??s.time),0,.1)
+    this.panelTime=s.time
+    inspectPanel(this.car,s.panel,panelDt)
     this.car.updateMatrixWorld()
     const buddy=this.reflector
     buddy.position.copy(this.car.position)
@@ -528,7 +560,9 @@ export class Renderer {
     buddy.params.paintRGB.value.copy(this.car.params.paintRGB.value)
     buddy.params.coachFinish.value.copy(this.car.params.coachFinish.value)
     buddy.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
-    swingDoor(buddy,s.walker?.swing)
+    buddy.params.roadWear.value.set(s.grime||0,flash)
+    swingDoor(buddy,s.openDoor?1.05:s.walker?.swing)
+    inspectPanel(buddy,s.panel,panelDt)
     buddy.updateMatrixWorld()
     const u=this.u
     u.playerPos.value.copy(this.car.position);u.playerDir.value.set(Math.sin(a),0,-Math.cos(a))
@@ -630,15 +664,16 @@ export class Renderer {
       // Third person on foot in the towns: shoulder camera behind the avatar.
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
       const t=this._av??=new T.Vector3()
-      t.set(x,f.base+w.y+(f===cityFrame?height(w.x,w.z):0),z)
-      this.avatar.mesh.visible=true
+      t.set(x,f.base+w.y+(w.lift||0)-(w.swim?(w.dive>0?1.85:1.31):0)+(f===cityFrame?height(w.x,w.z):0),z)
+      this.avatar.mesh.visible=!w.ride
+      this.avatar.jacket?.value.fromArray(outfits[s.jacket||0])
       // Baked model faces +z; the walker's yaw 0 heads along local -z.
-      this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose)
-      const distance=3.2+.44*(w.swing||0)
+      this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.crouch?1:w.lift?.43:w.bend,w.reach,w.pose,w.swim)
+      const distance=w.ride?7:3.2+.44*(w.swing||0)
       const back=roomCamera(f.name,w,distance*Math.cos(w.pitch))
       const up=Math.min(2,back*Math.tan(w.pitch))
       if(back<.68)this.avatar.mesh.visible=false
-      const focus=t.y+1.12-.22*w.bend
+      const focus=f.base+w.y+(f===cityFrame?height(w.x,w.z):0)+(w.swim?.36:1.12)-.22*(w.bend||0)
       cam.position.set(x-Math.sin(yaw)*back,focus+up,z+Math.cos(yaw)*back)
       cam.fov=62;cam.near=.08
       if(back<.68){
@@ -834,6 +869,26 @@ export class Renderer {
     this.avatar=new Avatar(this.u,data,extra)
     this.scene.add(this.avatar.mesh)
   }
+  convoy(s){
+    const f=s.pair?.convoy&&s.pair.friend
+    if(this.friendCar)this.friendCar.visible=false
+    if(!f||performance.now()-f.seen>2400)return
+    const pool=this.friends??=[]
+    if(!pool[f.id]){
+      const car=pool[f.id]=new Motor(this.cityFleet[f.id],this.u,common,6)
+      car.traverse(o=>o.layers.set(5))
+      this.scene.add(car)
+    }
+    const car=this.friendCar=pool[f.id],t=performance.now()
+    const dt=Math.min(.1,(t-(car.userData.at??t))/1000)
+    const k=car.position.distanceTo(f)>25||!dt?1:1-Math.exp(-dt*21)
+    car.position.lerp(f,k)
+    car.rotation.set(f.pitch,f.yaw,f.roll,'YXZ')
+    car.userData.at=t
+    car.userData.spin=(car.userData.spin||0)+dt*f.vel/.33
+    car.pose(car.userData.spin,f.steer,0,0,0,f.brake,this.u.lampsOn.value)
+    car.visible=true
+  }
   dayCycle(s){
     if(s.frame!==cityFrame&&s.frame!==neonFrame){this.dayZone=null;return null}
     const now=performance.now()/1000
@@ -867,6 +922,7 @@ export class Renderer {
     this.barriers.apply(s.rails,this.chunks,this.index)
     this.rig.update(d,time)
     showPatrol(this,s)
+    this.convoy(s)
     const focus=s.walker??s,gate=s.city?.tunnel
     const progress=gate?station(gate,focus.z):0
     const inside=gate&&inBore(gate,focus.x,focus.z)
@@ -906,8 +962,9 @@ export class Renderer {
     const linked=gate&&inBore(gate,focus.x,focus.z,85)
     this.boreRoot.visible=!!gate||!s.frame&&s.d>cityFrame.edge-1500
     if(this.boreRoot.visible&&!this.boreRoot.parent)this.scene.add(this.boreRoot)
-    const nearCity=!!linked||s.frame===cityFrame||!s.frame&&s.d>cityFrame.edge-2500
-    const nearPad=s.frame===padFrame||!s.frame&&s.d<900
+    this.ridge.visible=s.frame===padFrame||s.frame===cityFrame||!s.frame&&(s.d<1200||s.d>cityFrame.edge-2500)
+    const nearCity=!!linked||s.frame===cityFrame&&focus.z<1900||!s.frame&&s.d>cityFrame.edge-2500
+    const nearPad=s.frame===cityFrame&&s.z>22400||s.frame===padFrame||!s.frame&&s.d<900
     const nearNeon=!!linked||s.frame===neonFrame
     if(this.neon&&nearNeon!==this.nearNeon){
       this.nearNeon=nearNeon
@@ -942,6 +999,13 @@ export class Renderer {
     if(this.city){
       flatGround(s.frame?this.car.position.y-.009-s.y:null)
       const p=this.car.position,[x,z]=s.frame===cityFrame?[s.x,s.z]:toLocal(p.x,p.z)
+      this.assistance.root.visible=!!s.responder
+      if(s.responder){
+        const v=s.responder,m=this.assistance
+        m.root.position.set(v.x,v.y,v.z);m.root.rotation.y=-v.yaw
+        for(const w of m.wheels)w.rotation.x=-v.spin
+      }
+      if(nearCity)displayFleet(this.services,this.cityMap.services,s.frame===cityFrame?focus:{x,z})
       if(nearCity)this.city.update(s.frame===cityFrame?focus:{x,z},performance.now()/1000)
       if(s.frame===cityFrame&&!this.cityPeople)this.cityPeople=(this.peopleData??=loadPeople()).then(data=>{
         // Porto Sera's pavements: a lane round each block, 1.3 m in from the kerb.
@@ -949,6 +1013,10 @@ export class Renderer {
         for(const b of this.cityMap.blocks){
           const i=1.3;lane(b.x0+i,b.z0+i,b.x1-i,b.z0+i);lane(b.x1-i,b.z0+i,b.x1-i,b.z1-i);lane(b.x1-i,b.z1-i,b.x0+i,b.z1-i);lane(b.x0+i,b.z1-i,b.x0+i,b.z0+i)
         }
+        for(const z of [-295,-327,293,266]){
+          lane(-878,z,-720,z);lanes.at(-1).y=0
+        }
+        lane(-1300,-335,-900,-335);lanes.at(-1).y=0
         const dark=new T.DataTexture(new Uint8Array(4),1,1);dark.needsUpdate=true
         const extra={neonLight:{value:dark},neonXform:{value:new T.Vector4(0,0,1,0)},neonRect:{value:new T.Vector4(0,0,1,1)},peopleGlow:{value:0},peopleTime:this.peopleTime}
         this.cityCrowd=new Crowd(this.u,data,extra,lanes,this.handheld?90:150)
@@ -957,6 +1025,8 @@ export class Renderer {
       }).catch(e=>console.warn('people',e))
       if(nearCity&&this.cityCrowd){
         const w=s.walker
+        this.cityMap.crowd=this.cityCrowd.agents
+        this.cityCrowd.day=this.dayP
         this.cityCrowd.update(step,clock,w?{x:w.x,z:w.z}:{x,z},140,s.frame===cityFrame?s:null)
       }
       if(nearPad)this.pad.update()

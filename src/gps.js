@@ -1,3 +1,5 @@
+import {ridge} from './ridge.js'
+import {roads} from './ponente.js'
 import {insideVenue} from './venues.js'
 // Each map has its own coordinate system. Only transition between them at
 // the actual gates. Both directions use the same physical connections.
@@ -47,6 +49,8 @@ function network(area){
   if(area==='city'){
     const axes=Array.from({length:BLOCKS+1},(_,i)=>line(i))
     grid(axes,axes,pt)
+    for(const {a,b} of roads)join(a,b)
+    for(let i=1;i<ridge.length;i++)join(ridge[i-1],ridge[i])
     join(coast,pt(line(BLOCKS),line(BLOCKS)))
     join(pt(line(BLOCKS),line(0)),pt(line(BLOCKS),-HALF))
     join(pt(line(BLOCKS),-HALF),portals.city)
@@ -146,12 +150,20 @@ function leg(area,p,to){
   }
   return streetsLeg(area,p,to)
 }
+const passPin=waypoint('city',ridge.at(-1)),westPad=pt(-W,0)
 const coastPin=waypoint('city',coast)
 const tunnelTargets=Object.fromEntries(Object.entries(portals).map(([area,p])=>[area,waypoint(area,p)]))
 export function routeTo(s,target){
   if(!target)return null
   let area=areaOf(s),p=position(s)
   const legs=[]
+  // Use the western pass for island destinations, or when already on it.
+  if(area==='pad'&&target.area==='city'&&(target.x< -610||target.z>500)){
+    legs.push(leg('pad',p,westPad));p=passPin;area='city'
+  }
+  if(area==='city'&&target.area==='pad'&&(p.x< -610||p.z>500)){
+    legs.push(leg('city',p,passPin));area='pad';p=westPad
+  }
   if(nets[area]&&!nets[target.area]){
     if(area==='neon'){
       legs.push(leg(area,p,tunnelTargets.neon))
@@ -219,6 +231,8 @@ export function guidance(s,route,format){
       if(distance(b,c)>1&&Math.abs(turn)>.55)return (turn>0?'Right':'Left')+' · '+format(dist)
     }
   }
+  if(next==='pad')return 'To Drift pad'
+  if(next==='city'&&first.area==='pad')return 'Passo Alto'
   if(next)return next==='road'?(first.area==='pad'?'Pad exit':s.walker?'Return to car':'Coast road'):next==='city'?'To Porto Sera':'To Neon'
   return route.target.name
 }
