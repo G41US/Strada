@@ -105,7 +105,7 @@ export function phonePanel(app,row){
     }else if(page===5){
       body+=row('gps','Open GPS map','pin')
       body+=button('site-'+(sites.length-1),'Marina motor pool','Drive a loan vehicle','car')
-      body+=text('Walk to the bays north of the road. Use the movement stick to drive. Loans stay on Ponente.')
+      body+=text('Walk to the bays north of the road. Use the movement stick to drive. Drive across districts and stop in town or on the pad to get out.')
       if(s.frame?.name==='city'&&!s.walker?.ride)body+=button('returnLoans','Return parked loans','Marina')
       sites.slice(0,-1).forEach((v,i)=>{body+=button('site-'+i,v.name)})
     }

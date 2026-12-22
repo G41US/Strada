@@ -51,6 +51,7 @@ export class CityTraffic{
     return c.dir>0?floor(t)+1:Math.ceil(t)-1
   }
   update(dt,time,player){
+    const focus=player?.walker??player
     const crossing=this.crossing??=[]
     crossing.length=0
     for(const a of player?.city?.crowd??[]){
@@ -59,7 +60,7 @@ export class CityTraffic{
     for(const c of this.cars){
       // Like the mountain road, traffic lives around the driver: a car
       // that falls far behind reappears on a street ahead of them.
-      if(!c.breakdown&&player?.walker?.ride!==c&&player&&player.x>=-HALF&&player.z> -HALF-240&&hypot(c.x-player.x,c.z-player.z)>290&&!c.turn)this.recycle(c,player)
+      if(!c.breakdown&&player?.walker?.ride!==c&&focus&&focus.x>=-HALF&&focus.z> -HALF-240&&hypot(c.x-focus.x,c.z-focus.z)>290&&!c.turn)this.recycle(c,focus)
       if(c.hold>0){c.hold-=dt;c.speed=Math.max(0,c.speed-9*dt);c.brake=1;continue}
       this.step(c,dt,time,player)
     }
@@ -138,7 +139,7 @@ export class CityTraffic{
       const dx=o.x-p[4],dz=o.z-p[5],ahead=next.dir*(next.axis?dx:dz)
       return ahead>=0&&ahead<9&&abs(next.axis?dz:dx)<2.1
     }
-    if(player&&exitOccupied(player))return true
+    if(player&&(exitOccupied(player)||player.walker?.ride?.loan&&exitOccupied(player.walker)))return true
     for(const o of this.cars){
       if(o===c)continue
       if(exitOccupied(o))return true
@@ -201,7 +202,8 @@ export class CityTraffic{
     if(player){
       look(player.x,player.z)
       const w=player.walker
-      if(w&&!w.ride)look(w.x,w.z)
+      if(w&&(!w.ride||w.ride.loan))look(w.x,w.z)
+      for(const v of player.city?.services??[])if(v.loan&&v.area==='city')look(v.x,v.z)
     }
     return best>=1e3?c.vmax:max(0,(best-7.5)*.85)
   }

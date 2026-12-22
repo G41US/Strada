@@ -1,3 +1,4 @@
+import {height} from './san-lupo.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -85,12 +86,28 @@ export function transport(kind,material,loan=false){
   root.layers.set(5);root.traverse(o=>o.layers.set(5))
   return {root,wheels}
 }
-export function displayFleet(models,list,focus){
+export function displayFleet(models,list,focus,s,car,nearCity=true){
   list.forEach((v,i)=>{
     const {root,wheels}=models[i]
-    root.visible=Math.hypot(focus.x-v.x,focus.z-v.z)<470
-    if(!root.visible)return
-    root.position.set(v.x,0,v.z);root.rotation.set(0,-v.yaw,v.lean||0,"YXZ")
+    if(v.loan&&s){
+      const f=s.frame,p=s.walker??s
+      root.visible=s.walker?.ride===v||!!f&&f.name===v.area&&Math.hypot(v.x-p.x,v.z-p.z)<470
+      if(!root.visible)return
+      v.rendered=root
+      if(f){
+        const [x,z]=f.toWorld(v.x,v.z),city=f.name==='city',dx=Math.sin(v.yaw),dz=-Math.cos(v.yaw)
+        const slope=city?Math.atan((height(v.x+dx,v.z+dz)-height(v.x-dx,v.z-dz))*.5):0
+        root.position.set(x,f.base+(city?height(v.x,v.z):0),z)
+        root.rotation.set(slope,-f.heading-v.yaw,v.lean,'YXZ')
+      }else{
+        root.position.copy(car.position)
+        root.rotation.set(car.rotation.x,-v.yaw,car.rotation.z+v.lean,'YXZ')
+      }
+    }else{
+      root.visible=nearCity&&Math.hypot(focus.x-v.x,focus.z-v.z)<470
+      if(!root.visible)return
+      root.position.set(v.x,0,v.z);root.rotation.set(0,-v.yaw,v.lean||0,'YXZ')
+    }
     for(const w of wheels)w.rotation.set(-v.spin,w.position.z<0?-(v.steer||0):0,0,"YXZ")
   })
 }

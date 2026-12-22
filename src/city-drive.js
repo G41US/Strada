@@ -1,3 +1,4 @@
+import {crossLoan} from './loan-travel.js'
 import {ridgeTransfer} from './ridge.js'
 // Free driving on the Porto Sera plane, for the mountain road's Drive
 // state. The road chassis integrates in its own (d,l) frame; with s.flat
@@ -46,7 +47,8 @@ export function walkTick(s,control,dt){
   if(s.time-s.parkedAt>.4){s.city.near?.(s.walker.x,s.walker.z);s.parkedAt=s.time}
   moveWalker(s,control,dt,CURB)
   if(!s.walker)s.parkedAt=-9
-  followBore(s)
+  if(s.walker?.ride?.loan)crossLoan(s)
+  else followBore(s)
 }
 // Sample after the collision solver so a wall cannot push the car away
 // from a kerb while leaving a wheel perched on it for another frame.

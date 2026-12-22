@@ -1,3 +1,4 @@
+import {fleetContact} from './transit.js'
 import {ridgeContact,ridgeY,onRidge} from './ridge.js'
 import {ponenteContact} from './ponente.js'
 import {roomContacts,nearRoom,venues} from './venues.js'
@@ -291,11 +292,7 @@ export function collide(city,x,z,r,out={},deck=false,ignore=null){
       if(d<r+p.r&&d>1e-4)test(p.x+dx/d*p.r,p.z+dz/d*p.r,dx/d,dz/d,r+p.r-d)
     }
   }
-  for(const p of city.services??[])if(p!==ignore)for(const o of p.probes){
-    const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o
-    const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
-    if(d<r+p.radius&&d>.0001)test(px+dx/d, pz+dz/d,dx/d,dz/d,r+p.radius-d)
-  }
+  fleetContact(city.services,'city',x,z,r,test,ignore)
   // Parked cars near the player, then the moving traffic.
   for(const list of [city.parkedNear??[],city.movers??[],city.units??[]])for(const p of list){
     ref=p

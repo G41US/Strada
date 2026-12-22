@@ -31,7 +31,7 @@ export function updateFleet(list,s,dt){
       return forward>0&&forward<10+v.speed*.8&&Math.abs(dx*fz-dz*fx)<2.45
     }
     v.hold=Math.max(0,v.hold-dt)
-    const block=s.frame?.name==='city'&&(ahead(s)||s.walker&&!s.walker.ride&&ahead(s.walker))||list.some(o=>o!==v&&ahead(o))
+    const block=s.frame?.name==='city'&&(ahead(s)||s.walker&&!s.walker.ride&&ahead(s.walker))||list.some(o=>o!==v&&(!o.area||o.area==='city')&&ahead(o))
     const waiting=v.kind==='Shuttle'&&stop
     const max=waiting?Math.min(13,Math.sqrt(7*d)):d<15&&!stop?8:14
     v.speed=block||v.hold?Math.max(0,v.speed-9*dt):Math.min(max,v.speed+2.7*dt)
@@ -57,7 +57,7 @@ const specs=[
 export function loans(){
   const pool=fleet()
   return specs.map(([kind,label,limit,power,base],i)=>({
-    ...pool.find(v=>v.kind===kind),label,limit,power,base,loan:true,
+    ...pool.find(v=>v.kind===kind),label,limit,power,base,loan:true,area:'city',
     x:depot.x+9-6*i,z:-284,yaw:Math.PI,hold:0,steer:0,lean:0
   }))
 }
@@ -74,29 +74,28 @@ export function hitsOwner(s,x,z,r){
   return Math.hypot(dx-fx*u,dz-fz*u)<r+(s.car?.edge??1)
 }
 const hit={}
-export function driveLoan(s,v,input,dt){
+export function motion(v,input,dt){
   const gas=clamp(input.moveZ||0,-1,1),turn=clamp(input.moveX||0,-1,1)
   const bike=v.kind==='Courier',braking=v.speed*gas<0
   const goal=braking?0:gas*(gas<0?5:v.limit)
   v.speed=approach(v.speed,goal,(braking?10:gas?v.power:3.8)*dt)
   v.steer=approach(v.steer,turn*(bike?.52:.65)/(1+.009*v.speed*v.speed),dt*2.3)
   const step=v.speed*dt,rate=v.speed*Math.tan(v.steer)/v.base
-  const yaw=v.yaw+rate*dt,x=v.x+Math.sin(yaw)*step,z=v.z-Math.cos(yaw)*step
-  v.warning=''
+  v.lean=bike?approach(v.lean,-clamp(Math.atan(rate*v.speed/9.81),-.52,.52),dt*2):0
+  v.spin+=step/(bike?.32:.46)
+  return {step,yaw:v.yaw+rate*dt}
+}
+export function driveLoan(s,v,input,dt){
+  const {step,yaw}=motion(v,input,dt)
+  const x=v.x+Math.sin(yaw)*step,z=v.z-Math.cos(yaw)*step
   for(const n of v.probes){
     const a=x+Math.sin(yaw)*n,b=z-Math.cos(yaw)*n
-    // Gradual speed limits on approaches to the rental area exits.
-    const margin=Math.min(-610-a,420-b,(a>-1320&&a< -880)?b+362:Infinity)-v.radius
-    if(margin<24&&((a> -640&&x>v.x)||(b>390&&z>v.z)||(b< -330&&z<v.z))){
-      v.warning='Ponente only · Turn back'
-      v.speed=Math.sign(v.speed)*Math.min(Math.abs(v.speed),Math.sqrt(16*Math.max(0,margin)))
-    }
-    if(margin<0||hitsOwner(s,a,b,v.radius)||s.city.collide(a,b,v.radius,hit,false,v)){
+    const water=s.frame.name==='city'&&a>-1320&&a< -880&&b< -362&&b> -422
+    if(water||hitsOwner(s,a,b,v.radius)||s.city.collide(a,b,v.radius,hit,false,v)){
       v.speed=0;v.lean=0;return
     }
   }
-  v.x=x;v.z=z;v.yaw=yaw;v.spin+=step/(bike?.32:.46)
-  v.lean=bike?approach(v.lean,-clamp(Math.atan(rate*v.speed/9.81),-.52,.52),dt*2):0
+  v.x=x;v.z=z;v.yaw=yaw
 }
 
 // Never move an occupied vehicle or place one on top of another road user.
@@ -105,7 +104,7 @@ export function returnLoans(s){
   let moved=0,blocked=0
   for(const bay of loans()){
     const car=s.city.services?.find(v=>v.loan&&v.kind===bay.kind)
-    if(!car||Math.hypot(car.x-bay.x,car.z-bay.z)<.05)continue
+    if(!car||car.area==='city'&&Math.hypot(car.x-bay.x,car.z-bay.z)<.05)continue
     if((s.walker&&nearLoan(s.walker,bay))||bay.probes.some(n=>
       hitsOwner(s,bay.x,bay.z+n,bay.radius)||s.city.collide(bay.x,bay.z+n,bay.radius,hit,false,car))){
       blocked++;continue
@@ -113,4 +112,19 @@ export function returnLoans(s){
     Object.assign(car,bay,{warning:''});moved++
   }
   return blocked?'Clear the marked bays and retry':moved?'Vehicles returned to Marina':'All vehicles at Marina'
+}
+
+export function fleetContact(list,area,x,z,r,test,ignore){
+  for(const p of list??[]){
+    if(p===ignore||(p.area??'city')!==area)continue
+    if(Math.abs(x-p.x)>r+6||Math.abs(z-p.z)>r+6)continue
+    for(const o of p.probes){
+      const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o
+      const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
+      if(d<r+p.radius){
+        const nx=d?dx/d:1,nz=d?dz/d:0
+        test(px+nx*p.radius,pz+nz*p.radius,nx,nz,r+p.radius-d)
+      }
+    }
+  }
 }

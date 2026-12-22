@@ -85,6 +85,10 @@ class Direct {
     dc.onmessage=({data})=>{
       if(pc!==this.pc||typeof data!=='string'||data.length>1800)return
       if(data==='bye'){this.link.stop('closed');return}
+      if(data.startsWith('cv2')){
+        this.link.hooks.infoReceive?.(data,this.link.clock)
+        return
+      }
       if(data.startsWith('cv1')){
         if(this.link.hooks.convoyReceive?.(data,this.link.clock))this.last=performance.now()
         return
@@ -261,6 +265,11 @@ export class PrivateLink{
         if(!this.peer?.ready)return
         const extra=this.hooks.convoyFrame?.(this.clock)
         if(extra)this.peer.send(extra)
+        if(extra&&this.clock>=(this.nextInfo??0)){
+          const info=this.hooks.infoFrame?.(this.clock)
+          if(info)this.peer.send(info)
+          this.nextInfo=this.clock+240
+        }
         this.peer.send(this.hooks.frame?.(this.clock)||'.')
       },45)
     }

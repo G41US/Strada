@@ -115,11 +115,19 @@ export function pedestrianImpact(car,prev,x,z,dt){
     lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b))
     return lo<=hi
   }
-  if(!sweep(dx*c+dz*s,mx*c+mz*s,-1.09,1.09)||
+  if(!sweep(dx*c+dz*s,mx*c+mz*s,-(car.halfWidth??1.09),car.halfWidth??1.09)||
      !sweep(dx*s-dz*c,mx*s-mz*c,-(car.cfg?.nose??2.1)-.18,(car.cfg?.tail??2.1)+.18))return
   return {t:0,dx:vx/speed,dz:vz/speed,speed:Math.min(speed,22)}
 }
 
+// Test the swept approach lane rather than frightening walkers behind a car.
+export function approaching(car,x,z){
+  if(!car||car.walker||Math.abs(car.vel)<3)return false
+  const dx=x-car.x,dz=z-car.z
+  const ahead=(dx*Math.sin(car.yaw)-dz*Math.cos(car.yaw))*Math.sign(car.vel)
+  return ahead>0&&ahead<Math.min(32,4+Math.abs(car.vel)*1.5)&&
+    Math.abs(dx*Math.cos(car.yaw)+dz*Math.sin(car.yaw))<(car.halfWidth??1.1)+1.25
+}
 export class Crowd{
   constructor(u,data,extra,lanes,count=120){
     this.root=new T.Group();this.root.name='Crowd'
@@ -176,14 +184,24 @@ export class Crowd{
   }
   update(dt,time=0,player=null,reach=0,car=null){
     const {m,q,v,one,up}=this
+    const loan=car?.walker?.ride
+    if(loan?.loan){
+      const end=loan.probes.at(-1)+loan.radius
+      car={x:loan.x,z:loan.z,yaw:loan.yaw,vel:loan.speed,sideVel:0,halfWidth:loan.radius,cfg:{nose:end,tail:end}}
+    }
     for(const a of this.agents){
       // A big town keeps its walkers around the player: one that falls out
       // of reach steps onto a pavement near them instead.
       if(!a.fall&&reach&&player&&a.lane.signal==null&&!this.inReach(a,player,reach))this.move(a,player,reach)
       const L=a.lane
-      const danger=car&&!a.fall&&L.signal==null&&Math.abs(car.vel)>6&&
-        Math.hypot(L.x0+(L.x1-L.x0)*a.t-car.x,L.z0+(L.z1-L.z0)*a.t-car.z)<12
-      if(L.signal==null&&!a.fall){
+      const threat=!a.fall&&approaching(car,L.x0+(L.x1-L.x0)*a.t,L.z0+(L.z1-L.z0)*a.t)
+      a.alert=threat?1.1:Math.max(0,(a.alert||0)-dt)
+      const danger=L.signal==null&&a.alert>0&&!a.fall
+      if(a.chat>0){
+        a.chat=threat||a.fall?0:Math.max(0,a.chat-dt)
+        if(!a.chat){a.rest=null;this.clip(a,false)}
+      }
+      if(L.signal==null&&!a.fall&&!a.chat){
         const resting=this.day!=null&&(this.day+a.phase)%1<.14
         if(!!danger!==!!a.flee||!!resting!==!!a.rest){
           a.cruise??=a.speed||1.26
@@ -192,19 +210,19 @@ export class Crowd{
           this.clip(a,a.idle)
         }
       }
-      if(danger){
+      if(threat&&danger){
         const dot=(car.x-L.x0)*(L.x1-L.x0)+(car.z-L.z0)*(L.z1-L.z0)
         a.dir=dot<a.t*L.length*L.length?1:-1
       }
       if(!a.fall&&L.signal!=null){
         // Zebra walkers: wait at the kerb, cross on the walk man, turn round.
         if(a.wait==null){a.wait=true;a.speed=1.45;this.clip(a,true)}
-        if(a.wait&&walkGo(L.signal,time)&&walkGo(L.signal,time-a.phase*1.5)){a.wait=false;this.clip(a,false)}
+        if(a.wait&&!a.alert&&walkGo(L.signal,time)&&walkGo(L.signal,time-a.phase*1.5)){a.wait=false;this.clip(a,false)}
         if(!a.wait){
-          a.t+=a.dir*a.speed*dt/L.length
+          a.t+=a.dir*(a.alert?3.6:a.speed)*dt/L.length
           if(a.t>=1||a.t<=0){a.t=a.t>=1?1:0;a.dir=-a.dir;a.wait=true;this.clip(a,true)}
         }
-      }else if(!a.fall&&(!a.idle||danger)){
+      }else if(!a.fall&&!a.chat&&(!a.idle||danger)){
         a.t+=a.dir*(danger?3.9:a.speed)*dt/L.length
         if(a.t>1){a.t=1;a.dir=-1}else if(a.t<0){a.t=0;a.dir=1}
       }
@@ -212,10 +230,12 @@ export class Crowd{
       a.x=x;a.z=z
       // Model faces +z; turn to the direction of travel.
       // Waiting walkers face across the street they are about to cross.
-      const yaw=Math.atan2(L.x1-L.x0,L.z1-L.z0)+(a.dir>0?0:Math.PI)+(a.idle?a.phase*6.28:0)
+      const yaw=a.chat&&player?Math.atan2(player.x-x,player.z-z):Math.atan2(L.x1-L.x0,L.z1-L.z0)+(a.dir>0?0:Math.PI)+(a.idle?a.phase*6.28:0)
       // The zebra paths start and finish 60 cm onto the pavement.
       const edge=Math.min(a.t,1-a.t)*L.length
       const y=L.kerb?L.kerb*Math.max(0,Math.min(1,(.8-edge)/.4)):L.y
+      if(a.chat&&!a.chatPose)this.clip(a,true)
+      a.chatPose=!!a.chat
       q.setFromAxisAngle(up,yaw);v.set(x,y,z)
       if(!a.fall&&car){
         a.fall=pedestrianImpact(car,this.previous,x,z,dt)

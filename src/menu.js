@@ -219,7 +219,10 @@ export class Menu {
       if(s.pair){
         const t=s.pair.peer
         body='<nav>'+row('resume','Resume','resume')+
-          (s.pair.convoy?row('gps','Convoy GPS','pin'):(
+          (s.pair.convoy?row('gps','Convoy GPS','pin')+
+            row('duo-follow',s.pair.tracking&&s.pair.tracking===this.app.hud.target?'Stop following':'Follow driver','duo')+
+            row('duo-share','Share my GPS destination','pin',s.pair.share?'On':'Off')+
+            (s.pair.info?.pin?row('duo-meet','Use shared destination','pin'):''):(
             (this.app.duo.link?.fast&&s.cityZone?row('duo-convoy',s.pair.requested?'Cancel free roam request':'Free roam together','duo','Both opt in'):'')+
             (t.active?row('duo-regroup','Regroup','duo'): '')))+
           row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+

@@ -1,3 +1,4 @@
+import {fleetContact} from './transit.js'
 import {roomContacts} from './venues.js'
 // Kabukichō-9 lies beyond the northern expressway in Porto Sera.
 import {ROAD,LANE_WIDTH,PARKING,CURB,laneOffset} from './city-map.js'
@@ -248,7 +249,7 @@ export function neonMap(D){
     }
     return Math.max(0,CURB+Math.sqrt(radius*radius-gap)-radius)
   }
-  map.collide=(x,z,r,out={})=>{
+  map.collide=(x,z,r,out={},deck=false,ignore=null)=>{
     let best=0
     const test=(px,pz,nx,nz,depth,ref=null)=>{if(depth>best){best=depth;Object.assign(out,{x:px,z:pz,nx,nz,depth,ref})}}
     roomContacts('neon',x,z,r,test)
@@ -280,6 +281,7 @@ export function neonMap(D){
       const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o,dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
       if(d<r+1&&d>1e-4)test(px+dx/d,pz+dz/d,dx/d,dz/d,r+1-d,p.vmax?p:null)
     }
+    fleetContact(map.services,'neon',x,z,r,test,ignore)
     return best>0?out:null
   }
   map.onWalk=(x,z)=>walks.some(w=>x>w.x0&&x<w.x1&&z>w.z0&&z<w.z1)||x>alley.x0&&x<alley.x1&&z>alley.z0&&z<alley.z1

@@ -150,7 +150,7 @@ export function zoneCompass(canvas,chart){
       c.strokeStyle='#fff';c.lineWidth=1.1/scale;c.stroke()
     }
     for(const v of s.city.services??[]){
-      if(!v.loan||v===s.walker?.ride)continue
+      if(!v.loan||v.area!==s.frame.name||v===s.walker?.ride)continue
       const [x,z]=s.frame.toWorld(v.x,v.z)
       c.fillStyle='#59e2db'
       c.fillRect(x-2.5/scale,z-2.5/scale,5/scale,5/scale)

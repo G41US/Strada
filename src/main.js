@@ -237,10 +237,10 @@ export class Strada {
       hud.root.classList.toggle('hasPlan',!!s.city?.plan)
       const score=this.driftHud??=Object.assign(document.createElement('div'),{className:'driftScore'})
       if(!score.parentNode)hud.root.querySelector('.nextLeg').after(score)
-      score.hidden=!s.drift
+      score.hidden=!s.drift||!!s.walker
       if(!s.city)return
       const set=(id,v)=>{if(hud.route&&id!=='place')return;const el=$(id);if(el.textContent!==v)el.textContent=v}
-      if(s.drift){
+      if(s.drift&&!s.walker){
         const d=this.drift
         set('place','Lago di Sera');set('next','Drift pad');set('remain','Best '+Math.round(d.best).toLocaleString())
         score.innerHTML='<b>'+Math.round(d.points+d.run).toLocaleString()+'</b>'+(d.run>0?'<span>+'+Math.round(d.run).toLocaleString()+'  x'+d.chain.toFixed(1)+'  '+Math.round(d.angle*57.3)+'°</span>':'<span>Drift to score</span>')
@@ -249,7 +249,7 @@ export class Strada {
       const p=s.walker??s
       if(p.ride?.loan){
         const v=p.ride
-        set('place',v.label);set('next',v.warning||'Ponente · Loan')
+        set('place',v.label);set('next','Motor pool')
         set('remain',(v.speed<0?'R ':'')+Math.round(Math.abs(v.speed)*3.6)+' km/h')
         return
       }
@@ -633,16 +633,16 @@ export class Strada {
         // One clock for the signals drawn by the renderer and the traffic.
         const hour=((g.dayP??.25)*24+6)%24
         traffic.rush=!!s.city&&(hour>=7&&hour<9||hour>=16&&hour<19)
-        traffic.update(clamp(seconds,0,.1),now/1000,s.city?s:null)
-        if(s.frame?.name==='city'&&!s.walker)traffic.rules(s,now/1000,m=>{
+        traffic.update(clamp(seconds,0,.1),now/1000,s.frame?.name==='city'?s:null)
+        if(s.frame?.name==='city'&&(!s.walker||s.walker.ride?.loan))traffic.rules(s.walker?.ride??s,now/1000,m=>{
           if(m==='Red light')this.career.report(1)
           this.hud.toast(m,1.6)
         })
       }
       if(g.nearPad!==false)g.drifters?.update(clamp(seconds,0,.1))
-      if(s.drift)this.drift.update(s,clamp(seconds,0,.1))
+      if(s.drift&&!s.walker)this.drift.update(s,clamp(seconds,0,.1))
       this.career.step(s,clamp(seconds,0,.1),m=>this.hud.toast(m,2.5),i=>guide(this,i),p=>this.hud.setWaypoint(p))
-      if(!this.career.active&&!s.pair)this.journey.checkpoint(s)
+      if(!this.career.active&&!s.pair&&!s.walker?.ride?.loan)this.journey.checkpoint(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)
       const active=!!s.pair||!!s.city||s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started
@@ -667,7 +667,7 @@ export class Strada {
       }
     }
     careerDisplay(this)
-    this.quick.hidden=!!s.pair||!s.openRoad||!!s.walker?.transfer
+    this.quick.hidden=!!s.pair&&!s.pair.convoy||!s.openRoad||!!s.walker?.transfer
     if(!this.quick.hidden){
       const w=s.walker
       this.quick.classList.toggle('walking',!!w)

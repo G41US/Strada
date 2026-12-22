@@ -90,6 +90,9 @@ export class NeonTraffic{
     }
     for(const o of this.cars)if(o!==c)look(o.x,o.z)
     if(player)look(player.x,player.z,2.4)
+    for(const a of player?.crowd??[]){
+      if(a.fall||a.lane?.signal!=null&&!a.wait)look(a.x,a.z,2.4)
+    }
     return best>=1e3?c.vmax:max(0,(best-7)*.85)
   }
 }

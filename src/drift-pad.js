@@ -1,3 +1,4 @@
+import {fleetContact} from './transit.js'
 // The drift pad behind the start line at Lago di Sera: a level asphalt
 // platform over the lake, fenced with concrete barriers, open to the road
 // at its north-east corner. NPC drivers slide a figure of eight and hold
@@ -52,7 +53,7 @@ const BARRIER=1.2
 export function padMap(drifters){
   const x0=-W+BARRIER,x1=E-BARRIER,z0=-L+BARRIER,z1=L-BARRIER
   const map={drifters,movers:drifters}
-  map.collide=(x,z,r,out={})=>{
+  map.collide=(x,z,r,out={},deck=false,ignore=null)=>{
     let best=0
     const test=(px,pz,nx,nz,depth,ref=null)=>{if(depth>best){best=depth;Object.assign(out,{x:px,z:pz,nx,nz,depth,ref})}}
     if(x<x0+r&&Math.abs(z)>10-r)test(x0,z,1,0,x0+r-x)
@@ -67,6 +68,7 @@ export function padMap(drifters){
       const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
       if(d<r+1&&d>1e-4)test(px+dx/d,pz+dz/d,dx/d,dz/d,r+1-d,p)
     }
+    fleetContact(map.services,'pad',x,z,r,test,ignore)
     return best>0?out:null
   }
   map.onWalk=()=>false

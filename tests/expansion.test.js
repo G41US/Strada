@@ -257,16 +257,15 @@ test('Loan vehicles can park, reverse, steer and leave the original car behind',
     assert.equal(s.x,51.5)
   }
 })
-test('Loan brakes at the causeway limit and cannot drive through a parked vehicle',()=>{
+test('Loan crosses the causeway and cannot drive through a parked vehicle',()=>{
   const {s}=session(),v=loans()[0]
   Object.assign(v,{x:-675,z:257.5,yaw:Math.PI/2})
-  for(let i=0;i<1200;i++)driveLoan(s,v,{moveZ:1},1/120)
-  assert.ok(v.x< -610&&v.x> -613)
-  assert.match(v.warning,/Ponente/)
-  for(let i=0;i<300;i++)driveLoan(s,v,{moveZ:-1},1/120)
-  assert.ok(v.x< -617)
+  for(let i=0;i<960;i++)driveLoan(s,v,{moveZ:1},1/120)
+  assert.ok(v.x> -500)
+  for(let i=0;i<600;i++)driveLoan(s,v,{moveZ:-1},1/120)
+  assert.ok(v.speed<0)
   Object.assign(s,{x:-700,z:257.5})
-  for(let i=0;i<3000;i++)driveLoan(s,v,{moveZ:-1},1/120)
+  for(let i=0;i<6600;i++)driveLoan(s,v,{moveZ:-1},1/120)
   assert.ok(v.x> -700&&v.x< -697)
 })
 test('Porto traffic yields to a pedestrian but does not brake for its own passenger',()=>{
@@ -321,4 +320,102 @@ test('Cars yield on a zebra crossing and move again after it clears',()=>{
   actor.wait=true
   traffic.update(.01,1,s)
   assert.equal(traffic.gap(car,s),12)
+})
+
+import {neonFrame,buildDistrict,neonMap} from '../src/neon-district.js'
+import {seam} from '../src/zone-tunnel.js'
+function driving(kind,x,z,yaw,area='city'){
+  const {s,app}=session()
+  s.trafficEnabled=false
+  s.padZone={frame:padFrame,map:padMap([]),drift:true}
+  s.neonZone={frame:neonFrame,map:neonMap(buildDistrict())}
+  const v=loans().find(o=>o.kind===kind)
+  s.city.services=[v]
+  const zone=s[area+'Zone']
+  if(area!=='city')enterZone(s,zone,{x:-50,z:70,yaw:0})
+  Object.assign(v,{x,z,yaw,area,speed:10})
+  s.walker={ride:v,x,z,yaw,view:yaw,pitch:.25,pace:0,y:0,step:0}
+  const run=n=>{for(let i=0;i<n;i++)s.tick({moveZ:1})}
+  return {s,app,v,run}
+}
+test('All four loans change frames both ways at the tunnel, west pad and road gates',()=>{
+  const gate=buildCity().tunnel
+  for(const {kind} of loans()){
+    for(const [x,z,yaw,from,to] of [
+      [gate.x,seam(gate)+2,0,'city','neon'],
+      [ridgeEnd.x-2,ridgeEnd.z,Math.PI/2,'city','pad'],
+      [-1.5,-114,0,'pad','road'],
+      [gate.x,gate.wall*-1-3,Math.PI,'city','road']
+    ]){
+      const {s,v,run}=driving(kind,x,z,yaw,from)
+      const before=s.frame.toWorld(s.x,s.z)
+      run(75)
+      assert.equal(s.frame?.name??'road',to,kind+' '+from+' '+to+' '+v.x+' '+v.z)
+      assert.equal(s.walker.ride,v)
+      assert.equal(v.area,to)
+      v.speed=0
+      for(let i=0;i<410;i++)s.tick({moveZ:-1})
+      assert.equal(s.frame?.name,from,kind+' returning from '+to)
+      const after=s.frame.toWorld(s.x,s.z)
+      assert.ok(Math.hypot(after[0]-before[0],after[1]-before[1])<.001)
+    }
+  }
+})
+
+import {convoyInfo,receiveInfo} from '../src/convoy.js'
+import {Duo} from '../src/duo.js'
+import {approaching} from '../src/people.js'
+import {NeonTraffic} from '../src/neon-traffic.js'
+import {displayFleet} from '../src/transit-art.js'
+test('A second driver can follow across zones or copy an explicitly shared GPS pin',async()=>{
+  const a=session(),b=session(),p=a.s.pair=new RoadPair(0),q=b.s.pair=new RoadPair(1)
+  p.requested=q.requested=true
+  const car={position:{x:20,y:3,z:-200},rotation:{x:0,y:0,z:0}}
+  const send=(from,to,t)=>receiveConvoy(to,convoyFrame(from,car,t),t)
+  assert.ok(send(a.s,b.s,100)&&send(b.s,a.s,100))
+  const pin=sitePin(0)
+  const hidden=convoyInfo(a.s,pin,101)
+  assert.ok(receiveInfo(b.s,hidden,101));assert.equal(q.info.pin,null)
+  assert.ok(!receiveInfo(b.s,hidden,102))
+  assert.ok(!receiveInfo(b.s,'cv2[102,0,0,0,0,500,1,1,0]',102))
+  p.share=true;p.suspended=true
+  a.s.walker={x:-728,z:-257,ride:{loan:true,kind:'Freight'}}
+  assert.ok(receiveInfo(b.s,convoyInfo(a.s,pin,102),102))
+  assert.equal(q.info.kind,'Freight');assert.equal(q.info.paused,1)
+  const duo=new Duo(b.app,true)
+  b.app.hud.setWaypoint=p=>b.app.hud.target=p
+  await duo.act('meet')
+  assert.equal(b.app.hud.target.x,pin.x)
+  await duo.act('follow')
+  assert.equal(b.app.hud.target.name,'Convoy driver')
+  assert.ok(routeTo(b.s,q.tracking).meters>500)
+  a.s.frame=neonFrame;a.s.walker={x:0,z:70}
+  assert.ok(receiveInfo(b.s,convoyInfo(a.s,null,103),103))
+  assert.ok(duo.trackFriend())
+  assert.equal(b.app.hud.target.area,'neon')
+  assert.equal(q.info.pin,null)
+  await duo.act('follow');assert.equal(b.app.hud.target,null)
+})
+test('Pedestrians identify approaching and reversing cars, and Neon drivers wait for crossings',()=>{
+  const car={x:0,z:0,yaw:0,vel:12,vmax:16}
+  assert.ok(approaching(car,0,-14))
+  assert.ok(!approaching(car,4,-10))
+  assert.ok(!approaching(car,0,6))
+  car.vel=-6
+  assert.ok(approaching(car,1,7))
+  const ai=new NeonTraffic(0),p={x:60,z:0,crowd:[{x:0,z:-6,lane:{signal:1},wait:false}]}
+  assert.equal(ai.gap(car,p),0)
+  p.crowd[0].wait=true
+  assert.equal(ai.gap(car,p),16)
+})
+test('Loan meshes use world coordinates and stay accessible when parked in Neon',()=>{
+  const {s,v,app,run}=driving('Freight',0,70,0,'neon')
+  v.speed=0
+  const model=transport(v.kind,undefined,true)
+  displayFleet([model],[v],v,s)
+  const [x,z]=neonFrame.toWorld(v.x,v.z)
+  assert.equal(model.root.position.x,x);assert.equal(model.root.position.z,z)
+  useStreet(app);assert.equal(s.walker.ride,null)
+  assert.equal(streetAction(s).car,v)
+  useStreet(app);run(2);assert.equal(s.walker.ride,v)
 })

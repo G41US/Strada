@@ -1,4 +1,5 @@
-import {convoyFrame,receiveConvoy} from './convoy.js'
+import {waypoint} from './gps.js'
+import {convoyInfo,receiveInfo,convoyFrame,receiveConvoy} from './convoy.js'
 import {PrivateLink,arrival,normalizeCode,roomText,validTicket} from './private-link.js'
 import {RoadPair,readFrame} from './road-pair.js'
 import {scanCode} from './invite-qr.js'
@@ -102,6 +103,8 @@ export class Duo{
     const app=this.app,p=app.prefs
     const identity=op==='resume'?this.resume:join?{code:this.code,seat:1}:{}
     const l=this.link=new PrivateLink(identity,{
+      infoFrame:clock=>convoyInfo(app.state,app.hud.target,clock),
+      infoReceive:(data,clock)=>receiveInfo(app.state,data,clock),
       convoyFrame:clock=>convoyFrame(app.state,app.game.car,clock),
       convoyReceive:(data,clock)=>receiveConvoy(app.state,data,clock),
       frame:clock=>app.state.pair?.convoy?undefined:app.state.pair?.frame(app.state,p,clock,!!app.menu.page||document.hidden),
@@ -156,6 +159,11 @@ export class Duo{
     const a=this.app,s=a.state
     if(!s.pair||!this.link)return
     s.pair.suspended=!!a.menu.page||document.hidden
+    if(s.pair.convoy){
+      const p=s.pair
+      if(p.tracking&&p.tracking!==a.hud.target)p.tracking=null
+      if(p.tracking&&performance.now()>p.nextRoute)this.trackFriend()
+    }
     const delay=this.startDelay
     const awaiting=!s.pair.target&&delay> -1700
     const value=delay>0?delay>3030?'Ready':String(Math.ceil(delay/1000)):awaiting?'Connecting':delay> -850?'Go':''
@@ -176,11 +184,23 @@ export class Duo{
     if(!a.menu.page&&this.wasPaused)s.pair.safe=Math.max(s.pair.safe,.68)
     this.wasPaused=!!a.menu.page
   }
+  trackFriend(){
+    const {state:s,hud}=this.app,p=s.pair,i=p?.info,f=p?.friend
+    if(!p?.convoy||!f)return false
+    p.nextRoute=performance.now()+1100
+    if(performance.now()-f.seen>2400||!i||performance.now()-i.seen>2400)return false
+    const target=waypoint(i.area,i.area==='road'?f:i,250)
+    if(!target)return false
+    p.tracking={...target,name:'Convoy driver'}
+    hud.setWaypoint(p.tracking)
+    return true
+  }
   status(){
     const a=this.app,s=a.state,l=this.link
     if(!s.pair||!l)return ''
     if(s.pair.convoy){
-      const f=s.pair.friend,p=a.game.car.position
+      const f=s.pair.friend,p=s.walker?.ride?.rendered?.position??a.game.car.position
+      if(s.pair.info?.paused&&performance.now()-f.seen<2400)return 'Convoy · Driver paused'
       return performance.now()-f.seen>2400?'Convoy · Reconnecting':'Convoy · '+Math.round(Math.hypot(p.x-f.x,p.z-f.z))+' m'
     }
     if(s.pair.friend&&performance.now()-s.pair.friend.seen<2000)return 'Convoy invited · Pause to join'
@@ -250,6 +270,23 @@ export class Duo{
     if(name==='leave'){this.disconnect();return}
     if(name==='cancel'){this.disconnect();a.menu.back();return}
     if(this.busy)return
+    if(['follow','share','meet'].includes(name)){
+      const p=a.state.pair
+      if(!p?.convoy)return
+      if(name==='share'){
+        p.share=!p.share
+        a.menu.close();a.hud.toast(p.share?'GPS sharing on':'GPS sharing off',2);return
+      }
+      const q=p.info?.pin
+      const pin=q&&performance.now()-p.info.seen<2400?waypoint(q.area,q):null
+      a.menu.close()
+      if(name==='meet'&&pin){p.tracking=null;a.hud.setWaypoint(pin);return}
+      if(name==='follow'){
+        if(p.tracking&&p.tracking===a.hud.target){p.tracking=null;a.hud.setWaypoint(null);return}
+        if(this.trackFriend())return
+      }
+      a.hud.toast('No recent location from the other driver',2);return
+    }
     if(name==='convoy'){
       const s=a.state
       if(!s.pair||s.pair.convoy||!l?.fast||!s.cityZone)return

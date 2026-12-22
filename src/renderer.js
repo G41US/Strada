@@ -257,9 +257,9 @@ export class Renderer {
     land.side=T.DoubleSide
     city.root.add(island(land))
     this.cityMap.services=fleet().concat(loans())
-    const fleetMaterial=city.material(plain)
+    const fleetMaterial=this.fleetMaterial=city.material(plain)
     this.services=this.cityMap.services.map(v=>transport(v.kind,fleetMaterial,v.loan))
-    city.root.add(...this.services.map(m=>m.root))
+    this.services.forEach((m,i)=>(this.cityMap.services[i].loan?this.scene:city.root).add(m.root))
     this.assistance=transport('Recovery',fleetMaterial)
     city.root.add(this.assistance.root)
     this.ridge=ridgeWorld(land)
@@ -305,6 +305,7 @@ export class Renderer {
     this.peopleTime={value:0}
     this.neon=new NeonWorld(this.u,this.neonDistrict,cityFleet,Motor,this.handheld)
     this.neonZone={map:neonMap(this.neonDistrict),frame:neonFrame}
+    this.neonZone.map.services=this.padZone.map.services=this.cityMap.services
     this.neonTraffic=new NeonTraffic(this.handheld?12:18)
     this.neonZone.map.movers=[...this.neonDistrict.parked,...this.neonTraffic.cars]
     const D=this.neonDistrict
@@ -661,7 +662,23 @@ export class Renderer {
     const speed=smooth(2,70,Math.abs(vel))
     const relAspect=clamp(1.57/aspect,1,2.4)
     if(cam.view?.enabled)cam.clearViewOffset()
-    if(onFoot&&!orbit&&this.avatar&&(s.frame===this.neonZone?.frame||s.frame===cityFrame)){
+    if(onFoot&&!orbit&&s.walker.ride?.loan){
+      const w=s.walker,f=s.frame,r=w.ride
+      const yaw=(f?.heading??0)+w.view
+      const [x,z]=f?f.toWorld(w.x,w.z):[w.x,w.z]
+      const y=f?f.base+(f===cityFrame?height(w.x,w.z):0):this.car.position.y
+      const bike=r.kind==='Courier',back=bike?5:r.kind==='Shuttle'?11:8.5
+      const rise=f===cityFrame?height(w.x+Math.sin(w.view)*4,w.z-Math.cos(w.view)*4)-height(w.x,w.z):f?0:4*Math.sin(this.car.rotation.x)
+      cam.position.set(x-Math.sin(yaw)*back,y+(bike?2.5:4.8)-rise*back/4,z+Math.cos(yaw)*back)
+      cam.lookAt(x,y+(bike?1.15:1.65),z)
+      cam.fov=64;cam.near=.08
+      if(bike&&this.avatar){
+        this.avatar.mesh.visible=true
+        this.avatar.jacket?.value.fromArray(outfits[s.jacket||0])
+        this.avatar.pose((this._av??=new T.Vector3()).set(x,y,z),Math.PI-(f?.heading??0)-w.yaw,0,this.peopleTime.value,0,0,null,w)
+        this.avatar.mesh.rotation.x=-Math.atan(rise/4)
+      }
+    }else if(onFoot&&!orbit&&this.avatar&&(s.frame===this.neonZone?.frame||s.frame===cityFrame||s.frame===padFrame)){
       // Third person on foot in the towns: shoulder camera behind the avatar.
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
       const t=this._av??=new T.Vector3()
@@ -752,7 +769,8 @@ export class Renderer {
     this.camPrev.pos.copy(cam.position);this.camPrev.q.copy(cam.quaternion)
     cam.updateProjectionMatrix();cam.updateMatrixWorld()
     this.u.eyePos.value.copy(cam.position)
-    this.car.visible=!!onFoot||!driving&&(!!orbit||glance||this.camIndex<3)
+    this.car.visible=!!onFoot&&!!s.frame||!driving&&(!!orbit||glance||this.camIndex<3)
+    if(onFoot&&!s.frame)this.car.visible=false
     // Keep the driver visible above the beltline of the open-top 458.
     const mount=this.car.data?.door
     if(this.avatar&&!onFoot&&this.car.visible&&mount&&this.car.data.coach.name==='Ferrari'&&
@@ -888,6 +906,20 @@ export class Renderer {
     const f=s.pair?.convoy&&s.pair.friend
     if(this.friendCar)this.friendCar.visible=false
     if(!f||performance.now()-f.seen>2400)return
+    const info=s.pair.info
+    if(info?.kind&&performance.now()-info.seen<2000){
+      const models=this.friendFleet??={}
+      const m=models[info.kind]??=transport(info.kind,this.fleetMaterial)
+      const root=this.friendCar=m.root
+      if(!root.parent)this.scene.add(root)
+      root.visible=true
+      root.position.lerp(f,root.position.distanceTo(f)>15?1:.45)
+      root.rotation.set(f.pitch,f.yaw,f.roll,'YXZ')
+      const t=performance.now(),dt=Math.min(.1,(t-(m.last??t))/1000)
+      m.last=t
+      for(const wheel of m.wheels)wheel.rotation.x-=dt*f.vel/(info.kind==='Courier'?.32:.46)
+      return
+    }
     const pool=this.friends??=[]
     if(!pool[f.id]){
       const car=pool[f.id]=new Motor(this.cityFleet[f.id],this.u,common,6)
@@ -898,7 +930,8 @@ export class Renderer {
     const dt=Math.min(.1,(t-(car.userData.at??t))/1000)
     const k=car.position.distanceTo(f)>25||!dt?1:1-Math.exp(-dt*21)
     car.position.lerp(f,k)
-    car.rotation.set(f.pitch,f.yaw,f.roll,'YXZ')
+    const dy=f.yaw-car.rotation.y
+    car.rotation.set(f.pitch,car.rotation.y+k*Math.atan2(Math.sin(dy),Math.cos(dy)),f.roll,'YXZ')
     car.userData.at=t
     car.userData.spin=(car.userData.spin||0)+dt*f.vel/.33
     car.pose(car.userData.spin,f.steer,0,0,0,f.brake,this.u.lampsOn.value)
@@ -926,7 +959,7 @@ export class Renderer {
     // so terrain and trees load gradually and nothing is built at the exit.
     // Porto Sera's gate sits on a chunk boundary: the city keeps the chunk before it.
     if(this.avatar)this.avatar.mesh.visible=false
-    const d=s.frame===padFrame?clamp(padFrame.toRoad(s.x,s.z,0).d,-240,1):s.frame?(s.frame.edge??s.frame.d)-.5:s.d
+    const d=s.frame===padFrame?clamp(padFrame.toRoad(s.walker?.x??s.x,s.walker?.z??s.z,0).d,-240,1):s.frame?(s.frame.edge??s.frame.d)-.5:s.d
     // Night falls inside the neon district.
     const sky=this.dayCycle(s)
     this.rig.duskOverride=sky?.dusk
@@ -979,7 +1012,7 @@ export class Renderer {
     if(this.boreRoot.visible&&!this.boreRoot.parent)this.scene.add(this.boreRoot)
     this.ridge.visible=s.frame===padFrame||s.frame===cityFrame||!s.frame&&(s.d<1200||s.d>cityFrame.edge-2500)
     const nearCity=!!linked||s.frame===cityFrame&&focus.z<1900||!s.frame&&s.d>cityFrame.edge-2500
-    const nearPad=s.frame===cityFrame&&s.z>22400||s.frame===padFrame||!s.frame&&s.d<900
+    const nearPad=s.frame===cityFrame&&focus.z>22400||s.frame===padFrame||!s.frame&&s.d<900
     const nearNeon=!!linked||s.frame===neonFrame
     if(this.neon&&nearNeon!==this.nearNeon){
       this.nearNeon=nearNeon
@@ -1003,7 +1036,8 @@ export class Renderer {
       // One clock for the lenses, the cars and the walkers.
       this.neon.uniforms.signalTime.value=clock%(44*1000)
       const [nx,nz]=neonFrame.toLocal(...s.frame.toWorld(focus.x,focus.z))
-      this.neonTraffic.update(step,clock%(44*1000),{x:nx,z:nz})
+      this.neonZone.map.crowd=this.crowd?.agents
+      this.neonTraffic.update(step,clock%(44*1000),{x:nx,z:nz,crowd:this.crowd?.agents})
       this.neon.traffic(this.neonTraffic.cars,{x:nx,z:nz})
       this.crowd?.update(step,clock%(44*1000),null,0,s.frame===neonFrame?s:null)
     }
@@ -1020,7 +1054,7 @@ export class Renderer {
         m.root.position.set(v.x,v.y,v.z);m.root.rotation.y=-v.yaw
         for(const w of m.wheels)w.rotation.x=-v.spin
       }
-      if(nearCity)displayFleet(this.services,this.cityMap.services,s.frame===cityFrame?focus:{x,z})
+      displayFleet(this.services,this.cityMap.services,s.frame===cityFrame?focus:{x,z},s,this.car,nearCity)
       if(nearCity)this.city.update(s.frame===cityFrame?focus:{x,z},performance.now()/1000)
       if(s.frame===cityFrame&&!this.cityPeople)this.cityPeople=(this.peopleData??=loadPeople()).then(data=>{
         // Porto Sera's pavements: a lane round each block, 1.3 m in from the kerb.

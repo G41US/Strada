@@ -1,3 +1,4 @@
+import {roadLoan} from './loan-travel.js'
 import {climate} from './climate.js'
 import {stepCoat} from './patina.js'
 import {RailHistory} from './rails.js'
@@ -229,6 +230,11 @@ export class Drive {
       cityTick(this,this.walker?parked:control,dt,TICK)
       if(this.weather!=null)climate(this,this.weather,this.d)
       stepCoat(this,dt)
+      return
+    }
+    if(this.walker?.ride?.loan){
+      roadLoan(this,control,dt)
+      if(this.weather!=null)climate(this,this.weather,this.d)
       return
     }
     this.limit=this.openRoad?GATE+1:LENGTH

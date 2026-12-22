@@ -6,8 +6,16 @@ export const jackets=['White','Burgundy','Ocean','Sand']
 export const boutique={x:-729,z:-303}
 export function streetAction(s){
   const w=s.walker
-  if(!w||w.transfer||s.frame?.name!=='city')return
+  if(!w||w.transfer)return
   if(w.ride)return {name:'Get out',car:w.ride}
+  for(const car of s.cityZone?.map.services??[]){
+    if(car.loan&&car.area===s.frame?.name&&nearLoan(w,car)&&!w.swim&&!w.lift&&!w.climb&&!w.deck)return {name:'Drive '+car.label,car}
+  }
+  if(s.frame?.name==='neon'&&!w.lift&&!w.swim){
+    const actor=s.city.crowd?.find(a=>!a.fall&&!a.alert&&a.lane.signal==null&&Math.hypot(a.x-w.x,a.z-w.z)<2.25)
+    if(actor)return {name:'Talk',actor}
+  }
+  if(s.frame?.name!=='city')return
   if(w.swim||w.lift||w.climb||w.deck)return
   for(const deck of decks){
     const dx=w.x-deck.x,dz=w.z-deck.z
@@ -16,7 +24,7 @@ export function streetAction(s){
   if(Math.hypot(w.x-boutique.x,w.z-boutique.z)<6)return {name:'Clothing'}
   for(const car of s.city.services??[]){
     if(car.loan){
-      if(nearLoan(w,car))return {name:'Drive '+car.label,car}
+      if(car.area==='city'&&nearLoan(w,car))return {name:'Drive '+car.label,car}
       continue
     }
     if(car.kind==='Shuttle'&&car.speed<.2&&Math.hypot(w.x-car.x,w.z-car.z)<5.7)return {name:'Board shuttle',car}
@@ -29,7 +37,7 @@ export function streetAction(s){
   }
   if(target)return {name:target.breakdown?'Help driver':'Ride along',car:target}
   for(const actor of s.city.crowd??[]){
-    if(!actor.fall&&Math.hypot(actor.x-w.x,actor.z-w.z)<2.25)return {name:'Talk',actor}
+    if(!actor.fall&&!actor.alert&&Math.hypot(actor.x-w.x,actor.z-w.z)<2.25)return {name:'Talk',actor}
   }
 }
 export function useStreet(app){
@@ -38,9 +46,11 @@ export function useStreet(app){
   const {car}=action
   if(action.actor){
     const p=action.actor
+    p.chat=3.5
     w.yaw=Math.atan2(p.x-w.x,w.z-p.z);w.gesture=1.45
     const tips=['A shuttle circles the island. Look for it at Marina.','Drive south from the farm for Passo Alto.','Mira needs drivers. Open Dispatch on your phone.','There’s a clothing shop at the east end of Marina.']
-    app.hud.toast(tips[Math.floor(p.phase*tips.length)%tips.length],3.5);return
+    p.line=((p.line??Math.floor(p.phase*tips.length)-1)+1)%tips.length
+    app.hud.toast(tips[p.line],3.5);return
   }
   if(action.deck){
     const d=action.deck,dx=d.w/2-.65,dz=d.d/2-.65
@@ -49,6 +59,7 @@ export function useStreet(app){
   }
   if(!car){app.menu.mobile=10;app.menu.show('phone');return}
   if(w.ride){
+    if(!s.city){app.hud.toast('Exit at the drift pad or in town',2);return}
     if(car.loan&&Math.abs(car.speed)>.45){app.hud.toast('Stop before getting out',1.5);return}
     car.hold=3
     car.speed=0
@@ -67,8 +78,8 @@ export function useStreet(app){
     return
   }
   if(car.loan){
-    app.hud.toast('Ponente only · Push forward to drive, pull back to brake or reverse',4)
-    w.view=car.yaw
+    app.hud.toast('Push forward to drive, pull back to brake or reverse',4)
+    w.home=null;w.view=car.yaw
   }
   w.phone=false;w.ride=car;w.pace=0;w.crouch=false;w.pitch=.29
 }

@@ -24,7 +24,7 @@ function clear(s,a,b){
 }
 export function atDoor(s){
   const w=s.walker
-  if(!w||w.transfer)return false
+  if(!w||w.transfer||w.ride)return false
   const d=door(s)
   if(hypot(w.x-d.x,w.z-d.z)>1.55)return false
   const left=(s.x-w.x)*cos(s.yaw)+(s.z-w.z)*sin(s.yaw)
