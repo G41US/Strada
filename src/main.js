@@ -234,6 +234,7 @@ export class Strada {
       hud.root.classList.toggle('onFoot',!!s.walker)
       hud.root.classList.toggle('transferring',!!s.walker?.transfer)
       $('enterCar').hidden=!atDoor(s)
+      hud.root.classList.toggle('riding',!!(s.walker?.ride||s.walker?.seat))
       if(s.walker?.phone)this.phoneInfo()
       hud.root.classList.toggle('hasPlan',!!s.city?.plan)
       const score=this.driftHud??=Object.assign(document.createElement('div'),{className:'driftScore'})

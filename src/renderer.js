@@ -1,8 +1,9 @@
 import {District} from './studio/district.js'
 import {streetCamera,inside as studioInterior} from './studio/quarter.js'
 import {inspectPanel} from './access-panels.js'
-import {fleet,loans} from './transit.js'
-import {displayFleet,transport} from './transit-art.js'
+import {fleet,loans,tyre} from './transit.js'
+import {displayFleet,transport,turnWheels} from './transit-art.js'
+import {realUniforms} from './real.js'
 import {ridgeWorld} from './ridge-art.js'
 import {onRidge} from './ridge.js'
 const outfits=[[0,0,0],[.62,.13,.2],[.2,.42,.68],[.86,.74,.52]]
@@ -77,7 +78,7 @@ import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
 import {buildCity,HALF,CURB} from './city-map.js'
 import {citySun,CityLightTravel} from './city-light.js'
-import {CityWorld,plain} from './city-world.js'
+import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
 import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame} from './city-link.js'
 import {padFrame,padMap,Drifters} from './drift-pad.js'
@@ -260,10 +261,10 @@ export class Renderer {
     city.root.add(island(land))
     this.district=new District(this.city.root)
     this.cityMap.services=fleet().concat(loans())
-    const fleetMaterial=this.fleetMaterial=city.material(plain)
-    this.services=this.cityMap.services.map(v=>transport(v.kind,fleetMaterial,v.loan))
+    realUniforms(this.u)
+    this.services=this.cityMap.services.map(v=>transport(v.kind,v.loan))
     this.services.forEach((m,i)=>(this.cityMap.services[i].loan?this.scene:city.root).add(m.root))
-    this.assistance=transport('Recovery',fleetMaterial)
+    this.assistance=transport('Recovery')
     city.root.add(this.assistance.root)
     this.ridge=ridgeWorld(land)
     placeCity(this.ridge)
@@ -670,12 +671,12 @@ export class Renderer {
       const yaw=(f?.heading??0)+w.view
       const [x,z]=f?f.toWorld(w.x,w.z):[w.x,w.z]
       const y=f?f.base+(f===cityFrame?height(w.x,w.z):0):this.car.position.y
-      const bike=r.kind==='Courier',back=bike?5:r.kind==='Shuttle'?11:8.5
+      const bike=r.kind==='Courier',back=bike?5:r.kind==='Shuttle'?14:8.5
       const rise=f===cityFrame?height(w.x+Math.sin(w.view)*4,w.z-Math.cos(w.view)*4)-height(w.x,w.z):f?0:4*Math.sin(this.car.rotation.x)
       cam.position.set(x-Math.sin(yaw)*back,y+(bike?2.5:4.8)-rise*back/4,z+Math.cos(yaw)*back)
       cam.lookAt(x,y+(bike?1.15:1.65),z)
       cam.fov=64;cam.near=.08
-      if(bike&&this.avatar){
+      if(this.avatar){
         this.avatar.mesh.visible=true
         this.avatar.jacket?.value.fromArray(outfits[s.jacket||0])
         this.avatar.pose((this._av??=new T.Vector3()).set(x,y,z),Math.PI-(f?.heading??0)-w.yaw,0,this.peopleTime.value,0,0,null,w)
@@ -686,11 +687,11 @@ export class Renderer {
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
       const t=this._av??=new T.Vector3()
       t.set(x,f.base+w.y+(w.lift||0)-(w.swim?(w.dive>0?1.85:1.31):0)+(f===cityFrame?height(w.x,w.z):0),z)
-      this.avatar.mesh.visible=!w.ride||!!(w.ride.loan&&w.ride.kind==="Courier")
+      this.avatar.mesh.visible=!w.ride||!!w.ride.loan
       this.avatar.jacket?.value.fromArray(outfits[s.jacket||0])
       // Baked model faces +z; the walker's yaw 0 heads along local -z.
       this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose,w)
-      const distance=w.ride?(w.ride.kind==='Shuttle'?11:w.ride.kind==='Courier'?5:8):3.2+.44*(w.swing||0)
+      const distance=w.ride?(w.ride.kind==='Shuttle'?14:w.ride.kind==='Courier'?5:8):3.2+.44*(w.swing||0)
       const back=streetCamera(f.name,w,roomCamera(f.name,w,distance*Math.cos(w.pitch)))
       const up=Math.min(w.ride?4:2,back*Math.tan(w.pitch))
       if(back<.68&&!w.phone)this.avatar.mesh.visible=false
@@ -912,7 +913,7 @@ export class Renderer {
     const info=s.pair.info
     if(info?.kind&&performance.now()-info.seen<2000){
       const models=this.friendFleet??={}
-      const m=models[info.kind]??=transport(info.kind,this.fleetMaterial)
+      const m=models[info.kind]??=transport(info.kind,true)
       const root=this.friendCar=m.root
       if(!root.parent)this.scene.add(root)
       root.visible=true
@@ -920,7 +921,8 @@ export class Renderer {
       root.rotation.set(f.pitch,f.yaw,f.roll,'YXZ')
       const t=performance.now(),dt=Math.min(.1,(t-(m.last??t))/1000)
       m.last=t
-      for(const wheel of m.wheels)wheel.rotation.x-=dt*f.vel/(info.kind==='Courier'?.32:.46)
+      m.spin=(m.spin||0)+dt*f.vel/tyre[info.kind]
+      turnWheels(m,m.spin,f.steer)
       return
     }
     const pool=this.friends??=[]
@@ -1056,7 +1058,7 @@ export class Renderer {
       if(s.responder){
         const v=s.responder,m=this.assistance
         m.root.position.set(v.x,v.y,v.z);m.root.rotation.y=-v.yaw
-        for(const w of m.wheels)w.rotation.x=-v.spin
+        turnWheels(m,v.spin)
       }
       displayFleet(this.services,this.cityMap.services,s.frame===cityFrame?focus:{x,z},s,this.car,nearCity)
       if(nearCity)this.district.update(s.frame===cityFrame?focus:{x,z},this.peopleTime.value,this.u.night.value,this.u.rain.value)

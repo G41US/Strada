@@ -1,3 +1,4 @@
+import {loanEngine} from './transit.js'
 import {asset} from './asset.js'
 import {engineBank,motorWorklet,MotorSynth} from './engine.js'
 import {AcousticCues} from './sonic-cues.js'
@@ -371,8 +372,9 @@ export class AudioDirector{
   }
   update(s){
     if(this.asleep||this.pause)return
-    if(this.engine&&this.off!==!!s.engineOff){
-      this.off=!!s.engineOff
+    const loan=s.walker?.ride?.loan&&s.walker.ride,off=!!s.engineOff&&!loan
+    if(this.engine&&this.off!==off){
+      this.off=off
       move(this.engine.gain,this.off?0:.81,this.ac.currentTime,.07)
     }
     const state=this.sonic
@@ -393,6 +395,7 @@ export class AudioDirector{
     }
     const prev=state.d,before=state.time
     const packet=state.sample(s,camera)
+    if(loan)loanEngine(loan,packet)
     if(!this.motorActive||this.ac.state!=='running')return
     this.perspective(camera)
     this.cues.tailSpeed(this.cutaway?impactRate(s):1)

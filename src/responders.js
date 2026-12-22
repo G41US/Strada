@@ -1,6 +1,7 @@
 import {waypoint,routeTo} from './gps.js'
 import {onRidge} from './ridge.js'
 import {height} from './san-lupo.js'
+import {tyre} from './transit.js'
 
 // A service unit enters on a nearby street and follows the same junctions
 // as the GPS. It only charges once the parked vehicle has been reached.
@@ -40,7 +41,7 @@ export function respond(c,s,dt,notice){
     c.data.life.cover=false;c.save();s.recover();notice('Recovery team · Repair complete');return
   }
   const t=Math.min(d,dt*12)
-  if(d>.01){v.x+=(p.x-v.x)*t/d;v.z+=(p.z-v.z)*t/d;v.spin+=t/.39}
+  if(d>.01){v.x+=(p.x-v.x)*t/d;v.z+=(p.z-v.z)*t/d;v.spin+=t/tyre.Recovery}
   v.y=height(v.x,v.z)
   const yaw=Math.atan2(p.x-v.x,v.z-p.z)
   v.yaw+=Math.atan2(Math.sin(yaw-v.yaw),Math.cos(yaw-v.yaw))*Math.min(1,dt*9)

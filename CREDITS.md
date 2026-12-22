@@ -50,3 +50,11 @@ This work is based on "2018 Dodge Challenger SRT Hellcat" (https://sketchfab.com
 - **Aurora Flats**: "Old Residential Building [4k]" (https://sketchfab.com/3d-models/old-residential-building-4k-dd400ed693cf416e940c5b8e3107205e) by Andrej Grave (https://sketchfab.com/andrej.grave) with "Duplex" (https://sketchfab.com/3d-models/duplex-70ab4f4164b54afbad87f174f8b285c1) by SrMonteiro (https://sketchfab.com/crispimrafael) fitted on the ground floor, both CC-BY-4.0.
 
 The lead character is "Nathan Animated 003 - Walking 3D Man" (https://sketchfab.com/3d-models/nathan-animated-003-walking-3d-man-143a2b1ea5eb4385ae90a73657aca3bc) by Renderpeople (https://sketchfab.com/renderpeople), CC-BY-4.0. Re-posed, shoe stripes painted out, texture reduced. His run, crouch, jump, swim and driving poses are adapted from the Universal Animation Library by Quaternius (https://quaternius.com), CC0.
+
+## Real-world models
+
+From Sketchfab, CC-BY-4.0. Resized, simplified and relit for the game; makers' badges removed.
+- Motorcycle: "Honda NXR Bros 2003" by andersonfo, https://sketchfab.com/3d-models/none-2e88ff65e98e4d0c802242bdeccaf28d
+- Box truck: "LCT 3000 '95 - Low poly model" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/none-663a0953c038434a918cb85725c88ffa
+- Tow truck: "Lightbody '90 MD Tow Truck - Low poly model" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/none-5cba208001c64e8ea164f89e4dde91e7
+- Bus: "City Bus - rigged | РоАЗ-5236" by Yo.Ri, https://sketchfab.com/3d-models/none-36646fcf41da498ca24a02f4b6fb1d95

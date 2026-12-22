@@ -174,8 +174,8 @@ test('Board shuttle, ride around Ponente, leave on clear ground and check all fo
   const list=s.city.services=fleet(),bus=list[0]
   for(const v of list){
     const {root,wheels}=transport(v.kind)
-    assert.equal(wheels.length,2)
-    for(const mesh of root.children)assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
+    assert.equal(wheels.length,v.kind==='Courier'?2:4)
+    assert.equal(root.children.length,wheels.length+1)
   }
   const w=s.walker={x:bus.x,z:bus.z+2.5,view:0,yaw:0,y:0,step:0}
   assert.equal(streetAction(s).name,'Board shuttle')
@@ -411,11 +411,19 @@ test('Pedestrians identify approaching and reversing cars, and Neon drivers wait
 test('Loan meshes use world coordinates and stay accessible when parked in Neon',()=>{
   const {s,v,app,run}=driving('Freight',0,70,0,'neon')
   v.speed=0
-  const model=transport(v.kind,undefined,true)
+  const model=transport(v.kind,true)
   displayFleet([model],[v],v,s)
   const [x,z]=neonFrame.toWorld(v.x,v.z)
   assert.equal(model.root.position.x,x);assert.equal(model.root.position.z,z)
   useStreet(app);assert.equal(s.walker.ride,null)
   assert.equal(streetAction(s).car,v)
   useStreet(app);run(2);assert.equal(s.walker.ride,v)
+})
+
+import {loanEngine} from '../src/transit.js'
+test('Loan engines idle, climb through the gears and stay finite',()=>{
+  for(const v of loans()){
+    const at=(speed,gas)=>{const p=new Float32Array(40);loanEngine({...v,speed,gas},p);assert.ok(p.every(Number.isFinite));return p[0]}
+    assert.ok(at(v.limit*.19,1)>at(0,0)*1.5);assert.ok(at(v.limit,1)<6000)
+  }
 })

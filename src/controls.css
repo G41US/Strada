@@ -158,6 +158,7 @@
 
 /* On foot, reserve open screen space for camera drags. */
 #hud.onFoot :is(.touchSteer,.touchDrive,.touchShift,.instruments,.quick .tapCamera),
+#hud.riding [data-hold=run],
 #hud:not(.onFoot) :is(.footMove,.footActions),
 #hud.transferring #touch,#hud.transferring .quick .cityWalk{display:none}
 @media (pointer:coarse){

@@ -76,6 +76,13 @@ export function footAt(side,p,mount){
 }
 const phoneArm=/^(neck|head|(clav|arm|fore|hand|thumb\d|index\d|mid\d|ring\d|pinky\d)R)$/
 
+// Where he sits in each vehicle: hips, then feet and hands beside them.
+export const posts={
+  Courier:{hips:[0,.94,-.24],lean:.37,neck:-.3,foot:[.2,.42,-.04],hand:[.33,1.09,.27]},
+  Freight:{hips:[.54,1.05,1.5],lean:-.05,neck:.08,foot:[.13,.66,2.05,1],hand:[.17,1.5,1.93]},
+  Recovery:{hips:[.38,.72,.42],lean:-.08,neck:.12,foot:[.12,.42,1.05,1],hand:[.15,1.15,.82]},
+  Shuttle:{hips:[.72,1.32,4.75],lean:-.04,neck:.06,foot:[.13,.92,5.25,1],hand:[.19,1.72,5.16]}
+}
 export class Avatar{
   constructor(u,{gltf,map},extra){
     const mesh=this.mesh=new T.Group();mesh.name='Lead';mesh.visible=false
@@ -164,18 +171,19 @@ export class Avatar{
       this.limb('armL','foreL','handL',wrist,new V(.5,-1,-.3))
     }
   }
-  // Contact targets in rider space, matching the saddle, pegs and bars.
-  motorcycle(v){
+  // Hips, feet and hands on fixed points of a vehicle, in his own frame.
+  astride({hips,lean,neck,foot,hand,steer=0}){
     this.sample('drive',0,1)
     this.rig.updateMatrixWorld(true)
-    this.bone.hips.position.copy(this.bone.hips.parent.worldToLocal(new V(0,1.01,-.105)))
+    this.bone.hips.position.copy(this.bone.hips.parent.worldToLocal(new V(...hips)))
     this.rig.updateMatrixWorld(true)
-    for(const name of ['spine1','spine2','spine3'])this.tilt(name,.37)
-    this.tilt('neck',-.68)
+    for(const name of ['spine1','spine2','spine3'])this.tilt(name,lean)
+    this.tilt('neck',neck)
+    const x=hips[0]
     for(const side of ['L','R']){
       const k=side==='L'?1:-1
-      this.limb('thigh'+side,'calf'+side,'foot'+side,new V(k*.25,.39,.06),new V(k*.4,0,1))
-      this.limb('arm'+side,'fore'+side,'hand'+side,new V(k*.32,1.25,.37+k*.1*v.steer),new V(k*.6,-1,-.3))
+      this.limb('thigh'+side,'calf'+side,'foot'+side,new V(x+k*foot[0],foot[1],foot[2]),new V(k*.4,foot[3]??0,1))
+      this.limb('arm'+side,'fore'+side,'hand'+side,new V(x+k*hand[0],hand[1]+(hips[0]?k*.12*steer:0),hand[2]+(hips[0]?0:k*.16*steer)),new V(k*.6,-1,-.3))
     }
   }
   pose(world,yaw,pace,time,bend=0,reach=0,pose=null,{phone,crouch,lift,swim,dive,ride,seat}={}){
@@ -198,7 +206,7 @@ export class Avatar{
     const call=ease(0,1,this.call)
     this.sample('phone',0,call,phoneArm)
     if(this.phone){this.phone.root.visible=call>.12;if(call>.12)this.phone.draw(time)}
-    const bike=ride?.loan&&ride.kind==='Courier'
+    const post=ride?.loan&&posts[ride.kind],bike=ride?.loan&&ride.kind==='Courier'
     if(seat){
       this.sample('drive',0,1)
       this.rig.updateMatrixWorld(true)
@@ -210,7 +218,7 @@ export class Avatar{
         this.limb('arm'+side,'fore'+side,'hand'+side,new V(k*.19,.71,.34),new V(k*.6,-1,-.3))
       }
       this.sample('phone',0,call,phoneArm)
-    }else if(bike)this.motorcycle(ride)
+    }else if(post)this.astride({...post,steer:ride.steer})
     else if(pose||bend+reach>0)this.board(bend,reach,pose)
     this.rig.updateMatrixWorld(true)
     this.phone?.root.matrix.copy(this.bone.phone.matrixWorld)

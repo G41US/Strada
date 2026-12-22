@@ -13,11 +13,13 @@ for(let i=0;i<4;i++){
     if((z===b&&z===next[1])||(x===a&&x===next[0]))points.push([a,b,true])
   }
 }
+// Rolling radius in metres.
+export const tyre={Courier:.32,Freight:.36,Recovery:.36,Shuttle:.57}
 export function fleet(){
   return ['Shuttle','Freight','Courier','Recovery'].map((kind,i)=>{
     const index=[9,21,30,11][i],p=points[index]
     return {kind,x:p[0],z:p[1],index,yaw:0,hold:i===0?12:0,speed:0,spin:0,
-      radius:[1.27,1.2,.42,1.14][i],probes:i===2?[-.52,0,.52]:i===0?[-3,-1,1,3]:[-2,0,2]}
+      radius:[1.3,1.2,.42,1.05][i],probes:[[-4.85,-2.43,0,2.43,4.85],[-1.85,0,1.85],[-.6,0,.6],[-1.8,0,1.8]][i]}
   })
 }
 export function updateFleet(list,s,dt){
@@ -37,7 +39,7 @@ export function updateFleet(list,s,dt){
     v.speed=block||v.hold?Math.max(0,v.speed-9*dt):Math.min(max,v.speed+2.7*dt)
     v.yaw+=Math.atan2(Math.sin(yaw-v.yaw),Math.cos(yaw-v.yaw))*Math.min(1,10*dt)
     const step=Math.min(d,v.speed*dt)
-    v.x+=step*fx;v.z+=step*fz;v.spin+=step/.39
+    v.x+=step*fx;v.z+=step*fz;v.spin+=step/tyre[v.kind]
     if(d-step<.025){
       v.index=next;v.x=x;v.z=z
       if(waiting){v.hold=9;v.speed=0}
@@ -49,10 +51,10 @@ export function updateFleet(list,s,dt){
 // The scheduled fleet keeps its own route and never gets commandeered.
 export const depot={name:'Marina motor pool',x:-732,z:-257.5}
 const specs=[
-  ['Courier','Motorcycle',34,6.4,1.6],
-  ['Freight','Box truck',24,3.2,3.78],
-  ['Recovery','Tow truck',23,3.6,3.78],
-  ['Shuttle','Bus',20,2.5,5.07]
+  ['Courier','Motorcycle',34,6.4,1.34],
+  ['Freight','Box truck',24,3.2,3.35],
+  ['Recovery','Tow truck',23,3.6,3.16],
+  ['Shuttle','Bus',20,2.5,6.63]
 ]
 export function loans(){
   const pool=fleet()
@@ -73,16 +75,25 @@ export function hitsOwner(s,x,z,r){
   const u=clamp(dx*fx+dz*fz,-1.4,1.4)
   return Math.hypot(dx-fx*u,dz-fz*u)<r+(s.car?.edge??1)
 }
+// Engine note for a loan vehicle: five gears, a revvy bike, slow diesels.
+export function loanEngine(v,packet){
+  const s=Math.abs(v.speed),x=Math.min(4.99,s/v.limit*5),bike=v.kind==='Courier'
+  packet[0]=(bike?1450:720)+(x<1?x:.42+.58*(x%1))*(bike?4300:1350)
+  packet[1]=v.gas||0;packet[2]=(v.gas||0)*.8;packet[3]=s/65
+  packet[4]=packet[6]=packet[7]=packet[11]=packet[12]=packet[17]=0
+  packet[9]=packet[10]=1;packet[13]=v.speed<0?1:0
+}
 const hit={}
 export function motion(v,input,dt){
   const gas=clamp(input.moveZ||0,-1,1),turn=clamp(input.moveX||0,-1,1)
   const bike=v.kind==='Courier',braking=v.speed*gas<0
+  v.gas=braking?0:Math.abs(gas)
   const goal=braking?0:gas*(gas<0?5:v.limit)
   v.speed=approach(v.speed,goal,(braking?10:gas?v.power:3.8)*dt)
   v.steer=approach(v.steer,turn*(bike?.52:.65)/(1+.009*v.speed*v.speed),dt*2.3)
   const step=v.speed*dt,rate=v.speed*Math.tan(v.steer)/v.base
   v.lean=bike?approach(v.lean,-clamp(Math.atan(rate*v.speed/9.81),-.52,.52),dt*2):0
-  v.spin+=step/(bike?.32:.46)
+  v.spin+=step/tyre[v.kind]
   return {step,yaw:v.yaw+rate*dt}
 }
 export function driveLoan(s,v,input,dt){

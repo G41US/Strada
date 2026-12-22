@@ -7,7 +7,7 @@ import {Motor,coachData,vehicleData} from '../src/motor.js'
 import {swingDoor} from '../src/coach-doors.js'
 import {entryPose,roomToOpen} from '../src/boarding.js'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
-import {Avatar,footAt} from '../src/lead.js'
+import {Avatar,footAt,posts} from '../src/lead.js'
 import {Drive} from '../src/drive.js'
 import {enterZone,toggleWalk} from '../src/city-drive.js'
 import {cityFrame} from '../src/city-link.js'
@@ -129,7 +129,7 @@ test('He stands, walks and runs on the ground, and standing still never drifts',
 })
 
 test('Motorcycle rider follows the bars and pegs through left and right lean',async()=>{
-  const av=await lead()
+  const av=await lead(),{foot,hand}=posts.Courier
   for(const steer of [-.4,0,.4]){
     const ride={kind:'Courier',loan:true,lean:-steer,steer}
     av.pose(new T.Vector3(),0,0,2,0,0,null,{ride})
@@ -137,8 +137,8 @@ test('Motorcycle rider follows the bars and pegs through left and right lean',as
     assert.ok(lo>0&&hi<2.4,[lo,hi].join())
     for(const side of ['L','R']){
       const k=side==='L'?1:-1
-      assert.ok(av.at('foot'+side).distanceTo(new T.Vector3(k*.25,.39,.06))<.06)
-      assert.ok(av.at('hand'+side).distanceTo(new T.Vector3(k*.32,1.25,.37+k*.1*steer))<.09)
+      assert.ok(av.at('foot'+side).distanceTo(new T.Vector3(k*foot[0],foot[1],foot[2]))<.06)
+      assert.ok(av.at('hand'+side).distanceTo(new T.Vector3(k*hand[0],hand[1],hand[2]+k*.16*steer))<.09)
     }
   }
 })
