@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import * as T from 'three'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {buildCity,line} from '../src/city-map.js'
@@ -9,7 +10,7 @@ import {buildDistrict,neonMap,CROSS,RING,NORTH} from '../src/neon-district.js'
 import {readSurvey} from '../src/bridges.js'
 import {viaduct} from '../src/san-lupo-bridge.js'
 import {venues,insideVenue,roomCamera} from '../src/venues.js'
-import {venueShell} from '../src/venue-art.js'
+import {venueShell,addVenues,streamVenues} from '../src/venue-art.js'
 import {moveWalker} from '../src/on-foot.js'
 import {routeTo,waypoint} from '../src/gps.js'
 
@@ -82,4 +83,20 @@ for(const v of venues.filter(v=>v.price))test(v.name+' cannot be entered from an
 test('Every home for sale registers a lockable door',()=>{
   const src=readFileSync(new URL('../src/venue-art.js',import.meta.url),'utf8')
   assert.ok(src.indexOf('userData.gates.push')<src.indexOf('v.shell===false&&!v.sign'))
+})
+test('Furnished buildings load within reach, unload behind the player and survive leaving mid-load',async t=>{
+  const old=globalThis.document
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})}
+  t.after(()=>{globalThis.document=old})
+  const root=new T.Group(),v=venues.find(v=>v.model==='house'),asked=[]
+  addVenues(root,'city',()=>Object.assign(new T.Group(),{setParked(){},pose(){}}))
+  const load=name=>{asked.push(name);return Promise.resolve(Object.assign(new T.Group(),{name:'model'}))}
+  const held=()=>root.children.find(g=>g.name===v.name).children.filter(o=>o.name==='model').length
+  const near={x:v.x,z:v.z+20},far={x:v.x+5000,z:v.z}
+  streamVenues('city',near,load);await 0;await 0
+  assert.equal(held(),1);assert(asked.includes('house')&&asked.length<6)
+  streamVenues('city',near,load);assert.equal(asked.filter(n=>n==='house').length,1)
+  streamVenues('city',far,load);assert.equal(held(),0)
+  streamVenues('city',near,load);streamVenues('city',null,load);await 0;await 0
+  assert.equal(held(),0)
 })

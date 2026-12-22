@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {asset} from './asset.js'
+import {PHONE} from './fidelity.js'
 
 // Half-size base mip on handhelds. These are distant panoramas and the
 // architecture atlases, all addressed in continuous UV coordinates.
@@ -7,6 +8,7 @@ import {asset} from './asset.js'
 const compact=new Set(['luce.webp','tramonto.webp','aretes.webp','treeline.webp',
   'villages.webp','stella.webp','bridges.webp','forte.webp','tunnels.webp'])
 
+const light=index=>index<=1||index===PHONE
 export function handheld(coarse,width,height){
   return !!coarse&&Math.min(width,height)>0&&Math.min(width,height)<=960
 }
@@ -30,7 +32,7 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,16))
 export class SurfaceImages {
   constructor(touch,index,maxSide,redraw,source=new T.ImageLoader()){
     this.touch=touch
-    this.small=touch&&index<=1
+    this.small=touch&&light(index)
     this.maxSide=maxSide||8192
     this.redraw=redraw
     this.source=source
@@ -62,7 +64,7 @@ export class SurfaceImages {
     return texture
   }
   select(index){
-    const small=this.touch&&index<=1
+    const small=this.touch&&light(index)
     if(small===this.small)return
     this.small=small
     // Scrubbing through presets must not enqueue full texture sets.

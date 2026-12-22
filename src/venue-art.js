@@ -6,9 +6,10 @@ import {venues} from './venues.js'
 // Real interiors draw unlit like the shells: baked (emissive) maps as they are,
 // the rest with soft face shading in the vertex colours.
 // One load per model; buildings that share it (the two fuel stations) get clones.
-const models={}
-function venueModel(group,name,u){
-  models[name]??=new GLTFLoader().loadAsync(asset('./venues/'+name+'.glb')).then(g=>{
+const models={},stream=[]
+function venueModel(name,u,lite){
+  return models[name]??=new GLTFLoader().loadAsync(asset('./venues/'+name+'.glb')).then(async g=>{
+    if(lite)await shrink(g.scene)
     g.scene.traverse(o=>{
       if(!o.isMesh)return
       const m=o.material,blend=m.transparent&&(m.opacity<.99||/glass/i.test(m.name))
@@ -33,7 +34,45 @@ function venueModel(group,name,u){
     })
     return g.scene
   })
-  models[name].then(scene=>group.add(scene.parent?scene.clone():scene))
+}
+// Phones keep interior maps to 1024 px.
+async function shrink(scene){
+  const maps=new Set()
+  scene.traverse(o=>{if(o.material?.map)maps.add(o.material.map)})
+  for(const map of maps){
+    const {width:w,height:h}=map.image,k=1024/Math.max(w,h)
+    if(k>=1)continue
+    try{
+      const small=await createImageBitmap(map.image,{premultiplyAlpha:'none',colorSpaceConversion:'none',resizeWidth:Math.round(w*k),resizeHeight:Math.round(h*k),resizeQuality:'high'})
+      map.image.close?.();map.image=small;map.needsUpdate=true
+    }catch{}
+  }
+}
+function release(scene){
+  scene.traverse(o=>{
+    if(!o.isMesh)return
+    o.geometry.dispose();o.material.map?.dispose();o.material.map?.image?.close?.();o.material.dispose()
+  })
+}
+// Whole furnished buildings are heavy, so only those within reach stay loaded.
+export function streamVenues(area,p,load=venueModel){
+  for(const e of stream){
+    if(e.v.area!==area)continue
+    const d=p?Math.hypot(p.x-e.v.x,p.z-e.v.z):Infinity,name=e.v.model
+    if(!e.on&&d<180){
+      e.on=true
+      load(name,e.u,e.lite).then(scene=>{
+        if(!e.on||e.model)return
+        e.group.add(e.model=scene.parent?scene.clone():scene)
+        // Nothing is redrawn while the car is parked.
+        e.redraw?.()
+      }).catch(error=>{e.on=false;delete models[name];console.warn('venue',name,error)})
+    }else if(e.on&&d>260){
+      e.on=false
+      if(e.model){e.group.remove(e.model);e.model=null}
+      if(!stream.some(o=>o.on&&o.v.model===name)){models[name]?.then(release).catch(()=>{});delete models[name]}
+    }
+  }
 }
 
 // One static draw per building, with face shading and warm pools of light
@@ -58,12 +97,12 @@ export function venueShell(v){
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   return new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}))
 }
-export function addVenues(root,area,displayCar,u){
+export function addVenues(root,area,displayCar,u,lite,redraw){
   for(const v of venues.filter(v=>v.area===area)){
     const group=new T.Group()
     group.name=v.name;group.position.set(v.x,v.y,v.z);group.rotation.y=v.yaw
     if(v.parts.length)group.add(venueShell(v))
-    if(v.model)venueModel(group,v.model,u)
+    if(v.model)stream.push({v,group,u,lite,redraw})
     if(v.cars)v.cars.forEach(([x,z,a],i)=>{
       const car=displayCar(i)
       car.position.set(x,.19,z);car.rotation.y=a

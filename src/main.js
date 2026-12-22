@@ -10,6 +10,7 @@ import {insideVenue,venues} from './venues.js'
 import {padPlan} from './gps.js'
 import {approach,gate,placeName} from "./san-lupo.js"
 import {profiles,pixelBudget,PHONE,ULTRA} from './fidelity.js'
+import {handheld} from './surface-images.js'
 import {showPlates} from './plates.js'
 import {warmDevice,loaderProgress} from './warmup.js'
 import {Journey} from './journey.js'
@@ -46,17 +47,20 @@ const loader=document.getElementById('load')
 const saveKey='strada-passo-sera-1'
 function settings(){
   const choices=[...lineup,...serie]
+  const phone=handheld(matchMedia('(pointer:coarse)').matches,globalThis.innerWidth,globalThis.innerHeight)
   const p={
-    body:0,sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:globalThis.StradaApp?PHONE:ULTRA,dynamic:true,frameLimit:0,traffic:true,hands:true,concept:false,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    body:0,sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:phone||globalThis.StradaApp?PHONE:ULTRA,dynamic:true,frameLimit:0,traffic:true,hands:true,concept:false,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
-    ultra:true,muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:choices.map(c=>c.tint),designs:choices.map(()=>designFor())
+    ultra:true,lite:true,muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:choices.map(c=>c.tint),designs:choices.map(()=>designFor())
   }
   if(staging)return p
   let data
   try{data=JSON.parse(localStorage.getItem(saveKey))}catch{}
   if(!data)return p
   // Ultra is the default; earlier saves made before that switch move to it once.
-  if(data.ultra!==true){data.quality=profiles.length-1;data.ultra=true}
+  if(data.ultra!==true){data.quality=ULTRA;data.ultra=true}
+  // Phone browsers close the page when Ultra outgrows their memory.
+  if(phone&&!globalThis.StradaApp&&data.lite!==true)data.quality=PHONE
   const caps={steering:1,reach:2,controlSize:2,contrast:2,layout:1,difficulty:1,sky:2,weather:3,car:lineup.length-1,assist:1,gearbox:1,camera:4,quality:profiles.length-1,frameLimit:2,rival:2,track:tracks.length-1}
   for(const key in p){
     const value=data[key]

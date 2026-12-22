@@ -10,7 +10,7 @@ const outfits=[[0,0,0],[.62,.13,.2],[.2,.42,.68],[.86,.74,.52]]
 import {island,dressIsland} from './ponente-art.js'
 import {drawWest,lampPosts} from './ponente.js'
 import {showPatrol} from './patrol.js'
-import {addVenues} from './venue-art.js'
+import {addVenues,streamVenues} from './venue-art.js'
 import {roomCamera} from './venues.js'
 import {expressway} from './expressway.js'
 import {boreLength,inBore,station} from './zone-tunnel.js'
@@ -324,8 +324,8 @@ export class Renderer {
       const hues=['#ff2e9e','#26e6ff','#ffd126','#6aff5a','#ff4a26','#b45aff']
       for(const n of D.neon){g.fillStyle=hues[n.color];g.fillRect(n.p[0]-1.5,n.p[2]-1.5,3,3)}
     }}
-    addVenues(city.root,'city',i=>new Motor(cityFleet[[6,10,8][i]]??cityFleet[0],this.u,common,[1,0,5][i]),this.u)
-    addVenues(this.neon.root,'neon')
+    addVenues(city.root,'city',i=>new Motor(cityFleet[[6,10,8][i]]??cityFleet[0],this.u,common,[1,0,5][i]),this.u,this.handheld,redraw)
+    addVenues(this.neon.root,'neon',null,null,this.handheld,redraw)
     this.zones=[this.cityZone,this.padZone,this.neonZone]
     const inside=(f,x,z,m)=>{const [a,b]=f.toLocal(x,z),[x0,x1,z0,z1]=f.bounds;return a>x0-m&&a<x1+m&&b>z0-m&&b<z1+m}
     this.nature.exclude=(x,z)=>inside(cityFrame,x,z,8)||inside(padFrame,x,z,8)||inside(neonFrame,x,z,40)||inBore(this.cityMap.tunnel,...cityFrame.toLocal(x,z),14)
@@ -1048,10 +1048,12 @@ export class Renderer {
     }
     const clock=performance.now()/1000,step=clamp(clock-(this.crowdT??clock),0,.1)
     this.crowdT=clock
+    if(!nearNeon)streamVenues('neon',null)
     if(nearNeon){
       // One clock for the lenses, the cars and the walkers.
       this.neon.uniforms.signalTime.value=clock%(44*1000)
       const [nx,nz]=neonFrame.toLocal(...s.frame.toWorld(focus.x,focus.z))
+      streamVenues('neon',{x:nx,z:nz})
       this.neonZone.map.crowd=this.crowd?.agents
       this.neonTraffic.update(step,clock%(44*1000),{x:nx,z:nz,crowd:this.crowd?.agents})
       this.neon.traffic(this.neonTraffic.cars,{x:nx,z:nz})
@@ -1071,6 +1073,7 @@ export class Renderer {
         turnWheels(m,v.spin)
       }
       displayFleet(this.services,this.cityMap.services,s.frame===cityFrame?focus:{x,z},s,this.car,nearCity)
+      streamVenues('city',nearCity?s.frame===cityFrame?focus:{x,z}:null)
       if(nearCity)this.district.update(s.frame===cityFrame?focus:{x,z},this.peopleTime.value,this.u.night.value,this.u.rain.value)
       if(nearCity)this.city.update(s.frame===cityFrame?focus:{x,z},performance.now()/1000)
       if(s.frame===cityFrame&&!this.cityPeople)this.cityPeople=(this.peopleData??=loadPeople()).then(data=>{
