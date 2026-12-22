@@ -37,7 +37,7 @@ This work is based on "2018 Dodge Challenger SRT Hellcat" (https://sketchfab.com
 
 ## Walk-in venues (public/venues)
 
-- **Sera Motors** steel frame and skylights: a two-bay section of "Metallic Showroom Gallery" (https://sketchfab.com/3d-models/metallic-showroom-gallery-5dca77c363d449409d878782e3da369f) by jimbogies (https://sketchfab.com/jimbogies), CC-BY-4.0. Cropped, rescaled, textures reduced.
+- **Sera Motors** building: "Audi Car Dealership" (https://sketchfab.com/3d-models/audi-car-dealership-7419f271247f4b09a8368e123cd6ed53) by Maxwellcrafter (https://sketchfab.com/Maxwellcrafter), CC-BY-4.0. Showroom block only, logos and cars removed, recoloured, glazed and simplified. No affiliation with Audi AG.
 - **Caffè Bernini**: "Caffè Bernini" (https://sketchfab.com/3d-models/caffe-bernini-30aec62d7c7f4c58acac204d2eeb49bd) by Jellepostma (https://sketchfab.com/Jellepostma), CC-BY-4.0. Street furniture removed, simplified, textures reduced.
 - **Pixel Pier** machines, CC-BY-4.0 unless noted:
   - "Arcade Cabinet Heart Catch" (https://sketchfab.com/3d-models/arcade-cabinet-heart-catch-e2177689272b48089a22a455b820944a) by Al (https://sketchfab.com/lightningocelot), CC-BY-SA-4.0. Because it is included, public/venues/arcade.glb is shared under CC-BY-SA-4.0.

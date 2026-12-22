@@ -10,7 +10,7 @@ const grids={studio,cafe,arcade}
 for(const g of Object.values(grids))g.bits=Uint8Array.from(atob(g.bits),c=>c.charCodeAt(0))
 const blocked=(g,i,k)=>i>=0&&k>=0&&i<g.nx&&k<g.nz&&(g.bits[(k*g.nx+i)>>3]>>((k*g.nx+i)&7)&1)
 export const venues=[
-  {name:'Sera Motors',kind:'studio',area:'city',x:21,z:139,y:.15,yaw:0,accent:0xf8b541,model:'studio',room:[18.4,18.4,5.6]},
+  {name:'Sera Motors',kind:'studio',area:'city',x:21,z:139,y:.15,yaw:0,accent:0xf8b541,model:'studio',room:[[-9.6,7.6],-19,6.6],shell:false,sign:[0,5.75,.52,9.6],inSign:[-3.1,2.6,-15.6,3.6]},
   {name:'Caffè Bernini',kind:'cafe',area:'city',...town(40,9),y:quay,yaw:Math.asin(.28),accent:0x64cbbc,model:'cafe',room:[[-2.6,5.2],-5.9],shell:false,
     outline:[[-.8,0],[-2.6,-4.9],[3.8,-7.2],[5.2,-4.4],[2.5,0]]},
   {name:'Pixel Pier',kind:'arcade',area:'neon',x:130,z:0,y:.15,yaw:Math.PI/2,accent:0xfa559c,model:'arcade'},
@@ -26,9 +26,22 @@ for(const v of venues){
   // Room interior in local metres: x span, rear wall z, wall height.
   const [W,D,H]=v.room??[12,8,4]
   v.span=Array.isArray(W)?W:[-W/2,W/2];v.depth=-abs(D)
-  if(v.shell===false)continue
   // Build render geometry and walkable footprints from a single floor plan.
   const box=(x,y,z,w,h,d,color,solid=false)=>v.parts.push({x,y,z,w,h,d,color,solid})
+  if(v.kind==='studio'){
+    // Turntable plinths for the display cars (venue-art.js places them).
+    v.cars=[[0,-6,.5],[-4.8,-10.4,-.42],[4.4,-10.4,.42]]
+    for(const [x,z] of v.cars){
+      box(x,.09,z,3,.15,3,0x222930,true)
+      box(x,.17,z,2.6,.02,2.6,v.accent)
+    }
+    // Door bollards keep cars out of the glass entrance.
+    for(const side of [-1,1]){
+      box(side*.91,.4,.62,.14,.8,.14,0x2a3036,true)
+      box(side*.91,.8,.62,.16,.09,.16,v.accent)
+    }
+  }
+  if(v.shell===false)continue
   const dark=0x202833,oak=0x955c39,ivory=0xf4dfb6,light=0xfff3c7
   const arcade=v.kind==='arcade',cafe=v.kind==='cafe',paint=arcade?0x322244:cafe?0xf1cc91:0x53606a
   box(0,-.06,-D/2,W,.13,D,dark)

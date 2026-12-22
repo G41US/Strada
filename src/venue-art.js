@@ -11,8 +11,12 @@ function venueModel(group,name,u){
       if(!o.isMesh)return
       const m=o.material,blend=m.transparent&&(m.opacity<.99||/glass/i.test(m.name))
       if(!m.userData.lit&&o.geometry.attributes.normal){
-        const n=o.geometry.attributes.normal,c=new Float32Array(n.count*3)
-        for(let i=0;i<n.count;i++)c.fill(.96+.16*n.getY(i)+.06*n.getZ(i)+.03*n.getX(i),i*3,i*3+3)
+        // Painted models keep their face colours; the shading multiplies in.
+        const n=o.geometry.attributes.normal,base=o.geometry.attributes.color,c=new Float32Array(n.count*3)
+        for(let i=0;i<n.count;i++){
+          const k=.96+.16*n.getY(i)+.06*n.getZ(i)+.03*n.getX(i)
+          c.set(base?[base.getX(i)*k,base.getY(i)*k,base.getZ(i)*k]:[k,k,k],i*3)
+        }
         o.geometry.setAttribute('color',new T.BufferAttribute(c,3))
       }
       o.material=new T.MeshBasicMaterial({map:m.map,color:m.color,vertexColors:!m.userData.lit,transparent:blend,
@@ -66,19 +70,25 @@ export function addVenues(root,area,displayCar,u){
       const geo=v.glass.map(g=>new T.BoxGeometry(g.w,g.h,g.d).translate(g.x,g.y,g.z))
       for(const g of geo)group.add(new T.Mesh(g,new T.MeshBasicMaterial({color:0xa9c9d8,transparent:true,opacity:.18,depthWrite:false})))
     }
-    if(v.shell===false){root.add(group);continue}
+    if(v.shell===false&&!v.sign){root.add(group);continue}
     const cv=document.createElement('canvas')
     cv.width=1024;cv.height=128
     const ctx=cv.getContext('2d')
-    if(!v.glass){ctx.fillStyle='#14212b';ctx.fillRect(0,0,1024,128)}
-    ctx.fillStyle=v.glass?'#20262c':'#'+v.accent.toString(16).padStart(6,'0')
+    const clear=v.glass||v.sign
+    if(!clear){ctx.fillStyle='#14212b';ctx.fillRect(0,0,1024,128)}
+    ctx.fillStyle=clear?'#20262c':'#'+v.accent.toString(16).padStart(6,'0')
     ctx.textAlign='center';ctx.font='bold 84px sans-serif'
     ctx.fillText(v.name.toUpperCase(),512,96,955)
     const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace
-    const sign=new T.Mesh(new T.PlaneGeometry(v.glass?9.6:7.4,v.glass?1.2:.925),new T.MeshBasicMaterial({map,transparent:!!v.glass}))
-    sign.position.set(0,(v.room?.[2]??4)-(v.glass?.6:.5),.17);group.add(sign)
+    const w=v.sign?.[3]??(v.glass?9.6:7.4)
+    const sign=new T.Mesh(new T.PlaneGeometry(w,w/8),new T.MeshBasicMaterial({map,transparent:!!clear}))
+    if(v.sign)sign.position.set(...v.sign.slice(0,3))
+    else sign.position.set(0,(v.room?.[2]??4)-(v.glass?.6:.5),.17)
+    group.add(sign)
     const inside=sign.clone()
-    inside.position.set(0,2.63,v.depth+.23);group.add(inside)
+    if(v.inSign){inside.position.set(...v.inSign.slice(0,3));inside.scale.setScalar(v.inSign[3]/w)}
+    else inside.position.set(0,2.63,v.depth+.23)
+    if(!v.sign||v.inSign)group.add(inside)
     if(v.price){
       const door=new T.Mesh(new T.BoxGeometry(2.62,3,.14),new T.MeshBasicMaterial({color:0x664739}))
       door.position.set(0,1.5,-.1);door.visible=false
