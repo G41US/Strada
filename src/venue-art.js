@@ -34,6 +34,7 @@ export function venueShell(v){
   const cube=new T.BoxGeometry().toNonIndexed(),pos=[],colors=[]
   const {position:p,normal:n}=cube.attributes
   for(const b of v.parts){
+    if(b.color===null)continue
     const tint=new T.Color(b.color)
     for(let i=0;i<p.count;i++){
       const x=b.x+p.getX(i)*b.w,y=b.y+p.getY(i)*b.h,z=b.z+p.getZ(i)*b.d
@@ -61,17 +62,21 @@ export function addVenues(root,area,displayCar,u){
       car.setParked(true);car.pose(0,0,0,0,0,0,0)
       group.add(car)
     })
+    if(v.glass){
+      const geo=v.glass.map(g=>new T.BoxGeometry(g.w,g.h,g.d).translate(g.x,g.y,g.z))
+      for(const g of geo)group.add(new T.Mesh(g,new T.MeshBasicMaterial({color:0xa9c9d8,transparent:true,opacity:.18,depthWrite:false})))
+    }
     if(v.shell===false){root.add(group);continue}
     const cv=document.createElement('canvas')
     cv.width=1024;cv.height=128
     const ctx=cv.getContext('2d')
-    ctx.fillStyle='#14212b';ctx.fillRect(0,0,1024,128)
-    ctx.fillStyle='#'+v.accent.toString(16).padStart(6,'0')
+    if(!v.glass){ctx.fillStyle='#14212b';ctx.fillRect(0,0,1024,128)}
+    ctx.fillStyle=v.glass?'#20262c':'#'+v.accent.toString(16).padStart(6,'0')
     ctx.textAlign='center';ctx.font='bold 84px sans-serif'
     ctx.fillText(v.name.toUpperCase(),512,96,955)
     const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace
-    const sign=new T.Mesh(new T.PlaneGeometry(7.4,.925),new T.MeshBasicMaterial({map}))
-    sign.position.set(0,(v.room?.[2]??4)-.5,.17);group.add(sign)
+    const sign=new T.Mesh(new T.PlaneGeometry(v.glass?9.6:7.4,v.glass?1.2:.925),new T.MeshBasicMaterial({map,transparent:!!v.glass}))
+    sign.position.set(0,(v.room?.[2]??4)-(v.glass?.6:.5),.17);group.add(sign)
     const inside=sign.clone()
     inside.position.set(0,2.63,v.depth+.23);group.add(inside)
     if(v.price){

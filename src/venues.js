@@ -48,8 +48,22 @@ for(const v of venues){
     for(const x of [-3,3])box(x,3.84,-4,.31,.09,6,light)
     continue
   }
+  // Sera Motors: silver cladding and a full-height glass front (venue-art.js draws v.glass).
+  const studio=v.kind==='studio',clad=0xd6dadd,G=H-1.2
+  if(studio)v.glass=[]
   for(const side of [-1,1]){
-    box(side*(W/2-.1),H/2,-D/2,.2,H,D,paint,true)
+    box(side*(W/2-.1),H/2,-D/2,.2,H,D,studio?clad:paint,true)
+    if(studio){
+      box(side*.91,.4,.36,.12,.8,.12,0x2a3036,true)
+      box(side*.91,.8,.36,.14,.09,.14,v.accent)
+      box(side*(W/2+1.3)/2,G/2,-.1,W/2-1.3,G,.2,null,true)
+      v.glass.push({x:side*(W/2+1.3)/2,y:G/2,z:-.1,w:W/2-1.3,h:G,d:.04})
+      for(let k=0;k<5;k++)box(side*(1.3+k*(W/2-1.3)/4),G/2,-.1,.12,G,.16,0x2a3036)
+      box(side*(W/2+1.3)/2,.06,-.1,W/2-1.3,.12,.18,0x2a3036)
+      box(side*(W/2-2.3),H-.98,-D/2,.12,.07,D-1.1,light)
+      box(side*(W/2+.02),G,-D/2,.04,.12,D,v.accent)
+      continue
+    }
     box(side*(W/2+1.3)/2,(H-.1)/2,-.1,W/2-1.3,H-.1,.2,dark,true)
     box(side*.91,.4,.36,.12,.8,.12,dark,true)
     box(side*.91,.8,.36,.14,.09,.14,v.accent)
@@ -58,8 +72,9 @@ for(const v of venues){
     box(side*(W/2-2.3),H-.98,-D/2,.12,.07,D-1.1,light)
     box(side*(W/2-.32),1.34,-D/2,.08,.09,D-.6,v.accent)
   }
-  box(0,H-.54,-.05,W,1,.4,dark)
-  box(0,H,-D/2,W+.4,.24,D+.6,dark)
+  if(studio)box(0,H-.6,-.05,W+.2,1.2,.4,0xe8ebed)
+  else box(0,H-.54,-.05,W,1,.4,dark)
+  box(0,H,-D/2,W+.4,.24,D+.6,studio?0x9aa1a7:dark)
   box(0,H-1.09,.45,W+.35,.11,1.38,v.accent)
   for(let j=0;j<ceil((D-1)/1.78);j++)box(0,H-.19,-1-j*1.78,W-3,.06,.11,light)
   box(0,1.58,-D+.26,W-2,.12,.08,v.accent)
