@@ -59,7 +59,7 @@ const fragment=/*glsl*/`
     vec3 c=mix(canopy,stone,rock);
     c*=ambient+direct;
     c*=mix(.221+cover.r*1.33+small.r*.414,.711+.264*detail.a,rock);
-    c+=vec3(.264,.229,.075)*smoothstep(.648,.919,cover.r)*cover.b*(1.-rock);
+    c+=vec3(.264,.229,.075)*smoothstep(.648,.919,cover.r)*cover.b*(1.-rock)*(1.-.95*night);
     float shore=1.-smoothstep(.02,1.237,P.y+.9*detail.r);
     return mix(c,vec3(.419,.411,.351)*(.73+.375*detail.a),shore);
   }
@@ -113,6 +113,7 @@ const fragment=/*glsl*/`
     float low=1.-smoothstep(20.,342.,P.y);
     float haze=1.-exp(-dist*(.000163+.000045*low+.000031*peak));
     vec3 misty=mix(vec3(.45,.658,.788),vec3(.646,.431,.402),dusk)+vec3(.152,.109,.081)*peak;
+    misty*=1.-.95*night;
     float fog=texture2D(fields,P.zy*vec2(.000917,.00286)+vec2(.783+clock/2048.,0.)).y;
     float rising=smoothstep(.452,.799,fog)*.374*exp(-abs(P.y-118.)*.0124)*smoothstep(311.,1757.,dist);
     vec3 outColor=mix(c,misty,haze+rising*(1.-haze));

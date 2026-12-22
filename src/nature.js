@@ -33,7 +33,7 @@ export async function habitatData(){
     return g
   })
 }
-function growth(id){
+export function growth(id){
   const pos=[],uv=[],info=[],idx=[]
   const cell=id-5
   const u0=cell%4*.25+.0007,v0=.75-Math.floor(cell/4)*.25+.0007

@@ -58,3 +58,5 @@ From Sketchfab, CC-BY-4.0. Resized, simplified and relit for the game; makers' b
 - Box truck: "LCT 3000 '95 - Low poly model" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/none-663a0953c038434a918cb85725c88ffa
 - Tow truck: "Lightbody '90 MD Tow Truck - Low poly model" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/none-5cba208001c64e8ea164f89e4dde91e7
 - Bus: "City Bus - rigged | РоАЗ-5236" by Yo.Ri, https://sketchfab.com/3d-models/none-36646fcf41da498ca24a02f4b6fb1d95
+- Forest: "Low Poly Forest Tree Pack" by 99.Miles, https://sketchfab.com/3d-models/none-5ff5a51e74324845a4e4905f182dfb2b
+- Mossy rock: "Mossy rock in the park  video timelapse tutorial" by 3dhdscan, https://sketchfab.com/3d-models/none-f03856b8243a442d9193598121918883

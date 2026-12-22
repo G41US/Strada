@@ -12,6 +12,10 @@ attribute vec4 color;
 varying vec3 P,N,L;
 varying vec4 vTone;
 varying vec2 vUv;
+#ifdef REACH
+uniform vec4 reach;
+varying float keep;
+#endif
 void main(){
   #ifdef USE_INSTANCING
   mat4 m=modelMatrix*instanceMatrix;
@@ -21,29 +25,68 @@ void main(){
   vec4 w=m*vec4(position,1.);
   L=position;P=w.xyz;N=normalize(mat3(m)*normal);vTone=color;vUv=uv;
   gl_Position=projectionMatrix*viewMatrix*w;
+  #ifdef USE_INSTANCING_COLOR
+  vTone.rgb*=instanceColor;
+  #endif
+  #ifdef REACH
+  float range=length(m[3].xz-cameraPosition.xz);
+  keep=smoothstep(reach.x,reach.y,range)*(1.-smoothstep(reach.z,reach.w,range));
+  if(keep<.002)gl_Position=vec4(3.,3.,3.,1.);
+  #endif
 }`
-const fragment=/*glsl*/`
+// Headlights on whatever stands beside the road.
+export const beam=/*glsl*/`
+vec3 headlight(vec3 p,vec3 n){
+  vec3 d=p-playerPos;
+  float along=dot(d,playerDir),across=dot(d.xz,vec2(-playerDir.z,playerDir.x)),w=2.2+.42*along;
+  if(lampsOn<.01||along<1.)return vec3(0.);
+  float a=smoothstep(1.,7.,along)*exp(-across*across/(w*w))*(1.-smoothstep(60.,150.,along))/(1.+.012*along);
+  return vec3(1.,.93,.8)*a*lampsOn*2.6*(.45+.55*max(0.,-dot(n,normalize(d))))*exp(-max(0.,d.y-1.)*.16);
+}`
+const fragment=beam+/*glsl*/`
 uniform sampler2D map;
 uniform float lamp,emit,opacity,cut;
 varying vec2 vUv;
+#ifdef REACH
+varying float keep;
+uniform float swap;
+#endif
 void main(){
   vec4 t=texture2D(map,vUv);
+  #ifdef REACH
+  // Keep the leaves from thinning out as the texture shrinks.
+  t.a*=1.+.25*max(0.,length(fwidth(vUv*vec2(textureSize(map,0))))-1.);
+  if(keep<.998){
+    float q=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    if(mix(q,1.-q,swap)>=keep)discard;
+  }
+  #endif
   if(t.a<cut)discard;
   vec3 n=normalize(N),v=normalize(cameraPosition-P),albedo=t.rgb*t.rgb*vTone.rgb*vTone.rgb;
-  #ifdef DOUBLE_SIDED
+  #if defined(DOUBLE_SIDED)&&!defined(REACH)
   if(!gl_FrontFacing)n=-n;
   #endif
   float metal=step(.495,vTone.a),gloss=mix(vTone.a*2.04,vTone.a*2.-1.,metal);
+  #ifdef PLAIN
+  albedo=t.rgb*vTone.rgb;
+  #endif
   vec3 r=reflect(-v,n),sky=ambientLight(normalize(r+n*.35*(1.-gloss)),P);
   float f=.04+.96*pow(1.-max(0.,dot(n,v)),5.);
   vec3 c=lit(albedo*(1.-.8*metal),n,P+n*.11,gloss*.6)+albedo*ambientLight(n,P)*.95+sky*mix(vec3(f*gloss*gloss),albedo*(.55+.45*gloss),metal);
   c+=albedo*(emit+lamp*lampsOn);
+  #ifdef REACH
+  c+=albedo*headlight(P,n)*1.6;
+  #endif
   gl_FragColor=vec4(aerial(c,P),mix(opacity,1.,min(1.,f*2.)));
 }`
 const white=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1);white.needsUpdate=true
 let shared={}
 // The renderer's light uniforms; called once before any model is shown.
 export function realUniforms(u){shared=u}
+export function realMaterial(options,uniforms){
+  return new T.ShaderMaterial({vertexShader:vertex,fragmentShader:common+shade+fragment,...options,uniforms:{...shared,
+    lamp:{value:0},emit:{value:0},opacity:{value:1},cut:{value:0},...uniforms}})
+}
 const cache={}
 export function real(name){
   return cache[name]??=new GLTFLoader().loadAsync(asset('./real/'+name+'.glb')).then(({scene})=>{
@@ -52,9 +95,8 @@ export function real(name){
       if(!o.isMesh)return
       const m=o.material,glass=m.transparent
       if(m.map)m.map.anisotropy=4
-      o.material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:common+shade+fragment,
-        side:m.side,transparent:glass,depthWrite:!glass,uniforms:{...shared,map:{value:m.map??white},
-          lamp:{value:m.userData.lamp??0},emit:{value:m.userData.emit??0},opacity:{value:glass?m.opacity:1},cut:{value:m.alphaTest||0}}})
+      o.material=realMaterial({side:m.side,transparent:glass,depthWrite:!glass},{map:{value:m.map??white},
+        lamp:{value:m.userData.lamp??0},emit:{value:m.userData.emit??0},opacity:{value:glass?m.opacity:1},cut:{value:m.alphaTest||0}})
       // Leaves cast leaf shadows, not card shadows.
       if(m.alphaTest)o.material.map=m.map
       m.dispose()

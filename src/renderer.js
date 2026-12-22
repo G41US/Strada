@@ -4,7 +4,7 @@ import {inspectPanel} from './access-panels.js'
 import {fleet,loans,tyre} from './transit.js'
 import {displayFleet,transport,turnWheels} from './transit-art.js'
 import {realUniforms} from './real.js'
-import {ridgeWorld} from './ridge-art.js'
+import {Ridge} from './ridge-art.js'
 import {onRidge} from './ridge.js'
 const outfits=[[0,0,0],[.62,.13,.2],[.2,.42,.68],[.86,.74,.52]]
 import {island} from './ponente-art.js'
@@ -266,8 +266,11 @@ export class Renderer {
     this.services.forEach((m,i)=>(this.cityMap.services[i].loan?this.scene:city.root).add(m.root))
     this.assistance=transport('Recovery')
     city.root.add(this.assistance.root)
-    this.ridge=ridgeWorld(land)
+    this.passo=new Ridge(this.u,this.handheld)
+    this.ridge=this.passo.root
     placeCity(this.ridge)
+    this.passo.build()
+    this.passo.carve(basin.root)
     this.scene.add(this.ridge)
     city.root.add(viaduct(bridges.root,BASE),viaduct(bridges.root,BASE,true),directionSigns())
     await city.load(this.cityMap,images,this.r,this.handheld,terrainAbove)
@@ -816,10 +819,15 @@ export class Renderer {
     this.visible(this.activeFrame?this.activeFrame.d:plan.anchor,this.activeFrame===padFrame?300:77,162)
     c.layers.set(0)
     this.r.render(this.scene,c)
+    this.r.autoClear=false
+    if(this.ridge.visible){
+      c.layers.set(20)
+      this.scene.overrideMaterial=null
+      this.r.render(this.scene,c)
+    }
     c.layers.set(3)
     this.nature.selectPass(3)
     this.scene.overrideMaterial=this.nature.depth
-    this.r.autoClear=false
     this.r.render(this.scene,c)
     this.r.autoClear=true
     u.clock.value=now
@@ -1017,6 +1025,8 @@ export class Renderer {
     this.boreRoot.visible=!!gate||!s.frame&&s.d>cityFrame.edge-1500
     if(this.boreRoot.visible&&!this.boreRoot.parent)this.scene.add(this.boreRoot)
     this.ridge.visible=s.frame===padFrame||s.frame===cityFrame||!s.frame&&(s.d<1200||s.d>cityFrame.edge-2500)
+    this.passo.lower(!!s.frame&&this.ridge.visible)
+    if(this.ridge.visible){const p=this.passo.at??=new V();this.ridge.worldToLocal(p.copy(this.car.position));this.passo.update(p.x,p.z)}
     const nearCity=!!linked||s.frame===cityFrame&&focus.z<1900||!s.frame&&s.d>cityFrame.edge-2500
     const nearPad=s.frame===cityFrame&&focus.z>22400||s.frame===padFrame||!s.frame&&s.d<900
     const nearNeon=!!linked||s.frame===neonFrame

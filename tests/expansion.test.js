@@ -131,7 +131,7 @@ test('Convoy requires two requests and rejects invalid or stale positions before
 })
 
 import {ridge,ridgeEnd,ridgeY} from '../src/ridge.js'
-import {ridgeWorld} from '../src/ridge-art.js'
+import {rows,cuts,groundAt,plant,kinds} from '../src/ridge-art.js'
 import {padFrame,padMap,W} from '../src/drift-pad.js'
 import {waypoint} from '../src/gps.js'
 test('Passo Alto maintains lane clearance and joins the west pad in both directions',()=>{
@@ -139,7 +139,21 @@ test('Passo Alto maintains lane clearance and joins the west pad in both directi
   const world=cityFrame.toWorld(ridgeEnd.x,ridgeEnd.z),pad=padFrame.toWorld(-W,0)
   assert.ok(Math.hypot(world[0]-pad[0],world[1]-pad[1])<.001)
   assert.ok(Math.abs(ridgeY(ridgeEnd.z)+cityFrame.base-padFrame.base)<.001)
-  for(const mesh of ridgeWorld().children)assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
+  for(let i=0;i<rows.length;i+=7)for(const side of [-1,1]){
+    for(const r of cuts)assert.ok(Number.isFinite(groundAt(i,side,r)))
+    // Nothing rises above the tarmac inside the rails.
+    for(const r of [0,5,9.9])assert.ok(groundAt(i,side,r)<=0)
+  }
+  // Trees and boulders keep off the road, the same ones on every visit.
+  for(const section of [0,20,59]){
+    const a=plant(section),b=plant(section)
+    assert.deepEqual(a.trees,b.trees)
+    for(const list of [a.trees,a.rocks])for(let k=0;k<list.length;k+=8){
+      const d=Math.min(...rows.slice(Math.max(0,section*40-3),section*40+44).map(r=>Math.hypot(r.x-list[k],r.z-list[k+2])))
+      assert.ok(d>11,[section,k,d].join())
+      assert.ok(kinds[list[k+5]])
+    }
+  }
   for(let i=1;i<ridge.length;i++){
     const p=ridge[i-1],q=ridge[i],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)
     assert.ok(Math.abs(ridgeY(q.z)-ridgeY(p.z))<len*.14)

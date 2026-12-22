@@ -8,7 +8,7 @@ import {atlasSize,faces} from './sign-layout.js'
 
 const point=new Vector3()
 const compiled=new Map()
-function read(name){
+export function read(name){
   if(compiled.has(name))return compiled.get(name)
   const {v,i,w,h,far}=kits[name]
   const vertices=[]
