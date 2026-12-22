@@ -55,7 +55,7 @@ export function padMap(drifters){
   map.collide=(x,z,r,out={})=>{
     let best=0
     const test=(px,pz,nx,nz,depth,ref=null)=>{if(depth>best){best=depth;Object.assign(out,{x:px,z:pz,nx,nz,depth,ref})}}
-    if(x<x0+r)test(x0,z,1,0,x0+r-x)
+    if(x<x0+r&&Math.abs(z)>10-r)test(x0,z,1,0,x0+r-x)
     if(x>x1-r)test(x1,z,-1,0,x-x1+r)
     if(z>z1-r)test(x,z1,0,-1,z-z1+r)
     // North barrier, open where the exit lane meets the road.

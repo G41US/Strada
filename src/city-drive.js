@@ -1,3 +1,4 @@
+import {ridgeTransfer} from './ridge.js'
 // Free driving on the Porto Sera plane, for the mountain road's Drive
 // state. The road chassis integrates in its own (d,l) frame; with s.flat
 // that frame is a level, straight plane, so each step simply carries the
@@ -42,7 +43,9 @@ function basis(s){
 }
 export {toggleWalk} from './on-foot.js'
 export function walkTick(s,control,dt){
+  if(s.time-s.parkedAt>.4){s.city.near?.(s.walker.x,s.walker.z);s.parkedAt=s.time}
   moveWalker(s,control,dt,CURB)
+  if(!s.walker)s.parkedAt=-9
   followBore(s)
 }
 // Sample after the collision solver so a wall cannot push the car away
@@ -102,7 +105,7 @@ export function cityTick(s,control,dt,step){
     s.z-=dz;s.x+=dx
     s.odometer+=Math.hypot(dx,dz)
     s.d=s.frame.d;s.l=0
-    if(!s.walker)followBore(s)
+    if(!s.walker){followBore(s);ridgeTransfer(s)}
     solids(s)
     if(s.city.repairs?.cones)stepCones(s,s.city.repairs.cones,s.cfg??setup[s.carId],h)
     if(!s.drift)pavement(s,h)

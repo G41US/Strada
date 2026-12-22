@@ -1,3 +1,4 @@
+import {phoneAction,phonePanel} from './phone.js'
 import {careerPanel,careerAction} from './career-menu.js'
 import {openGPS} from './gps-map.js'
 import {groups,preferenceRows,touchLabels,adjustVolume,lockReason} from './settings.js'
@@ -191,7 +192,7 @@ export class Menu {
     }
     const {state:s,prefs:p}=this.app
     const event=s.racing||s.competing
-    const labelsMap={career:'Career',lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
+    const labelsMap={phone:'Phone',career:'Career',lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
     const km=km=>(km*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
     const spec=coachFor(s.carId,p.body),base=lineup[s.carId]
     const car=spec?{...base,...spec.car,name:spec.kind}:p.concept&&s.carId===1?{...lineup[1],name:'Concetto',year:'Concept',type:lineup[1].type+' · Model by Eric Chadwick, CC BY 4.0'}:lineup[s.carId]
@@ -201,6 +202,7 @@ export class Menu {
     const normalHints=hints(['resume','Drive','W'],['select','Select','Enter'],['back','Back','Esc'])
     const backHint=hints(['select','Select','Enter'],['back','Back','Esc'])
     let body='',footer=normalHints
+    if(this.page==='phone')body=phonePanel(this.app,row)
     if(this.page==='career')body=careerPanel(this.app,row)
     if(this.page==='pause'){
       const challenge=s.competing?row('standings','Standings','chequers',s.race.place+' / '+s.race.total)+row('endRace','Leave race','road'):
@@ -212,11 +214,14 @@ export class Menu {
         const life=row('career','Career','flag',this.app.career.active?'Jobs & services':'Start / Resume')
         if(this.app.career.active)body='<nav>'+row('resume','Resume','resume')+life+row('gps','GPS map','pin')+row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+'</nav>'
         else body=body.replace('</button>','</button>'+life)
+        body=body.replace('</button>','</button>'+row('phone','Phone','view','Apps'))
       }
       if(s.pair){
         const t=s.pair.peer
         body='<nav>'+row('resume','Resume','resume')+
-          (t.active?row('duo-regroup','Regroup','duo'): '')+
+          (s.pair.convoy?row('gps','Convoy GPS','pin'):(
+            (this.app.duo.link?.fast&&s.cityZone?row('duo-convoy',s.pair.requested?'Cancel free roam request':'Free roam together','duo','Both opt in'):'')+
+            (t.active?row('duo-regroup','Regroup','duo'): '')))+
           row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+
           row('exitPair','End private drive','close')+'</nav>'
       }
@@ -413,7 +418,15 @@ export class Menu {
     const app=this.app,p=app.prefs,s=app.state
     const event=s.racing||s.competing
     if(this.busy||this.page==='photo'&&app.saving&&name!=='back'&&name!=='resume')return
-    if(name==='career'&&s.openRoad){this.go('career');return}
+    if(name==='phone'&&s.openRoad){this.mobile=-1;this.go('phone');return}
+    if(this.page==='phone'&&name.startsWith('mob-')){
+      this.busy=true
+      try{await phoneAction(app,name.slice(4))}
+      catch(e){console.error(e);this.close();app.hud.toast('Phone service unavailable',2)}
+      finally{this.busy=false}
+      return
+    }
+    if(name==='career'&&s.openRoad&&!s.pair){this.go('career');return}
     if(name==='gps'&&s.openRoad){this.go('gps');return}
     if(name.startsWith('life-')&&this.page==='career'){
       this.busy=true

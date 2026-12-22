@@ -1,3 +1,4 @@
+import {runs,sites,currentPin} from './life.js'
 import {jobs,catalog,carFor,cash,destination,streetCar} from './career.js'
 import {venues} from './venues.js'
 import {resetChassis} from './chassis.js'
@@ -7,7 +8,7 @@ const repairCost=s=>Math.ceil(120+650*Math.max(s.bodyWear||0,s.engineDamage||0))
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export function nearbyCar(app){
   const s=app.state
-  if(!s.walker||s.walker.transfer)return
+  if(!s.walker||s.walker.transfer||s.walker.ride)return
   const neon=s.frame?.name==='neon'
   if(!neon&&s.frame?.name!=='city')return
   const list=neon?s.city.movers:s.city.parked
@@ -46,7 +47,8 @@ export function careerPanel(app,row){
       }else body+=text('Park within 38 m of the entrance and clear any pursuit to use the garage.')
     }
   }
-  if(job)body+=button('go-'+c.stop,'Track '+jobs[job.id].name,venues[c.stop].name)+button('cancel','Cancel job','','close')
+  if(d.life.run)body+=button('dispatch','Active route',runs[d.life.run.id][0])
+  else if(job)body+=button('go-'+c.stop,'Track '+jobs[job.id].name,venues[c.stop].name)+button('cancel','Cancel job','','close')
   else{
     body+=text('Contracts · Follow GPS. Walk inside to collect and deliver. Stop at pumps in your car. Timers start after pickup.')
     jobs.forEach((j,k)=>{body+=button('job-'+k,j.name+(j.limit?' · '+j.limit+'s':''),cash(j.pay),'flag')})
@@ -78,16 +80,21 @@ export async function careerAction(app,name){
     const home=venues[d.homes.includes(d.home)?d.home:0]
     Object.assign(s,{x:home.x,z:home.z+13.75,yaw:-Math.PI/2})
     s.emptyTank=d.fuel<.001
-    c.save();guide(app,c.stop??(d.homes.includes(d.home)?d.home:0))
+    c.save()
+    if(d.life.run)app.hud.setWaypoint(currentPin(d.life))
+    else guide(app,c.stop??(d.homes.includes(d.home)?d.home:0))
     app.hud.toast('Career · Tap your balance for jobs and services',3)
     return
   }
   if(!c.active)return
   const [action,n]=name.split('-'),id=Number(n),i=c.location(s)
+  if(action==='dispatch'){menu.go('phone');return}
   if(action==='leave'){
+    s.jacket=0;s.responder=c.responder=null
+    if(c.stranded){c.stranded.hold=0;c.stranded.breakdown=false;c.stranded=null}
     await select(c.freeBody)
     if(c.temporary)d.fuel=c.ownedFuel
-    c.active=false;c.temporary=false;s.emptyTank=false;s.patrol=null
+    c.active=false;c.temporary=false;s.careerBoost=false;s.grime=0;s.engineOff=false;s.signal=0;s.emptyTank=false;s.patrol=null
     for(const {list,index,p,mesh} of (c.taken??[]).reverse()){
       list.splice(index,0,p)
       if(mesh)mesh.visible=true
@@ -162,9 +169,10 @@ export function careerDisplay(app){
   el.hidden=!c.active||!s.openRoad||!!s.walker?.transfer
   if(el.hidden)return
   const i=c.location(s),j=d.job
-  const action=nearbyCar(app)?'Take car':i>=0?venues[i].name:j?venues[c.stop].name:'Career'
+  const run=d.life.run
+  const action=nearbyCar(app)?'Take car':i>=0?venues[i].name:j?venues[c.stop].name:run?sites[runs[run.id][1][run.stage]].name:'Career'
   const status=d.heat?'★'.repeat(d.heat)+(c.arrest?' · STOPPED':c.lost?' · '+Math.ceil(15+4*d.heat-c.lost)+'s':''):action
-  const label=cash(d.cash)+'  ·  '+Math.ceil(d.fuel)+'%  ·  '+status+(j?.stage&&j.left?'  '+Math.ceil(j.left)+'s':'')
+  const label=cash(d.cash)+'  ·  '+Math.ceil(d.fuel)+'%  ·  '+status+(run?.stage&&run.left?'  '+Math.ceil(run.left)+'s':'')+(j?.stage&&j.left?'  '+Math.ceil(j.left)+'s':'')
   if(el.textContent!==label)el.textContent=label
   el.classList.toggle('wanted',!!d.heat)
 }

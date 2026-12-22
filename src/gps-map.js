@@ -1,3 +1,5 @@
+import {ridge} from './ridge.js'
+import {stops} from './ponente.js'
 import {venues} from './venues.js'
 import {areaOf,routeTo,waypoint} from './gps.js'
 import {drawWorld,worldPoint,playerMark,nearestPin,drawRoute,tunnelPoint} from './world-map.js'
@@ -14,7 +16,7 @@ const tools=[['plus','Zoom in'],['minus','Zoom out'],['view','Fit map'],['iris',
 export function openGPS(menu){
   const {root,app}=menu,{state:s,hud,game}=app,here=areaOf(s),player=playerMark(s)
   const bounds={
-    all:[-1050,500,-24950,275],city:[-1130,450,-24900,-22710],
+    all:[-2510,500,-24950,275],city:[-2260,450,-24900,-22710],
     pad:[-230,40,-130,245],neon:[-75,385,-24875,-24220],
     road:[-300,450,-22880,110]
   }
@@ -43,7 +45,7 @@ export function openGPS(menu){
     rot=w>h*1.32?Math.PI/2:0
     const a=w-120,b=h-38
     const fitBox=(dx,dz)=>Math.min((rot?b:a)/dx,(rot?a:b)/dz)
-    fit=fitBox(1550,25225)
+    fit=fitBox(3010,25225)
     scale=locate?Math.min(w,h)/510:fitBox(x1-x0,z1-z0)
     center=locate?{x:player.x,z:player.z}:{x:(x0+x1)/2,z:(z0+z1)/2}
     describe();draw()
@@ -69,6 +71,8 @@ export function openGPS(menu){
     }
     const gold='#ffd073',compact=scale<.07
     if(scale>.14)for(const v of venues)label(v.name,v.area,v,rot?0:12,rot?-16:-14,'#74f1c2')
+    if(scale>.08)for(const p of stops)label(p.name,'city',p,8,-12,'#bbe59d')
+    label('Passo Alto','city',ridge[163],0,-14,'#ffe192')
     label('Porto Sera','city',{x:0,z:0},rot?-14:64,rot?32:5)
     label('Kabukichō-9','neon',{x:0,z:-10},rot?-5:58,rot?-31:-17,'#ffc4de')
     label('Drift pad','pad',{x:-70,z:45},rot?12:60,rot?34:0)
@@ -105,7 +109,7 @@ export function openGPS(menu){
     const ratio=Math.min(2,devicePixelRatio||1)
     canvas.width=w*ratio;canvas.height=h*ratio
     const inTube=here==='neon'&&(s.walker??s).z>TUNNEL.wall
-    reset(inTube?'city':area,area==='road'&&!route)
+    reset(inTube?'city':area,area==='road'&&!route||area==='city'&&s.z>420)
   }
   const world=p=>{const q=matrix.inverse().transformPoint(p);return {x:q.x,z:q.y}}
   const touch=e=>{const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top}}

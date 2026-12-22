@@ -1,3 +1,4 @@
+import {beach} from './ponente.js'
 import {boardingTime,entryPose,localPoint,roomToOpen} from './boarding.js'
 // City coordinates are +X right, -Z forward at yaw zero. The camera
 // maintains its own heading, even as the character turns to walk sideways.
@@ -91,6 +92,26 @@ function transferTick(s,w,dt){
 }
 export function moveWalker(s,control,dt,curb){
   const w=s.walker
+  if(w.gesture>0){
+    w.gesture=Math.max(0,w.gesture-dt)
+    w.reach=.74*Math.sin(w.gesture*Math.PI/1.45)
+  }
+  if(w.climb){
+    const m=w.climb
+    m.t+=dt
+    const f=ease(.22,.83,m.t)
+    w.yaw=atan2(m.toX-m.x,m.z-m.toZ)
+    w.x=m.x+f*(m.toX-m.x);w.z=m.z+f*(m.toZ-m.z)
+    w.bend=Math.sin(Math.PI*min(1,m.t/.93));w.reach=w.bend
+    w.y=m.deck.h*ease(.05,.69,m.t)
+    if(m.t>=.93){w.climb=null;w.deck=m.deck;w.bend=w.reach=0}
+    return
+  }
+  if(w.ride){
+    w.x=w.ride.x;w.z=w.ride.z;w.y=0;w.yaw=w.ride.yaw
+    w.view=turn(w.view,w.yaw,1-exp(-8*dt))
+    return
+  }
   if(w.transfer)transferTick(s,w,dt)
   else{
     const beforeX=w.x,beforeZ=w.z
@@ -98,7 +119,15 @@ export function moveWalker(s,control,dt,curb){
     w.pitch=clamp(w.pitch+(control.tilt||0)*1.45*dt,-.12,.87)
     const x=control.moveX||0,z=control.moveZ||0
     const size=hypot(x,z)
-    const speed=(control.run?4.4:1.7)*min(1,size)
+    w.swim=s.frame?.name==='city'&&beach(w.x,w.z)
+    if(w.swim){w.crouch=false;w.dive=Math.max(0,(w.dive||0)-dt);w.vertical=w.lift=0}
+    else{
+      w.dive=0
+      w.vertical=(w.vertical||0)-9.81*dt
+      w.lift=Math.max(0,(w.lift||0)+w.vertical*dt)
+      if(!w.lift)w.vertical=0
+    }
+    const speed=(w.swim?2.1:w.crouch?.92:control.run?4.4:1.7)*min(1,size)
     if(size>.01)w.yaw=turn(w.yaw,w.view+atan2(x,z),1-exp(-18*dt))
     const d=speed*dt/(size||1)
     w.x+=(cos(w.view)*x+sin(w.view)*z)*d
@@ -109,11 +138,17 @@ export function moveWalker(s,control,dt,curb){
     const dx=w.x-s.x-fx*reach,dz=w.z-s.z-fz*reach,len=hypot(dx,dz)
     const radius=(s.car?.edge??1)+.32
     if(len<radius&&len>0){w.x+=dx*(radius/len-1);w.z+=dz*(radius/len-1)}
-    const hit=s.city.collide(w.x,w.z,.32,probe)
+    const hit=s.city.collide(w.x,w.z,.32,probe,!!w.deck)
     if(hit){w.x+=hit.nx*hit.depth;w.z+=hit.nz*hit.depth}
     const distance=hypot(w.x-beforeX,w.z-beforeZ)
     w.step+=distance
     w.pace=min(speed,distance/max(dt,1e-6))
   }
-  w.y+=((s.city.onWalk(w.x,w.z)?curb:0)-w.y)*min(1,dt*14)
+  if(w.deck){
+    const d=w.deck
+    if(abs(d.x-w.x)>d.w/2+.33||abs(d.z-w.z)>d.d/2+.33){
+      w.lift=(w.lift||0)+w.y;w.y=0;w.deck=null
+    }
+  }
+  w.y+=((w.deck?.h??(s.city.onWalk(w.x,w.z)?curb:0))-w.y)*min(1,dt*14)
 }

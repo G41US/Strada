@@ -1,3 +1,5 @@
+import {onRidge} from './ridge.js'
+import {loadLife,stepLife} from './life.js'
 import {lineup} from './motor.js'
 import {serie} from './serie.js'
 import {venues,insideVenue} from './venues.js'
@@ -12,7 +14,7 @@ export const jobs=[
   {name:'Workshop run',stops:[3,4,0],pay:4100},
   {name:'Night shift',stops:[2,0,1],pay:6900,limit:300}
 ]
-export const key='velora.career.1'
+export const key=globalThis.location?.pathname?.endsWith('/expansion.html')?'velora.preview.career.1':'velora.career.1'
 export const cash=n=>'€'+Math.ceil(n).toLocaleString('en-US')
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const carFor=id=>catalog.find(c=>c.id===id)
@@ -36,7 +38,7 @@ export class Career{
     if(!d||!Array.isArray(d.cars)||!Array.isArray(d.homes))d={}
     const amount=(n,f,limit)=>Number.isFinite(n)?Math.max(0,Math.min(limit,n)):f
     const cars=catalog.filter(c=>!c.id||d.cars?.includes(c.id)).map(c=>c.id)
-    this.data={cars,selected:cars.includes(d.selected)?d.selected:0,homes:venues.map((v,i)=>v.price&&d.homes?.includes(i)?i:-1).filter(i=>i>=0),
+    this.data={life:loadLife(d.life),cars,selected:cars.includes(d.selected)?d.selected:0,homes:venues.map((v,i)=>v.price&&d.homes?.includes(i)?i:-1).filter(i=>i>=0),
       cash:amount(d.cash,6000,1e9),fuel:amount(d.fuel,100,100),done:amount(d.done,0,1e6),heat:amount(d.heat,0,3),
       home:d.home,job:null}
     const j=d.job
@@ -57,7 +59,7 @@ export class Career{
     return true
   }
   begin(id){
-    if(this.data.job||!jobs[id])return false
+    if(this.data.job||this.data.life.run||!jobs[id])return false
     this.data.job={id,stage:0,left:jobs[id].limit??0}
     this.save()
     return true
@@ -103,7 +105,8 @@ export class Career{
   // Patrols use the same junction graph as the player's GPS. Never steer
   // straight through a block to reach an off-street target.
   police(s,dt){
-    const area=s.frame?.name,path=patrols[area],d=this.data
+    const area=s.frame?.name,driver=s.walker??s,d=this.data
+    const path=area==='city'&&onRidge(driver.x,driver.z)?null:patrols[area]
     let gap=Infinity
     s.patrol=null
     if(path){
@@ -147,17 +150,18 @@ export class Career{
       return msg
     }
   }
-  step(s,dt,notice,guide){
+  step(s,dt,notice,guide,pin=()=>{}){
     if(!this.active||!s.openRoad)return
     const d=this.data
     this.timer+=dt;this.cooldown=Math.max(0,this.cooldown-dt)
     if(!s.walker){
       const speed=Math.hypot(s.vel,s.sideVel)
-      d.fuel=Math.max(0,d.fuel-speed*dt*(.003+.0015*s.throttle))
+      d.fuel=Math.max(0,d.fuel-speed*dt*(.0024+.0012*s.throttle))
       if(d.fuel<.001&& !s.emptyTank)notice('Tank empty · Open Career for roadside fuel')
       s.emptyTank=d.fuel<.001
       if(s.city&&!s.drift&&speed>35&&s.patrol&&dist(s,s.patrol)<65)this.report(1)
     }
+    stepLife(this,s,dt,notice,pin)
     const message=this.police(s,dt)
     if(s.patrol)s.patrol.lit=!!d.heat&&Math.sin(s.time*18)>0
     if(message)notice(message)

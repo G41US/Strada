@@ -20,6 +20,7 @@ attribute vec2 tumble;
 #endif
 #ifdef PLAYER_POSE
 uniform vec2 boarding;
+uniform vec3 jacket;
 attribute vec3 posed,posedN;
 uniform float inDoor;
 mat2 swivel(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
@@ -82,6 +83,10 @@ void main(){
   #endif
   vec4 w=m*vec4(p,1.);
   L=p;P=w.xyz;N=normalize(mat3(m)*n);vTone=color;
+  #ifdef PLAYER_POSE
+  if(jacket.r>0.&&position.y>.79&&position.y<1.48&&color.g>color.r&&color.g>color.b)
+    vTone.rgb=clamp(jacket*color.g,0.,1.);
+  #endif
   gl_Position=projectionMatrix*viewMatrix*w;
 }`
 const fragment=/*glsl*/`
@@ -218,6 +223,21 @@ export class Crowd{
       // of reach steps onto a pavement near them instead.
       if(!a.fall&&reach&&player&&a.lane.signal==null&&!this.inReach(a,player,reach))this.move(a,player,reach)
       const L=a.lane
+      const danger=car&&!a.fall&&L.signal==null&&Math.abs(car.vel)>6&&
+        Math.hypot(L.x0+(L.x1-L.x0)*a.t-car.x,L.z0+(L.z1-L.z0)*a.t-car.z)<12
+      if(L.signal==null&&!a.fall){
+        const resting=this.day!=null&&(this.day+a.phase)%1<.14
+        if(!!danger!==!!a.flee||!!resting!==!!a.rest){
+          a.cruise??=a.speed||1.26
+          a.flee=!!danger;a.rest=!!resting
+          a.idle=resting&&!danger;a.speed=danger?3.9:a.cruise
+          this.clip(a,a.idle)
+        }
+      }
+      if(danger){
+        const dot=(car.x-L.x0)*(L.x1-L.x0)+(car.z-L.z0)*(L.z1-L.z0)
+        a.dir=dot<a.t*L.length*L.length?1:-1
+      }
       if(!a.fall&&L.signal!=null){
         // Zebra walkers: wait at the kerb, cross on the walk man, turn round.
         if(a.wait==null){a.wait=true;a.speed=1.45;this.clip(a,true)}
@@ -226,11 +246,12 @@ export class Crowd{
           a.t+=a.dir*a.speed*dt/L.length
           if(a.t>=1||a.t<=0){a.t=a.t>=1?1:0;a.dir=-a.dir;a.wait=true;this.clip(a,true)}
         }
-      }else if(!a.fall&&!a.idle){
-        a.t+=a.dir*a.speed*dt/L.length
+      }else if(!a.fall&&(!a.idle||danger)){
+        a.t+=a.dir*(danger?3.9:a.speed)*dt/L.length
         if(a.t>1){a.t=1;a.dir=-1}else if(a.t<0){a.t=0;a.dir=1}
       }
       const x=L.x0+(L.x1-L.x0)*a.t+L.nx*a.off,z=L.z0+(L.z1-L.z0)*a.t+L.nz*a.off
+      a.x=x;a.z=z
       // Model faces +z; turn to the direction of travel.
       // Waiting walkers face across the street they are about to cross.
       const yaw=Math.atan2(L.x1-L.x0,L.z1-L.z0)+(a.dir>0?0:Math.PI)+(a.idle?a.phase*6.28:0)
@@ -275,6 +296,7 @@ export class Avatar{
     const m=model(data.meta.player,data.buf,u,extra)
     this.clips=m.clips
     m.material.defines.PLAYER_POSE=1
+    this.jacket=m.material.uniforms.jacket={value:new T.Vector3()}
     this.boarding=new T.Vector2()
     m.material.uniforms.boarding={value:this.boarding}
     const mesh=this.mesh=new T.InstancedMesh(m.geometry.clone(),m.material,1)
@@ -292,7 +314,7 @@ export class Avatar{
     this.state=''
     this.m=new T.Matrix4();this.q=new T.Quaternion();this.up=new T.Vector3(0,1,0);this.one=new T.Vector3(1,1,1)
   }
-  pose(world,yaw,pace,time,bend=0,reach=0,pose=null){
+  pose(world,yaw,pace,time,bend=0,reach=0,pose=null,swim=false){
     this.doorPose.value=pose?1:0
     if(pose&&this.lastBoarding!==pose){
       const {posed,posedN}=this.mesh.geometry.attributes
@@ -309,6 +331,10 @@ export class Avatar{
       this.state=clip
     }
     this.q.setFromAxisAngle(this.up,yaw)
+    if(swim){
+      this.q.multiply((this.stroke??=new T.Quaternion()).setFromAxisAngle(this.strokeAxis??=new T.Vector3(1,0,0),1.23))
+      world.y+=.87+.04*Math.sin(time*5)
+    }
     this.m.compose(world,this.q,this.one)
     this.mesh.setMatrixAt(0,this.m);this.mesh.instanceMatrix.needsUpdate=true
   }

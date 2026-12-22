@@ -1,0 +1,232 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Drive} from '../src/drive.js'
+import {RoadPair} from '../src/road-pair.js'
+import {enterZone} from '../src/city-drive.js'
+import {buildCity} from '../src/city-map.js'
+import {cityFrame,GATE} from '../src/city-link.js'
+import {roads,scenery} from '../src/ponente.js'
+import {island} from '../src/ponente-art.js'
+import {routeTo} from '../src/gps.js'
+import {worldPoint,nearestPin} from '../src/world-map.js'
+import {runs,currentPin,sites,sitePin,stepLife,accept} from '../src/life.js'
+import {streetAction,useStreet,boutique} from '../src/street-life.js'
+import {phonePanel,phoneAction} from '../src/phone.js'
+import {Career} from '../src/career.js'
+import {convoyFrame,receiveConvoy} from '../src/convoy.js'
+const noop=()=>{}
+function session(){
+  const s=new Drive(),storage={getItem(){return this.value},setItem(k,v){this.value=v}}
+  const c=new Career(storage)
+  c.active=true;s.cityZone={frame:cityFrame,map:buildCity()}
+  enterZone(s,s.cityZone,{x:51.5,z:51.5,yaw:0})
+  const app={state:s,career:c,game:{},prefs:{weather:0},hud:{toast:noop,setWaypoint:p=>app.pin=p},menu:{close:noop,build:noop},select:(id,b)=>s.select(id,true,b)}
+  return {s,c,d:c.data,a:c.data.life,app,act:name=>phoneAction(app,name)}
+}
+test('Every Ponente lane clears both probes and all landmarks snap to the correct world map',()=>{
+  const {s}=session()
+  for(const {a,b} of roads)for(const sign of [-1,1]){
+    for(let i=0;i<=500;i++){
+      const x=a.x+(b.x-a.x)*i/500+(a.x===b.x?sign*2:0),z=a.z+(b.z-a.z)*i/500+(a.z===b.z?sign*2:0)
+      if(i%20===0)s.city.near(x,z)
+      assert.ok(!s.city.collide(x,z,1.12,{}),[x,z].join(','))
+    }
+  }
+  for(const q of scenery)assert.ok(s.city.collide(q.x,q.z,.4,{}))
+  for(const [x,z] of [[-472,0],[-609,0],[-610,200],[-1610,0],[-1350,420],[-550,268.3]])assert.ok(s.city.collide(x,z,1.1,{}))
+  for(const i of sites.keys()){
+    const p=sitePin(i)
+    assert.ok(routeTo(s,p).meters<(i===10?21000:6000))
+    assert.equal(nearestPin(worldPoint(p.area,p),12).area,p.area)
+  }
+  const m=island()
+  assert.ok(m.geometry.attributes.position.array.every(Number.isFinite))
+  assert.ok(m.geometry.attributes.position.count<100000)
+})
+test('Drive the two physical gates in both directions without crossing a barrier',()=>{
+  for(const z of [-257.5,257.5])for(const sign of [-1,1]){
+    const {s}=session()
+    Object.assign(s,{x:sign===1?-650:-466,z:z+sign*2,yaw:sign*Math.PI/2,vel:16,started:true})
+    for(let i=0;i<2200&&sign*s.x<(sign===1?-466:650);i++)s.tick({turn:0,throttle:.32,brake:0,hand:0})
+    assert.ok(sign*s.x>=(sign===1?-466:650),[s.x,s.z].join(','))
+    assert.equal(s.bodyWear,0)
+  }
+})
+test('All nine contracts pay once, enforce progression and save the next checkpoint',()=>{
+  const {s,c,a,d}=session()
+  assert.equal(accept(c,5),false);assert.equal(accept(c,8),false)
+  for(const [i,[,path,pay]] of runs.entries()){
+    const cash=d.cash
+    assert.ok(accept(c,i))
+    assert.equal(c.begin(0),false)
+    for(const k of path){
+      const p=sites[k]
+      assert.equal(currentPin(a).name,p.name)
+      Object.assign(s,{frame:{name:p.area??'city'},x:p.x,z:p.z})
+      stepLife(c,s,.1,noop,noop)
+      assert.deepEqual(new Career(c.storage).data.life.run,a.run)
+    }
+    stepLife(c,s,.1,noop,noop)
+    assert.equal(d.cash,cash+pay);assert.equal(a.run,null)
+  }
+  assert.equal(a.race,3);assert.equal(a.story,2);assert.equal(d.done,9)
+})
+test('Phone pages render, money is conserved, upgrades and ownership persist',async()=>{
+  const {c,d,app,act,a,s}=session()
+  for(let i=-1;i<12;i++){
+    app.menu.mobile=i
+    assert.doesNotMatch(phonePanel(app,(...args)=>args.join(' ')),/undefined|NaN/)
+  }
+  await act('deposit');assert.equal(d.cash,5000);await act('withdraw');assert.equal(d.cash,6000)
+  await act('company');assert.equal(a.business,false)
+  d.cash=30000
+  await act('company');await act('company');assert.equal(d.cash,18000)
+  a.clock=119.98;stepLife(c,s,.1,noop,noop)
+  await act('collect');await act('collect');assert.equal(d.cash,18450)
+  await act('buy-2');await act('buy-2');assert.deepEqual(d.cars,[0,2])
+  await act('sell-2');await act('sell-2');assert.equal(d.cash,17350)
+  await act('upgrade');await act('upgrade');assert.equal(d.cash,15350)
+  await act('kit');d.fuel=0;await act('use');assert.equal(d.fuel,15)
+  await act('cover');await act('tow');assert.equal(d.cash,15030)
+  assert.equal(new Career(c.storage).data.life.cover,false)
+  await act('engine')
+  for(let i=0;i<170;i++)s.tick({throttle:1,hand:0,brake:0,turn:0})
+  assert.ok(Math.abs(s.vel)<.05)
+  await act('engine')
+  for(let i=0;i<170;i++)s.tick({throttle:1,hand:0,brake:0,turn:0})
+  assert.ok(s.vel>1)
+})
+test('Jump lands, shoreline switches swimming, shop enforces proximity, passengers exit',async()=>{
+  const {s,app,a,act}=session()
+  const w=s.walker={x:-1100,z:-295,y:0,step:0,view:0,yaw:0,pitch:0,vertical:4.2}
+  for(let i=0;i<30;i++)s.tick({})
+  assert.ok(w.lift>.4)
+  for(let i=0;i<180;i++)s.tick({})
+  assert.equal(w.lift,0)
+  w.z=-380;s.tick({});assert.ok(w.swim)
+  await act('coat-2');assert.equal(a.jacket,0)
+  Object.assign(w,boutique);s.tick({})
+  await act('coat-2');assert.equal(a.jacket,2)
+  Object.assign(w,{x:2,z:0})
+  const car={x:0,z:0,speed:0,yaw:0}
+  s.city.traffic={cars:[car]}
+  assert.equal(streetAction(s).name,'Ride along');useStreet(app)
+  car.x=51.5;car.z=51.5;s.tick({});assert.equal(w.x,51.5)
+  useStreet(app);assert.equal(w.ride,null)
+})
+test('Convoy requires two requests and rejects invalid or stale positions before permitting the coast crossing',()=>{
+  const {s}=session()
+  s.pair=new RoadPair(0);s.reset(23999,'pair')
+  const remote={...s,pair:{requested:true}}
+  const car={position:{x:200,y:64,z:-23000},rotation:{x:0,y:0,z:0}}
+  const packet=convoyFrame(remote,car,103)
+  assert.ok(receiveConvoy(s,packet,104));assert.ok(!s.openRoad)
+  s.pair.requested=true
+  assert.ok(!receiveConvoy(s,packet,105))
+  assert.ok(!receiveConvoy(s,'cv1[1]',105))
+  assert.ok(receiveConvoy(s,convoyFrame(remote,car,107),108))
+  assert.ok(s.openRoad)
+  s.d=GATE-.01;s.vel=10;s.tick({throttle:.2,turn:0,brake:0,hand:0})
+  assert.equal(s.frame,cityFrame)
+})
+
+import {ridge,ridgeEnd,ridgeY} from '../src/ridge.js'
+import {ridgeWorld} from '../src/ridge-art.js'
+import {padFrame,padMap,W} from '../src/drift-pad.js'
+import {waypoint} from '../src/gps.js'
+test('Passo Alto maintains lane clearance and joins the west pad in both directions',()=>{
+  const {s}=session(),map=s.city
+  const world=cityFrame.toWorld(ridgeEnd.x,ridgeEnd.z),pad=padFrame.toWorld(-W,0)
+  assert.ok(Math.hypot(world[0]-pad[0],world[1]-pad[1])<.001)
+  assert.ok(Math.abs(ridgeY(ridgeEnd.z)+cityFrame.base-padFrame.base)<.001)
+  for(const mesh of ridgeWorld().children)assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
+  for(let i=1;i<ridge.length;i++){
+    const p=ridge[i-1],q=ridge[i],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)
+    assert.ok(Math.abs(ridgeY(q.z)-ridgeY(p.z))<len*.14)
+    for(let j=0;j<=len;j+=2)for(const side of [-3,3]){
+      const x=p.x+(j*dx+side*dz)/len,z=p.z+(j*dz-side*dx)/len
+      assert.ok(!map.collide(x,z,1.1,{}),[i,x,z].join(','))
+    }
+  }
+  s.padZone={frame:padFrame,map:padMap([]),drift:true}
+  for(const dir of [-1,1]){
+    enterZone(s,s.padZone,{x:-W+2,z:dir*3,yaw:-Math.PI/2})
+    const route=routeTo(s,sitePin(0))
+    assert.deepEqual(route.legs.map(l=>l.area),['pad','city'])
+    s.vel=14
+    for(let i=0;i<80;i++)s.tick({throttle:0,brake:0,turn:0,hand:0})
+    assert.equal(s.frame,cityFrame);assert.ok(s.vel>8)
+    assert.deepEqual(routeTo(s,waypoint('pad',{x:-40,z:80})).legs.map(l=>l.area),['city','pad'])
+    s.yaw+=Math.PI
+    for(let i=0;i<150;i++)s.tick({throttle:.2,brake:0,turn:0,hand:0})
+    assert.equal(s.frame,padFrame);assert.equal(s.bodyWear,0)
+  }
+})
+
+import {fleet,updateFleet} from '../src/transit.js'
+import {transport} from '../src/transit-art.js'
+import {inspectPanel} from '../src/access-panels.js'
+import {Motor,vehicleData} from '../src/motor.js'
+import {readFile} from 'node:fs/promises'
+import {common} from '../src/light.js'
+test('Board shuttle, ride around Ponente, leave on clear ground and check all four fleet meshes',()=>{
+  const {s,app}=session()
+  const list=s.city.services=fleet(),bus=list[0]
+  for(const v of list){
+    const {root,wheels}=transport(v.kind)
+    assert.equal(wheels.length,2)
+    for(const mesh of root.children)assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
+  }
+  const w=s.walker={x:bus.x,z:bus.z+2.5,view:0,yaw:0,y:0,step:0}
+  assert.equal(streetAction(s).name,'Board shuttle')
+  useStreet(app)
+  const stops=new Set()
+  for(let i=0;i<3000;i++){
+    updateFleet(list,s,.1);s.tick({})
+    if(bus.hold>0)stops.add(bus.index)
+  }
+  assert.equal(stops.size,5)
+  assert.equal(w.x,bus.x);useStreet(app);assert.equal(w.ride,null)
+})
+test('Climb the cargo platform, find the cache once, then step off',()=>{
+  const {s,c,app,d}=session()
+  const w=s.walker={x:-814,z:283.8,step:0,view:0,yaw:0,y:0,pitch:.12}
+  assert.equal(streetAction(s).name,'Climb')
+  useStreet(app)
+  for(let i=0;i<145;i++)s.tick({})
+  assert.equal(w.deck.x,-814)
+  assert.ok(w.y>=1)
+  for(let i=0;i<10;i++)stepLife(c,s,.1,noop,noop)
+  assert.equal(d.cash,6750)
+  for(let i=0;i<240;i++)s.tick({moveZ:1})
+  assert.equal(w.deck,null);assert.ok(w.y<.04)
+})
+test('Bonnet and boot hinges return all original shells to their unmodified geometry',async()=>{
+  const old=globalThis.fetch
+  try{
+    globalThis.fetch=async p=>new Response(await readFile(new URL('../public/'+p,import.meta.url)))
+    for(const id of [0,1,2]){
+      const car=new Motor(await vehicleData(id),{},common,0)
+      const original=car.shell.geometry
+      for(const side of [-1,1]){
+        for(let i=0;i<10;i++)inspectPanel(car,side,.1)
+        assert.equal(car.shell.visible,false)
+        assert.equal(Math.sign(car.inspection.hinge.rotation.x),-side)
+        for(let i=0;i<10;i++)inspectPanel(car,0,.1)
+        assert.ok(car.shell.visible)
+        assert.equal(car.shell.geometry,original)
+      }
+    }
+  }finally{globalThis.fetch=old}
+})
+test('Recovery crew reaches a stopped car, charges once, and cancels when the car moves',async()=>{
+  const {s,d,c,act}=session()
+  s.bodyWear=.7
+  await act('dispatch')
+  assert.ok(c.responder)
+  for(let i=0;i<130;i++)stepLife(c,s,.1,noop,noop)
+  assert.equal(d.cash,5650);assert.equal(s.bodyWear,0)
+  await act('dispatch')
+  s.z+=7;stepLife(c,s,.1,noop,noop)
+  assert.equal(c.responder,null);assert.equal(d.cash,5650)
+})
