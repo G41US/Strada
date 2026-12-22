@@ -1042,7 +1042,7 @@ export class Renderer {
       this.crowd?.update(step,clock%(44*1000),null,0,s.frame===neonFrame?s:null)
     }
     this.peopleTime.value=performance.now()/1000%10000
-    if(s.frame===cityFrame||s.frame===neonFrame)this.addAvatar(s.frame===neonFrame&&this.neon)
+    if(s.frame)this.addAvatar(s.frame===neonFrame&&this.neon)
     if(this.city&&nearCity!==this.nearCity){this.nearCity=nearCity;for(const o of [this.city.root,this.city.streetMesh])nearCity?this.scene.add(o):this.scene.remove(o)}
     if(this.pad&&nearPad!==this.nearPad){this.nearPad=nearPad;for(const o of [this.pad.root,this.pad.asphalt,this.pad.cut])nearPad?this.scene.add(o):this.scene.remove(o)}
     if(this.city){

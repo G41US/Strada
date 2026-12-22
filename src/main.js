@@ -253,6 +253,7 @@ export class Strada {
         set('remain',(v.speed<0?'R ':'')+Math.round(Math.abs(v.speed)*3.6)+' km/h')
         return
       }
+      if(s.drift){set('place','Lago di Sera');set('next','Drift pad');set('remain','Free roam');return}
       const venue=s.walker&&insideVenue(s.frame?.name,p)
       if(venue){
         const visited=this.visited??=new Set()
