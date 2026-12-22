@@ -3,21 +3,26 @@ import {town,quay} from './san-lupo.js'
 import studio from './venue-grids/studio.json' with {type:'json'}
 import cafe from './venue-grids/cafe.json' with {type:'json'}
 import arcade from './venue-grids/arcade.json' with {type:'json'}
+import fuel from './venue-grids/fuel.json' with {type:'json'}
+import house from './venue-grids/house.json' with {type:'json'}
+import flats from './venue-grids/flats.json' with {type:'json'}
 const {cos,sin,abs,hypot,max,min,floor,round,ceil}=Math
 // Real interiors (public/venues/*.glb) block the walker through a 10 cm grid
 // baked from the same geometry by the venue build script.
-const grids={studio,cafe,arcade}
+const grids={studio,cafe,arcade,fuel,house,flats}
 for(const g of Object.values(grids))g.bits=Uint8Array.from(atob(g.bits),c=>c.charCodeAt(0))
 const blocked=(g,i,k)=>i>=0&&k>=0&&i<g.nx&&k<g.nz&&(g.bits[(k*g.nx+i)>>3]>>((k*g.nx+i)&7)&1)
+// Shop door at the origin; the pump canopy stands 28 m toward the street.
+const station={model:'fuel',room:[[-7,12],-8.3,4],shell:false,front:28,sign:[3.8,5.65,28.05,8],signColor:'#ffffff'}
 export const venues=[
   {name:'Sera Motors',kind:'studio',area:'city',x:21,z:139,y:.15,yaw:0,accent:0xf8b541,model:'studio',room:[[-9.6,7.6],-19,6.6],shell:false,sign:[0,5.75,.52,9.6],inSign:[-3.1,2.6,-15.6,3.6]},
   {name:'Caffè Bernini',kind:'cafe',area:'city',...town(40,9),y:quay,yaw:Math.asin(.28),accent:0x64cbbc,model:'cafe',room:[[-2.6,5.2],-5.9],shell:false,
     outline:[[-.8,0],[-2.6,-4.9],[3.8,-7.2],[5.2,-4.4],[2.5,0]]},
   {name:'Pixel Pier',kind:'arcade',area:'neon',x:130,z:0,y:.15,yaw:Math.PI/2,accent:0xfa559c,model:'arcade'},
-  {name:'Porto Fuel',kind:'fuel',area:'city',x:22,z:-170,y:.15,yaw:0,accent:0x67e0ce},
-  {name:'Costa Service',kind:'fuel',area:'city',x:214,z:448,y:.15,yaw:0,accent:0xff923b},
-  {name:'Casa Verde',kind:'house',area:'city',x:-184,z:-67,y:.15,yaw:0,accent:0x89c79b,price:18500},
-  {name:'Aurora Flats',kind:'flat',area:'city',x:398,z:36,y:.15,yaw:0,accent:0xf9b35e,price:9500}
+  {name:'Porto Fuel',kind:'fuel',area:'city',x:22,z:-198,y:.15,yaw:0,accent:0x67e0ce,...station},
+  {name:'Costa Service',kind:'fuel',area:'city',x:214,z:420,y:.15,yaw:0,accent:0xff923b,...station},
+  {name:'Casa Verde',kind:'house',area:'city',x:-184,z:-67,y:.15,yaw:0,accent:0x89c79b,price:18500,model:'house',room:[[-2.8,10.6],-6.3,5.4],shell:false,foot:[-3.6,13.2,-7,3]},
+  {name:'Aurora Flats',kind:'flat',area:'city',x:398,z:36,y:.15,yaw:0,accent:0xf9b35e,price:9500,model:'flats',room:[[-4.4,4.4],-7.8,5.5],shell:false,foot:[-9.6,9,-11.6,1.5]}
 ]
 for(const v of venues){
   v.c=cos(v.yaw);v.s=sin(v.yaw)
@@ -28,6 +33,9 @@ for(const v of venues){
   v.span=Array.isArray(W)?W:[-W/2,W/2];v.depth=-abs(D)
   // Build render geometry and walkable footprints from a single floor plan.
   const box=(x,y,z,w,h,d,color,solid=false)=>v.parts.push({x,y,z,w,h,d,color,solid})
+  // Entrance floor and a ceiling over the fitted duplex (its model is a cutaway).
+  if(v.model==='flats'){box(0,.03,-.45,10,.05,1.4,0x8a8680);box(0,5.57,-4.3,9,.1,7.2,0xd8d4cc)}
+  if(v.model==='house'||v.model==='flats')for(const side of [-1,1])box(side*.95,.45,.3,.16,.9,.16,0x3a3530,true)
   if(v.kind==='studio'){
     // Turntable plinths for the display cars (venue-art.js places them).
     v.cars=[[0,-6,.5],[-4.8,-10.4,-.42],[4.4,-10.4,.42]]
@@ -41,6 +49,8 @@ for(const v of venues){
       box(side*.91,.8,.62,.16,.09,.16,v.accent)
     }
   }
+  // Forecourt asphalt under the pump canopy.
+  if(v.model==='fuel')box(3.8,.005,13.5,24,.03,29,0x45474b)
   if(v.shell===false)continue
   const dark=0x202833,oak=0x955c39,ivory=0xf4dfb6,light=0xfff3c7
   const arcade=v.kind==='arcade',cafe=v.kind==='cafe',paint=arcade?0x322244:cafe?0xf1cc91:0x53606a
@@ -143,7 +153,8 @@ export function localRoom(v,x,z){
 }
 export function nearRoom(v,p,m){
   const q=localRoom(v,p.x,p.z)
-  return q.x>v.span[0]-m&&q.x<v.span[1]+m&&q.z<m&&q.z>v.depth-m
+  if(v.foot)return q.x>v.foot[0]-m&&q.x<v.foot[1]+m&&q.z>v.foot[2]-m&&q.z<v.foot[3]+m
+  return q.x>v.span[0]-m&&q.x<v.span[1]+m&&q.z<(v.front??0)+m&&q.z>v.depth-m
 }
 export function insideVenue(area,p){
   return venues.find(v=>{
@@ -175,7 +186,7 @@ export function roomContacts(area,x,z,r,test){
     }
   }
 }
-const reach=v=>v.outline?10:hypot(max(-v.span[0],v.span[1]),v.depth)+2
+const reach=v=>v.outline?10:v.foot?hypot(max(-v.foot[0],v.foot[1]),min(v.foot[2],-v.foot[3]))+2:hypot(max(-v.span[0],v.span[1]),min(v.depth,-(v.front??0)))+2
 // Deepest overlap of a circle with the blocked cells, pushed out along the
 // line from the nearest blocked point to the centre.
 function gridContact(v,p,r,test){

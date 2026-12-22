@@ -5,8 +5,10 @@ import {venues} from './venues.js'
 
 // Real interiors draw unlit like the shells: baked (emissive) maps as they are,
 // the rest with soft face shading in the vertex colours.
+// One load per model; buildings that share it (the two fuel stations) get clones.
+const models={}
 function venueModel(group,name,u){
-  new GLTFLoader().load(asset('./venues/'+name+'.glb'),g=>{
+  models[name]??=new GLTFLoader().loadAsync(asset('./venues/'+name+'.glb')).then(g=>{
     g.scene.traverse(o=>{
       if(!o.isMesh)return
       const m=o.material,blend=m.transparent&&(m.opacity<.99||/glass/i.test(m.name))
@@ -19,6 +21,7 @@ function venueModel(group,name,u){
         }
         o.geometry.setAttribute('color',new T.BufferAttribute(c,3))
       }
+      if(m.userData.gain)m.color.multiplyScalar(m.userData.gain)
       o.material=new T.MeshBasicMaterial({map:m.map,color:m.color,vertexColors:!m.userData.lit,transparent:blend,
         opacity:blend?Math.min(m.opacity,.45):1,alphaTest:m.alphaTest,depthWrite:!blend,side:T.DoubleSide})
       // Daylight is baked into the café's facade; dim it with the city's night.
@@ -28,8 +31,9 @@ function venueModel(group,name,u){
       }
       m.dispose()
     })
-    group.add(g.scene)
+    return g.scene
   })
+  models[name].then(scene=>group.add(scene.parent?scene.clone():scene))
 }
 
 // One static draw per building, with face shading and warm pools of light
@@ -76,7 +80,7 @@ export function addVenues(root,area,displayCar,u){
     const ctx=cv.getContext('2d')
     const clear=v.glass||v.sign
     if(!clear){ctx.fillStyle='#14212b';ctx.fillRect(0,0,1024,128)}
-    ctx.fillStyle=clear?'#20262c':'#'+v.accent.toString(16).padStart(6,'0')
+    ctx.fillStyle=v.signColor??(clear?'#20262c':'#'+v.accent.toString(16).padStart(6,'0'))
     ctx.textAlign='center';ctx.font='bold 84px sans-serif'
     ctx.fillText(v.name.toUpperCase(),512,96,955)
     const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace
