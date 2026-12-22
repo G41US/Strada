@@ -31,6 +31,7 @@ export function atDoor(s){
   return left>=(s.car?.edge??1)+.23&&clear(s,w,d)
 }
 export function walkBlock(s){
+  if(s.walker?.seat)return 'Stand up first'
   if(!s.city||s.walker?.transfer)return 'Busy'
   if(s.wrecked)return 'Repair the car first'
   if(s.walker&&!atDoor(s))return 'Move closer to the driver’s door'
@@ -94,6 +95,7 @@ function transferTick(s,w,dt){
 }
 export function moveWalker(s,control,dt,curb){
   const w=s.walker
+  if(w.seat)return
   if(w.gesture>0){
     w.gesture=Math.max(0,w.gesture-dt)
     w.reach=.74*Math.sin(w.gesture*Math.PI/1.45)

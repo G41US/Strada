@@ -178,7 +178,7 @@ export class Avatar{
       this.limb('arm'+side,'fore'+side,'hand'+side,new V(k*.32,1.25,.37+k*.1*v.steer),new V(k*.6,-1,-.3))
     }
   }
-  pose(world,yaw,pace,time,bend=0,reach=0,pose=null,{phone,crouch,lift,swim,dive,ride}={}){
+  pose(world,yaw,pace,time,bend=0,reach=0,pose=null,{phone,crouch,lift,swim,dive,ride,seat}={}){
     const dt=min(.1,max(0,time-(this.time??time))),k=1-Math.exp(-10*dt);this.time=time
     this.go+=(ease(.1,1.1,pace)-this.go)*k
     this.fast+=(ease(1.9,3.7,pace)-this.fast)*k
@@ -199,7 +199,18 @@ export class Avatar{
     this.sample('phone',0,call,phoneArm)
     if(this.phone){this.phone.root.visible=call>.12;if(call>.12)this.phone.draw(time)}
     const bike=ride?.loan&&ride.kind==='Courier'
-    if(bike)this.motorcycle(ride)
+    if(seat){
+      this.sample('drive',0,1)
+      this.rig.updateMatrixWorld(true)
+      this.bone.hips.position.copy(this.bone.hips.parent.worldToLocal(new V(0,.59,0)))
+      this.rig.updateMatrixWorld(true)
+      for(const side of ['L','R']){
+        const k=side==='L'?1:-1
+        this.limb('thigh'+side,'calf'+side,'foot'+side,new V(k*.18,.11,.44),new V(k*.25,0,1))
+        this.limb('arm'+side,'fore'+side,'hand'+side,new V(k*.19,.71,.34),new V(k*.6,-1,-.3))
+      }
+      this.sample('phone',0,call,phoneArm)
+    }else if(bike)this.motorcycle(ride)
     else if(pose||bend+reach>0)this.board(bend,reach,pose)
     this.rig.updateMatrixWorld(true)
     this.phone?.root.matrix.copy(this.bone.phone.matrixWorld)

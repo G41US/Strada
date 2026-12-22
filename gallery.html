@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Velora • Model Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ebebe5;color:#162424;font:14px system-ui,sans-serif;display:grid;grid-template-columns:clamp(240px,23vw,345px) 1fr;height:100dvh}
+aside{background:#132426;color:#f2f5f5;padding:24px 16px 0;display:flex;flex-direction:column;gap:14px;min-height:0}
+strong{font-size:21px;letter-spacing:.21em;font-style:italic}
+small,#info{font:11px monospace;letter-spacing:.1em;text-transform:uppercase}
+aside small{color:#bcdfb7}
+button,input,select,a{font:inherit;border:none;border-radius:8px;padding:12px 14px;color:inherit;background:#ffffffbf;cursor:pointer;text-decoration:none}
+button:hover,a:hover,select:hover{background:#fff;color:#112721}
+button:disabled{opacity:.5}
+aside input,aside select{background:#ffffff14;color:white;width:100%}
+option{color:#111;background:white}
+nav{flex:1;overflow:auto;scrollbar-width:thin;padding-bottom:16px}
+nav button{display:block;width:100%;text-align:left;background:none;color:#ced7d5}
+nav button span{font:12px monospace;margin-right:14px;opacity:.64}
+button[aria-pressed=true]{background:#c0f1b6;color:#132426}
+main{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#fffffb,#d8dcd7)}
+main.dark{background:radial-gradient(ellipse at 50% 45%,#43566a,#0a1520);color:white}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+header,footer{position:absolute;left:4%;right:4%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+header{top:4%;align-items:start;justify-content:space-between}
+footer{bottom:max(4%,env(safe-area-inset-bottom));justify-content:center}
+main button,main a,main select{pointer-events:auto;color:#132426;box-shadow:0 2px 6px #10201e0a}
+h1{font-size:clamp(23px,3vw,44px);font-weight:500;letter-spacing:-.055em;margin:6px 0}
+#info{opacity:.77}
+#save{background:#162828;color:white}
+#pick{display:none}
+#status{position:absolute;top:40%;width:100%;text-align:center;pointer-events:none}
+@media(max-width:760px),(max-height:530px){
+body{grid-template-columns:100%;grid-template-rows:auto 1fr}
+aside{flex-direction:row;align-items:center;padding:8px 10px;gap:6px}
+strong{font-size:14px}
+aside small,nav,input{display:none}
+aside select{width:30%;padding:10px 5px;min-width:0}
+#pick{display:block;flex:1}
+footer{gap:5px;left:1%;right:1%;bottom:max(10px,env(safe-area-inset-bottom))}
+button,select,a{padding:10px 8px;font-size:12px}
+header{top:12px}
+h1{font-size:23px}
+#info,small{font-size:9px}
+}
+</style>
+</head>
+<body>
+<aside>
+<strong>VELORA</strong><small>Model studio</small>
+<select id="category" aria-label="Collection"></select>
+<input id="query" type="search" aria-label="Search models" placeholder="Find a model">
+<nav aria-label="Models"></nav>
+<select id="pick" aria-label="Model"></select>
+</aside>
+<main>
+<canvas aria-label="3D model. Drag to orbit, scroll or pinch to zoom."></canvas>
+<header><div><small id="series"></small><h1></h1><div id="info"></div></div><a href="./index.html">Play Velora ↗</a></header>
+<div id="status" role="status">Preparing studio…</div>
+<footer>
+<button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button>
+<button id="act" hidden></button><select id="clip" hidden aria-label="Animation"></select>
+<button id="spin" aria-pressed="false">Spin</button>
+<button id="sky">Day</button><button id="reset">Reset</button><button id="save">↓ GLB</button>
+</footer>
+</main>
+<script type="module" src="./src/studio/gallery.js"></script>
+</body></html>

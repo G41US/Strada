@@ -1,3 +1,4 @@
+import {addresses} from './studio/quarter.js'
 import {depot} from './transit.js'
 import {respond} from './responders.js'
 import {ridge} from './ridge.js'
@@ -11,7 +12,7 @@ export const sites=[...stops,
   {name:'Harbour market',x:-154.5,z:-154.5},
   {name:'West gate',x:-463.5,z:257.5},
   {name:'North gate',x:-463.5,z:-257.5},
-  {name:'Passo Alto summit',...ridge[163]},depot]
+  {name:'Passo Alto summit',...ridge[163]},depot,...addresses]
 export const runs=[
   ['Airport taxi',[5,0],1900,0,'Luca needs a lift from the taxi rank to his flight.'],
   ['Night ride',[6,3],3100,0,'Mira just finished a night shift. Take her to the beach.'],
@@ -32,7 +33,9 @@ export const weather=[3,2,1,3,3,1]
 export const forecast=t=>weather[Math.floor(t/180)%weather.length]
 export const sitePin=i=>{
   const p=sites[i]
-  return {...waypoint(p.area??'city',p),name:p.name}
+  const pin={...waypoint(p.area??'city',p),name:p.name}
+  if(p.kind==='studio')pin.venue=p
+  return pin
 }
 export function loadLife(src){
   const d=src??{}

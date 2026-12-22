@@ -1,3 +1,5 @@
+import {District} from './studio/district.js'
+import {streetCamera,inside as studioInterior} from './studio/quarter.js'
 import {inspectPanel} from './access-panels.js'
 import {fleet,loans} from './transit.js'
 import {displayFleet,transport} from './transit-art.js'
@@ -256,6 +258,7 @@ export class Renderer {
     }`)
     land.side=T.DoubleSide
     city.root.add(island(land))
+    this.district=new District(this.city.root)
     this.cityMap.services=fleet().concat(loans())
     const fleetMaterial=this.fleetMaterial=city.material(plain)
     this.services=this.cityMap.services.map(v=>transport(v.kind,fleetMaterial,v.loan))
@@ -688,7 +691,7 @@ export class Renderer {
       // Baked model faces +z; the walker's yaw 0 heads along local -z.
       this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose,w)
       const distance=w.ride?(w.ride.kind==='Shuttle'?11:w.ride.kind==='Courier'?5:8):3.2+.44*(w.swing||0)
-      const back=roomCamera(f.name,w,distance*Math.cos(w.pitch))
+      const back=streetCamera(f.name,w,roomCamera(f.name,w,distance*Math.cos(w.pitch)))
       const up=Math.min(w.ride?4:2,back*Math.tan(w.pitch))
       if(back<.68&&!w.phone)this.avatar.mesh.visible=false
       const focus=f.base+w.y+(f===cityFrame?height(w.x,w.z):0)+(w.swim?.36:1.12)-.22*(w.bend||0)
@@ -979,6 +982,7 @@ export class Renderer {
       this.u.tunnelHue.value.set(1,.78,.52).lerp(new V(.54,.84,1),smooth(160,480,progress))
       this.u.rain.value*=1-this.u.under.value
     }
+    if(s.frame===cityFrame&&s.walker&&studioInterior(focus))this.u.rain.value=0
     if(gate)citySun(this.u)
     this.u.timedRun.value=Number(!!(s.racing||s.competing))
     this.forte.update(d,time)
@@ -1055,6 +1059,7 @@ export class Renderer {
         for(const w of m.wheels)w.rotation.x=-v.spin
       }
       displayFleet(this.services,this.cityMap.services,s.frame===cityFrame?focus:{x,z},s,this.car,nearCity)
+      if(nearCity)this.district.update(s.frame===cityFrame?focus:{x,z},this.peopleTime.value,this.u.night.value,this.u.rain.value)
       if(nearCity)this.city.update(s.frame===cityFrame?focus:{x,z},performance.now()/1000)
       if(s.frame===cityFrame&&!this.cityPeople)this.cityPeople=(this.peopleData??=loadPeople()).then(data=>{
         // Porto Sera's pavements: a lane round each block, 1.3 m in from the kerb.

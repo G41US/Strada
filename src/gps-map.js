@@ -1,6 +1,8 @@
 import {ridge} from './ridge.js'
 import {stops} from './ponente.js'
-import {venues} from './venues.js'
+import {venues as originalVenues} from './venues.js'
+import {addresses} from './studio/quarter.js'
+const venues=[...originalVenues,...addresses]
 import {areaOf,routeTo,waypoint} from './gps.js'
 import {drawWorld,worldPoint,playerMark,nearestPin,drawRoute,tunnelPoint} from './world-map.js'
 import {arrow} from './navigation.js'

@@ -1,3 +1,4 @@
+import {avenue,quarterHit,lots} from './studio/quarter.js'
 // West of Porto. The map, routing graph, causeways and collision openings
 // use the same two cross streets, at grid rows 2 and 7.
 export const crossings=[-257.5,257.5]
@@ -14,7 +15,13 @@ const link=(x,z,X,Z,width=18,dirt=false)=>roads.push({a:{x,z},b:{x:X,z:Z},width,
 for(const z of crossings){
   for(let i=0;i<3;i++)link(west[i],z,west[i+1]??-463.5,z,22)
 }
-for(const x of west)for(const z of crossings)link(x,0,x,z,x===-1500?42:18,x===-1080)
+for(const x of west)for(const z of crossings){
+  if(x!==-1500&&z<0){
+    link(x,0,x,avenue,18,x===-1080)
+    link(x,avenue,x,z,18,x===-1080)
+  }else link(x,0,x,z,x===-1500?42:18,x===-1080)
+}
+link(-1080,avenue,-700,avenue)
 for(let i=0;i<2;i++)link(west[i],0,west[i+1],0,12,true)
 export const beach=(x,z)=>x>-1320&&x<-880&&z< -362&&z> -422
 export const scenery=[]
@@ -39,6 +46,7 @@ export function ponenteContact(x,z,r,test,climbing=false){
   if(x< -1610+r)test(-1610,z,1,0,-1610+r-x)
   if(x< -610&&Math.abs(z)>420-r&&(z<0||Math.abs(x+1080)>10-r))test(x,side*420,0,-side,Math.abs(z)-420+r)
   if(x> -610)return
+  quarterHit(x,z,r,test)
   for(const o of scenery){
     if(o.deck&&r===.32&&climbing)continue
     const dx=x-o.x,dz=z-o.z,u=o.w/2+r-Math.abs(dx),v=o.d/2+r-Math.abs(dz)
@@ -56,5 +64,6 @@ export function drawWest(c){
     c.beginPath();c.moveTo(a.x,a.z);c.lineTo(b.x,b.z);c.stroke()
   }
   c.fillStyle='#343e46'
+  for(const l of lots)c.fillRect(l.x-10,l.z-7,20,14)
   for(const o of scenery)c.fillRect(o.x-o.w/2,o.z-o.d/2,o.w,o.d)
 }

@@ -104,10 +104,10 @@ export function phonePanel(app,row){
       body+=button('tow','Roadside repair',a.cover?'Covered':'€450')+button('deliver','Recover selected vehicle','€150')+button('go-3','Porto Fuel')+button('go-4','Costa Service')
     }else if(page===5){
       body+=row('gps','Open GPS map','pin')
-      body+=button('site-'+(sites.length-1),'Marina motor pool','Drive a loan vehicle','car')
+      body+=button('site-11','Marina motor pool','Drive a loan vehicle','car')
       body+=text('Walk to the bays north of the road. Use the movement stick to drive. Drive across districts and stop in town or on the pad to get out.')
       if(s.frame?.name==='city'&&!s.walker?.ride)body+=button('returnLoans','Return parked loans','Marina')
-      sites.slice(0,-1).forEach((v,i)=>{body+=button('site-'+i,v.name)})
+      sites.forEach((v,i)=>{if(i!==11)body+=button('site-'+i,v.name)})
     }
   }
   return '<div class="stack">'+body+row('resume','Resume','resume')+'</div>'
@@ -126,7 +126,8 @@ export async function phoneAction(app,name){
   if(action==='returnLoans')return say(returnLoans(s))
   if(action==='site'){
     hud.setWaypoint(sitePin(id))
-    if(id===sites.length-1)return say('Motor pool · Walk 26 m north of the road to the marked bays')
+    if(id===11)return say('Motor pool · Walk 26 m north of the road to the marked bays')
+    if(id>=12){return say(sites[id].name+' · Entrance on the '+(id<17?'north':'south')+' side')}
     if(id===4)return say('Clothing · Walk to the east house, 45 m north of the road')
     menu.close();return
   }

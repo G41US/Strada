@@ -1,3 +1,4 @@
+import {inside,lots} from './studio/quarter.js'
 import {onRidge} from './ridge.js'
 import {updateFleet} from './transit.js'
 import {streetAction,useStreet} from './street-life.js'
@@ -108,11 +109,11 @@ export class Strada {
       if(!this.ready||this.menu.page||w?.transfer||w?.climb)return
       if(op==='street')useStreet(this)
       if(op==='phone')this.action('phone')
-      if(w&&op==='jump'){
+      if(w&&!w.seat&&op==='jump'){
         if(w.swim)w.dive=2.5
         else if(!w.lift){w.vertical=4.2;w.crouch=false}
       }
-      if(w&&op==='low')w.crouch=!w.crouch
+      if(w&&!w.seat&&op==='low')w.crouch=!w.crouch
     }
     this.hud.root.append(this.quick)
     this.trial=new Trial()
@@ -254,12 +255,12 @@ export class Strada {
         return
       }
       if(s.drift){set('place','Lago di Sera');set('next','Drift pad');set('remain','Free roam');return}
-      const venue=s.walker&&insideVenue(s.frame?.name,p)
+      const venue=s.walker&&(insideVenue(s.frame?.name,p)||(s.frame?.name==='city'&&inside(p)))
       if(venue){
         const visited=this.visited??=new Set()
         if(!visited.has(venue.name)){
           visited.add(venue.name)
-          hud.toast(venue.name+'  ·  '+visited.size+' / '+venues.length+' discovered',2)
+          hud.toast(venue.name+'  ·  '+visited.size+' / '+(venues.length+lots.length)+' discovered',2)
         }
         set('place',venue.name);set('next','Exploring');set('remain','On foot')
         return

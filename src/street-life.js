@@ -1,3 +1,4 @@
+import {inQuarter,furniture} from './studio/quarter.js'
 import {nearLoan,hitsOwner} from './transit.js'
 import {decks} from './ponente.js'
 import {waypoint} from './gps.js'
@@ -7,6 +8,7 @@ export const boutique={x:-729,z:-303}
 export function streetAction(s){
   const w=s.walker
   if(!w||w.transfer)return
+  if(w.seat)return {name:'Stand up'}
   if(w.ride)return {name:'Get out',car:w.ride}
   for(const car of s.cityZone?.map.services??[]){
     if(car.loan&&car.area===s.frame?.name&&nearLoan(w,car)&&!w.swim&&!w.lift&&!w.climb&&!w.deck)return {name:'Drive '+car.label,car}
@@ -17,6 +19,10 @@ export function streetAction(s){
   }
   if(s.frame?.name!=='city')return
   if(w.swim||w.lift||w.climb||w.deck)return
+  if(inQuarter(w.x,w.z)){
+    const obj=furniture.find(o=>o.name&&Math.hypot(w.x-o.x,w.z-o.z)<1.95&&(w.z-o.z)*o.dir>0)
+    if(obj)return {name:obj.name,obj}
+  }
   for(const deck of decks){
     const dx=w.x-deck.x,dz=w.z-deck.z
     if(Math.abs(dx)<deck.w/2+1.4&&Math.abs(dz)<deck.d/2+1.4)return {name:'Climb',deck}
@@ -43,7 +49,28 @@ export function streetAction(s){
 export function useStreet(app){
   const s=app.state,w=s.walker,action=streetAction(s),c=app.career
   if(!action)return
-  const {car}=action
+  if(w.seat){Object.assign(w,w.seat);w.seat=null;return}
+  const {car,obj}=action
+  if(obj){
+    if(action.name==='Sit'){
+      w.seat={x:w.x,z:w.z,view:w.view,yaw:w.yaw}
+      w.x=obj.x;w.z=obj.z;w.yaw=obj.dir>0?Math.PI:0;w.view=w.yaw+2.3
+      w.pace=0;w.crouch=false;w.phone=false;return
+    }
+    if(action.name==='Buy soda'){
+      if(!c.active||!c.spend(2))return app.hud.toast('Requires €2 in career mode',2)
+      c.save();w.gesture=1.2;app.hud.toast('Cold soda · −€2',2);return
+    }
+    if(action.name==='Refuel'){
+      if(!c.active||c.temporary)return app.hud.toast('Bring your career vehicle',2)
+      if(Math.hypot(s.x-obj.x,s.z-obj.z)>13)return app.hud.toast('Park closer to the pump',2)
+      const cost=Math.ceil((100-c.data.fuel)*1.8)
+      if(cost<=0)return app.hud.toast('Tank full',2)
+      if(!c.spend(cost))return app.hud.toast('Refill costs €'+cost,2)
+      c.data.fuel=100;s.emptyTank=false;c.save();app.hud.toast('Full tank · −€'+cost,2);return
+    }
+    app.menu.mobile=2;app.menu.show('phone');return
+  }
   if(action.actor){
     const p=action.actor
     p.chat=3.5

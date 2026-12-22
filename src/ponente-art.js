@@ -1,3 +1,4 @@
+import {avenue} from './studio/quarter.js'
 import * as T from 'three'
 import {roads,scenery,crossings} from './ponente.js'
 
@@ -24,6 +25,12 @@ export function island(material=new T.MeshBasicMaterial({vertexColors:true})){
     if(!dirt)for(let i=14;i<(dx||dz)-11;i+=13)
       box(a.x+(dx?i:0),.012,a.z+(dz?i*Math.sign(b.z):0),dx?6:.32,.02,dz?6:.32,0xe9e4c9)
   }
+  for(const side of [-1,1]){
+    box(-890,-.07,avenue+side*16,164,.164,14,0xaaa598)
+    box(-890,.018,avenue+side*9,164,.04,.28,0xeee2c9)
+    for(let i=0;i<12;i++)box(-980,.018,avenue+side*(.5+i*.72),3,.025,.35,0xeee2c9)
+  }
+  box(-1540,-.2,70,39,.4,33,0x606266)
   // Four loading bays, facing the village road.
   box(-732,-.19,-282,26,.4,28,0x555e63)
   for(let i=0;i<5;i++)box(-744+6*i,.025,-284,.14,.025,11,0xffca55)

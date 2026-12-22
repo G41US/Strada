@@ -1,6 +1,8 @@
 import {ridge} from './ridge.js'
 import {drawWest} from './ponente.js'
-import {venues} from './venues.js'
+import {venues as originalVenues} from './venues.js'
+import {addresses} from './studio/quarter.js'
+const venues=[...originalVenues,...addresses]
 // The atlas and both HUD views project the same physical frames. Nothing
 // in the drawing code moves a district to make it fit on the screen.
 import {cityFrame,GATE} from './city-link.js'
