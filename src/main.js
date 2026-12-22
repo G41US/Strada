@@ -27,6 +27,7 @@ import {serie,coachFor,paintSlot} from './serie.js'
 import {lineup,colours,paint} from './motor.js'
 import {clamp,tunnelShade,sections} from './route.js'
 import {Input} from './input.js'
+import {icon} from './icons.js'
 import {HUD} from './hud.js'
 import {Menu} from './menu.js'
 import {Duo} from './duo.js'
@@ -102,13 +103,12 @@ export class Strada {
     this.quick=document.createElement('div')
     this.quick.id='quick'
     this.quick.hidden=true
-    this.quick.innerHTML='<button data-do="phone">Phone</button><button data-do="jump">Jump</button><button data-do="low">Crouch</button><button data-do="street" hidden></button>'
+    this.quick.innerHTML='<button data-do="jump">Jump</button><button data-do="low">Crouch</button><button data-do="street" hidden></button>'
     this.quick.onclick=e=>{
       const s=this.state,w=s.walker,op=e.target.dataset.do
       e.target.blur()
       if(!this.ready||this.menu.page||w?.transfer||w?.climb)return
       if(op==='street')useStreet(this)
-      if(op==='phone')this.action('phone')
       if(w&&!w.seat&&op==='jump'){
         if(w.swim)w.dive=2.5
         else if(!w.lift){w.vertical=4.2;w.crouch=false}
@@ -116,6 +116,15 @@ export class Strada {
       if(w&&!w.seat&&op==='low')w.crouch=!w.crouch
     }
     this.hud.root.append(this.quick)
+    const phone=this.phoneButton=document.createElement('button')
+    phone.hidden=true;phone.setAttribute('aria-label','Phone');phone.title='Phone · J'
+    phone.innerHTML=icon('phone',18)
+    phone.onclick=()=>{
+      phone.blur()
+      const w=this.state.walker
+      if(this.ready&&!this.menu.page&&!w?.transfer&&!w?.climb)this.action('phone')
+    }
+    this.hud.root.querySelector('.quick').prepend(phone)
     this.trial=new Trial()
     this.sectors=new SectorBook(staging)
     this.journey=new Journey(staging)
@@ -227,7 +236,7 @@ export class Strada {
     walk.className='tapCamera cityWalk';walk.setAttribute('aria-label','Get out and walk  /  T')
     walk.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l3-4 4 1 2 4M11 8l-1 5"/></svg>'
     walk.onclick=()=>{this.action('walk');walk.blur()}
-    hud.root.querySelector('.quick')?.prepend(walk)
+    this.phoneButton.after(walk)
     hud.update=(s,now,fps)=>{
       update(s,now,fps)
       hud.root.classList.toggle('inCity',!!s.city)
@@ -670,18 +679,18 @@ export class Strada {
       }
     }
     careerDisplay(this)
-    this.quick.hidden=!!s.pair&&!s.pair.convoy||!s.openRoad||!!s.walker?.transfer
+    this.phoneButton.hidden=!!s.pair&&!s.pair.convoy||!s.openRoad||!!s.walker?.transfer
+    this.quick.hidden=this.phoneButton.hidden||!s.walker
     if(!this.quick.hidden){
       const w=s.walker
-      this.quick.classList.toggle('walking',!!w)
-      const action=streetAction(s),button=this.quick.children[3]
+      const action=streetAction(s),button=this.quick.children[2]
       button.hidden=!action||!!w?.phone
       if(action&&button.textContent!==action.name)button.textContent=action.name
-      this.quick.children[1].hidden=!!(w?.ride||w?.phone)
+      this.quick.children[0].hidden=!!(w?.ride||w?.phone)
       const mode=w?.swim?'Dive':'Jump'
-      if(this.quick.children[1].textContent!==mode)this.quick.children[1].textContent=mode
-      this.quick.children[2].hidden=!!(w?.swim||w?.ride||w?.phone)
-      this.quick.children[2].classList.toggle('chosen',!!w?.crouch)
+      if(this.quick.children[0].textContent!==mode)this.quick.children[0].textContent=mode
+      this.quick.children[1].hidden=!!(w?.swim||w?.ride||w?.phone)
+      this.quick.children[1].classList.toggle('chosen',!!w?.crouch)
     }
     if(s.walker?.transfer||canvas.style.opacity){
       canvas.style.opacity=s.walker?.fade&&!this.menu.page?String(1-s.walker.fade):''

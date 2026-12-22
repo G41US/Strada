@@ -94,6 +94,7 @@
   #touch>div{gap:.3rem}
   #hud .quick{margin-right:-5px}
   #hud .quick button{width:38px}
+  #hud:not(.inEvent) .objective{top:calc(var(--bottom) + 46px)}
   #hud .routeUnit{min-width:0}
   #hud .nextLeg{gap:.4em}
   #hud #remain{padding-left:.2em}
