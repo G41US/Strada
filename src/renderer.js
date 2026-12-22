@@ -7,8 +7,8 @@ import {realUniforms} from './real.js'
 import {Ridge} from './ridge-art.js'
 import {onRidge} from './ridge.js'
 const outfits=[[0,0,0],[.62,.13,.2],[.2,.42,.68],[.86,.74,.52]]
-import {island} from './ponente-art.js'
-import {drawWest} from './ponente.js'
+import {island,dressIsland} from './ponente-art.js'
+import {drawWest,lampPosts} from './ponente.js'
 import {showPatrol} from './patrol.js'
 import {addVenues} from './venue-art.js'
 import {roomCamera} from './venues.js'
@@ -250,18 +250,17 @@ export class Renderer {
     this.cityMap.harbour=true
     const city=this.city=new CityWorld(this.u,cityFleet,BASE)
     placeCity(city.root)
-    const land=city.material(vehicleShadow+`void main(){
-      vec3 n=normalize(N);
-      if(dot(n,cameraPosition-P)<0.)n=-n;
-      float grain=texture2D(groves,P.xz*.37+P.y*.1).g;
-      vec3 c=lit(vTone.rgb*(.84+.32*grain),n,P,.15)*playerShadow(P);
-      gl_FragColor=vec4(aerial(c,P),1.);
-    }`)
-    land.side=T.DoubleSide
-    city.root.add(island(land))
-    this.district=new District(this.city.root)
     this.cityMap.services=fleet().concat(loans())
     realUniforms(this.u)
+    city.root.add(island(this.u))
+    dressIsland(city.root)
+    // The game's own cars on show at Velo Motors and in the workshop.
+    this.district=new District(this.city.root,{u:this.u,car:(i,k)=>{
+      const car=new Motor(cityFleet[i?(k<0?9:10):(k<0?6:8)]??cityFleet[0],this.u,common,i?3:k<0?0:1)
+      car.setParked(true);car.pose(0,0,0,0,0,0,0)
+      car.traverse(o=>o.layers.set(5))
+      return car
+    }})
     this.services=this.cityMap.services.map(v=>transport(v.kind,v.loan))
     this.services.forEach((m,i)=>(this.cityMap.services[i].loan?this.scene:city.root).add(m.root))
     this.assistance=transport('Recovery')
@@ -281,6 +280,7 @@ export class Renderer {
       this.cityMap.harbourLamps.push({x:eastX(ez)+side*5.76,y:deck(ez),z:ez,nx:-side,nz:0,bulb:4.15})
       this.cityMap.harbourLamps.push({x:approach+side*5.76,y:deck(z),z,nx:-side,nz:0,bulb:4.15})
     }
+    for(const l of lampPosts)this.cityMap.harbourLamps.push({x:l.x+l.nx*1.36,y:0,z:l.z+l.nz*1.36,nx:l.nx,nz:l.nz,bulb:8.04})
     city.streetMesh.layers.set(1)
     this.scene.add(city.root,city.streetMesh)
     this.bore=expressway(this.cityMap.tunnel,this.u)

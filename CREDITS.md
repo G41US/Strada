@@ -60,3 +60,36 @@ From Sketchfab, CC-BY-4.0. Resized, simplified and relit for the game; makers' b
 - Bus: "City Bus - rigged | РоАЗ-5236" by Yo.Ri, https://sketchfab.com/3d-models/none-36646fcf41da498ca24a02f4b6fb1d95
 - Forest: "Low Poly Forest Tree Pack" by 99.Miles, https://sketchfab.com/3d-models/none-5ff5a51e74324845a4e4905f182dfb2b
 - Mossy rock: "Mossy rock in the park  video timelapse tutorial" by 3dhdscan, https://sketchfab.com/3d-models/none-f03856b8243a442d9193598121918883
+- Plane: "ATR - 72" by Maxtq3D, https://sketchfab.com/3d-models/none-521b60400c5a45949b62dc3ad2a22dcc
+- Speedboat: "Riva aquarama lamborghini" by Anton Kovalev, https://sketchfab.com/3d-models/none-9d5716a2ab6645b9a1452f1d6b0372ef
+- Jet ski: "Kawasaki 310XUltra Jet Ski" by XOIAL, https://sketchfab.com/3d-models/none-37a2348f02da472d98310fd5621307c6
+- Bicycle: "Old red bicycle" by patrakeevasveta, https://sketchfab.com/3d-models/none-577376dfd2f142359dbac143a49a2489
+- Bench: "Classic Park Bench (Low Poly)" by Berk Gedik, https://sketchfab.com/3d-models/none-01a5b64427984632bb44242da3813bb1
+- Bin: "Green City Trash Can" by Raphael Escamilla, https://sketchfab.com/3d-models/none-c5d23e21daef4fc2a62704149f5f9af6
+- Cones, barrier: "Traffic Cones" by NotAnotherApocalypticCo., https://sketchfab.com/3d-models/none-e03b1d2dfdc0416bb8324d15573ea60c
+- Cash machine: "ATM Machine" by local.yany, https://sketchfab.com/3d-models/none-a46268e7c6ad4950bf5b346ce3981568
+- Vending machine: "Vending Machine" by RackRibs, https://sketchfab.com/3d-models/none-d62a741a00e04d84bc45b6ccb039cf8a
+- Fuel pump: "EV_charging_model" by tube, https://sketchfab.com/3d-models/none-fe35d2be3dbc44588c2cfd8d73b3d230
+- Bus shelter: "Standard Bus Stop" by Pukka Films, https://sketchfab.com/3d-models/none-32cc4c5f6aa147acabdb173e2d2373fa
+- Laptop: "Laptop" by Aullwen, https://sketchfab.com/3d-models/none-7d870e900889481395b4a575b9fa8c3e
+- TV: "Flat Screen Television" by HippoStance, https://sketchfab.com/3d-models/none-f90d4fb91dd34b6791e8d66d00f96591
+- Armchair: "Armchair" by Yury Misiyuk, https://sketchfab.com/3d-models/none-4c85231b2a5349efaa7e9d6b0c2f0b8e
+- Table: "Wooden bar table with steel footboard" by Mike Piven, https://sketchfab.com/3d-models/none-a711a387e3534814a86bce5892e1956a
+- Velo Motors: "Modern Office Building" by CN Entertainment, https://sketchfab.com/3d-models/none-3f54b8d7a7064b0da523c49187efcf60
+- Casa Sole: "villa" by TiZeta, https://sketchfab.com/3d-models/none-92859eb82a344134806b37cc209927c6
+- Aurora Suites: "Bordeaux Flat 1 corner [France]" by Lost Gecko, https://sketchfab.com/3d-models/none-cde0ef76b4ab482bad79d29fe5fb7a88
+- Blu Service: "M3 Mart" by m3org, https://sketchfab.com/3d-models/none-833699c4a15b4d1ab3e3d79068972431
+- Trattoria Uno: "Brick Shop Building | Lowpoly" by Frid.blend, https://sketchfab.com/3d-models/none-548d4a0e62b54efcab4483fb6d0c3611
+- Sera Air: "Small airport terminal building complex." by soysascha, https://sketchfab.com/3d-models/none-f93a362f8a1f4e2c92f65310cfdd7fe2
+- San Marco Clinic: "Hospital" by iagoArt3D, https://sketchfab.com/3d-models/none-f91637b01dde4749aafd56ea37fa3b21
+- Police Station: "Police Station" by VertexForge, https://sketchfab.com/3d-models/none-4dfba1abaff74c38a016396a92e6a195
+- Galleria: "Realistic Storefront by Jungle Jim" by Jungle Jim, https://sketchfab.com/3d-models/none-a6a237f6b4ef4b6b95b0403d4ffc6978
+- Officina: "Fire Station No. 1" by CommonSpence, https://sketchfab.com/3d-models/none-87edf04deb28434993274d9f05070865
+- Marina houses: "Nivelles House 9 [Belgium]" by Lost Gecko, https://sketchfab.com/3d-models/none-9a6bbcb6da704592b368e29b87cac11d
+- Farm barn: "Red Barn" by volvor, https://sketchfab.com/3d-models/none-906b74a1b8d7443eb66545dcc8a1b1c7
+- Airfield hangar: "Sci Fi Hangar" by GetDeadEntertainment, https://sketchfab.com/3d-models/none-0625335964a5496980ccfbc3b76c49ff
+- Control tower: "Air Traffic Control Tower" by abass20, https://sketchfab.com/3d-models/none-84f215391662453680e646649d42b264
+- Cargo containers: "Shipping container" by Evan, https://sketchfab.com/3d-models/none-5c26a86ff20c4df689b5fbd760337845
+- Dock: "Old pier (Game ready)" by PT34, https://sketchfab.com/3d-models/none-3c21842960a74452a13609a584f38762
+- Falls: rock: "Stránská rock 1" by 3dhdscan, https://sketchfab.com/3d-models/none-4118802ad14243d59f34c2be3fa77cd4
+- Palm trees: "Palm Tree Pack LOWPOLY" by sixonetwo, https://sketchfab.com/3d-models/none-fd439b0f82c34497aabb21c68ad2fb34

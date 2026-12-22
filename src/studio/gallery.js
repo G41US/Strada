@@ -61,8 +61,7 @@ function fit(){
  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()
  const angle=Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect))
  const dist=1.73/Math.sin(angle)*(h<470?1.24:1)
- const cut=mode&&models[index]?.action==='Cutaway'
- camera.position.set(...(cut?[.22,1,.45]:index===0?[1,.42,1.05]:[.54,.31,1])).setLength(dist)
+ camera.position.set(.54,.31,1).setLength(dist)
  controls.target.set(0,0,0);controls.minDistance=.32;controls.maxDistance=dist*4;controls.update()
 }
 new ResizeObserver(fit).observe(main)
@@ -82,20 +81,9 @@ function animateClip(){
 }
 clip.onchange=animateClip
 function interact(){
- const action=models[index].action
- if(action==='Signal'){
-  for(let i=0;i<3;i++){
-   const m=model.getObjectByName('Lamp'+i).material
-   m.emissiveIntensity=i===mode?2:0
-   m.color.copy(m.emissive).multiplyScalar(i===mode?1:.12)
-  }
- }else if(action==='Cutaway'){
-  model.getObjectByName('Roof').visible=!mode
-  fit()
- }
  act.setAttribute('aria-pressed',String(!!mode))
 }
-act.onclick=()=>{mode=(mode+1)%(models[index].action==='Signal'?3:2);interact()}
+act.onclick=()=>{mode=(mode+1)%2;interact()}
 async function show(i){
  const id=++serial,entry=models[i]
  index=i;mode=amount=0;spin(false)
@@ -111,9 +99,10 @@ async function show(i){
  stand.clear();dispose(model);model=null;status.textContent='Loading…'
  try{
   let object
-  if(entry.file){
-   const g=await new GLTFLoader().loadAsync('./people/'+entry.file)
+  if(entry.file||entry.real){
+   const g=await new GLTFLoader().loadAsync(entry.real?'./real/'+entry.real+'.glb':'./people/'+entry.file)
    object=g.scene
+   if(entry.real)object.traverse(o=>{if(o.isMesh){o.castShadow=true;o.material.roughness=.7}})
    if(g.animations.length){
     const map=await new T.TextureLoader().loadAsync('./people/lead.webp')
     map.flipY=false;map.colorSpace=T.SRGBColorSpace
@@ -135,7 +124,7 @@ async function show(i){
   model.traverse(o=>{if(o.isMesh)count+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3})
   $('#info').textContent=count.toLocaleString()+' triangles  ·  Drag to orbit'
   if(entry.action){act.hidden=false;act.textContent=entry.action;interact()}
-  save.disabled=false;fit();status.textContent=''
+  save.disabled=false;save.hidden=!!entry.real;fit();status.textContent=''
  }catch(e){status.textContent='Could not load '+entry.name+'. Select another model or retry.';console.error(e)}
 }
 const category=$('#category'),query=$('#query')
@@ -182,8 +171,6 @@ renderer.setAnimationLoop(t=>{
  controls.update(dt);mixer?.update(dt)
  if(model){
   amount+=(mode-amount)*(1-Math.exp(-dt*8))
-  if(models[index].action==='Doors')for(const k of [-1,1])model.getObjectByName('Door'+k).rotation.y=-k*amount*1.12
-  if(models[index].action==='Lid')model.getObjectByName('Lid').rotation.x=-.22+1.78*amount
  }
  if(rain.visible)rain.position.y=1-(t*.005%2)
  renderer.render(scene,camera)

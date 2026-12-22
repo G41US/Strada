@@ -1,25 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {readFile} from 'node:fs/promises'
+import {access,readFile} from 'node:fs/promises'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {models} from '../src/studio/catalog.js'
-import {District} from '../src/studio/district.js'
-import {inside,lots,quarterHit,furniture,streetCamera} from '../src/studio/quarter.js'
+import {District,rooms} from '../src/studio/district.js'
+import {shells,inside,lots,quarterHit,furniture,streetCamera} from '../src/studio/quarter.js'
 import {streetAction,useStreet} from '../src/street-life.js'
 import {Avatar} from '../src/lead.js'
 import {moveWalker} from '../src/on-foot.js'
 
-test('Each studio model has valid bounds and all controls resolve',async()=>{
+test('Each studio model exists or builds with valid bounds',async()=>{
  for(const m of models){
   if(m.file){
    const b=await readFile('public/people/'+m.file)
    assert.equal(b.readUInt32LE(8),b.length)
    continue
   }
+  if(m.real){await access('public/real/'+m.real+'.glb');continue}
   const o=m.make(),bounds=new T.Box3().setFromObject(o,true)
   assert.ok(!bounds.isEmpty()&&[...bounds.max,...bounds.min].every(Number.isFinite),m.name)
-  for(const n of ({Doors:['Door1','Door-1'],Cutaway:['Roof'],Lid:['Lid'],Signal:['Lamp0','Lamp1','Lamp2']})[m.action]??[])assert.ok(o.getObjectByName(n))
  }
 })
 test('Street entrances clear on foot, reject vehicles and keep the camera inside',()=>{
@@ -50,20 +50,33 @@ test('Seat interaction poses the rig and restores the pedestrian clear of the be
  useStreet({state:s})
  assert.equal(w.z,bench.z+1)
 })
-test('District loads in batches, opens doors, moves waves and culls distant models',()=>{
- const d=new District(new T.Group())
+test('District builds near parts first, opens doors and culls distant ones',()=>{
+ const cars=[],d=new District(new T.Group(),{car:(i,k)=>{cars.push([i,k]);return new T.Object3D()}})
  for(const p of [...lots,{x:-1100,z:-370},{x:-1540,z:70},{x:-1005,z:-120.5,vel:8,yaw:1}]){
   for(let j=0;j<65;j++)d.update(p,1+j*.015,.6,.4)
  }
- for(const a of d.parts){
-  assert.ok(a.o)
-  assert.ok(a.o.children.length<=3)
-  for(const c of a.o.children)assert.ok(c.layers.isEnabled(5)&&c.geometry.attributes.position.array.every(Number.isFinite))
- }
+ assert.ok(d.parts.every(a=>a.o?.children.length))
+ assert.deepEqual(cars.sort().join(' '),'0,-1 0,1 9,-1 9,1')
  d.update({x:lots[0].x,z:lots[0].z+7},3)
  assert.ok(d.parts[2].o.position.x<lots[0].x-1.5)
  d.update({x:400,z:0},4)
  assert.ok(d.parts.every(a=>!a.o.visible))
+})
+test('Furniture stays on the solid blocks or against the walls, and every model exists',async()=>{
+ for(const [i,list] of rooms.entries())for(const [name,x,y,z] of [...list,['Venue-'+i],['Room-'+i]]){
+  await access('public/real/'+name+'.glb')
+  if(x===undefined)continue
+  const h=(X,Z)=>{let hit=false;const l=lots[i];quarterHit(l.x+l.dir*X,l.z+l.dir*Z,.05,()=>hit=true);return hit}
+  assert.ok(y>1||h(x,z)||Math.abs(x)>7||z<-5,name+' '+x+' '+z)
+  assert.ok(Math.abs(x)>1.3||z<-5,'the aisle is clear')
+ }
+})
+test('Walls match the real buildings from every side',()=>{
+ for(const l of lots){
+  const [a,b,back]=shells[l.i],hit=(x,z)=>{let h=false;quarterHit(l.x+l.dir*x,l.z+l.dir*z,.32,()=>h=true);return h}
+  assert.ok(hit(-a,0)&&hit(b,0)&&hit(0,-back),l.name)
+  assert.ok(!hit(-a-.5,0)&&!hit(b+.5,0)&&!hit(0,-back-.5),l.name)
+ }
 })
 
 test('GPS ends inside each correct frontage, with a final walking segment',async()=>{

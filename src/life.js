@@ -71,8 +71,8 @@ export function stepLife(c,s,dt,notify,pin){
   const dirt=s.frame?.name==='city'&&s.x< -690&&(Math.abs(s.x+1080)<10||Math.abs(s.z)<7)
   a.dirt=Math.min(1,a.dirt+Math.abs(s.vel)*dt*(dirt?.0005:.000015))
   s.grime=a.dirt
-  if(!a.found&&s.walker?.deck?.x===-814){
-    a.found=true;d.cash+=750;record(a,'Hidden cash at Porto Cargo · +€750')
+  if(!a.found&&s.walker?.deck?.x===-1016){
+    a.found=true;d.cash+=750;record(a,'Hidden cash on the Lido pier · +€750')
     notify('Hidden cash · +€750');c.save()
   }
   const r=a.run

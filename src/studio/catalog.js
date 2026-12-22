@@ -1,16 +1,15 @@
-import {coupe} from './coupe.js'
-import {props,prop} from './props.js'
-import {venue} from './buildings.js'
 import {names} from './quarter.js'
-import {cascade,span} from './places.js'
-const vehicles='Transport',buildings='Buildings',tech='Devices',outdoors='Landscape',street='Street'
+import {causeway} from './places.js'
+const set=(group,list)=>list.map(([name,real])=>({name,group,real}))
 export const models=[
- {name:'Rosso GT',group:vehicles,make:()=>coupe(),action:'Doors'},
- {name:'Velora V1',group:tech,file:'Velora-V1.glb'},
+ ...set('Transport',[['Motorcycle','Courier'],['Box truck','Freight'],['Tow truck','Recovery'],['Shuttle bus','Shuttle'],['Turboprop','Plane'],['Speedboat','Boat'],['Jet ski','Jet'],['Bicycle','Bicycle']]),
+ {name:'Velora V1',group:'Devices',file:'Velora-V1.glb'},
  {name:'Driver',group:'Character',file:'lead.glb'},
- ...names.map((name,i)=>({name,group:buildings,make:()=>venue(i),action:'Cutaway'})),
- {name:'Lido falls',group:outdoors,make:()=>cascade()},
- {name:'Cable bridge',group:outdoors,make:()=>span()},
- {name:'Tunnel section',group:outdoors,make:()=>span(true)},
- ...props.map((name,i)=>({name,group:[12,13,14,15,20,21].includes(i)?vehicles:i<4?tech:[16,17].includes(i)?'Furniture':street,make:()=>prop(i),action:({2:'Lid',11:'Signal'})[i]}))
+ ...set('Buildings',names.map((name,i)=>[name,'Venue-'+i])),
+ ...set('Rooms',names.map((name,i)=>[name+' room','Room-'+i])),
+ ...set('Buildings',[['Marina house','House'],['Barn','Barn'],['Hangar','Hangar'],['Control tower','Tower']]),
+ {name:'Cable bridge',group:'Landscape',make:()=>causeway()},
+ ...set('Landscape',[['Lido falls','Falls'],['Mossy rock','Rock'],['Pier','Pier']]),
+ ...set('Street',[['Streetlight','Streetlight'],['Bench','Bench'],['Bin','Bin'],['Cone','Cone'],['Marker post','Post'],['Bus shelter','Shelter'],['Cash machine','ATM'],['Vending machine','Vending'],['Charging point','Charger'],['Container','Container-red']]),
+ ...set('Furniture',[['Armchair','Armchair'],['Table','Table'],['Bookcase','Bookcase'],['Television','TV'],['Laptop','Laptop'],['Fridge','Shelf'],['Snack rack','Rack']])
 ]

@@ -56,7 +56,7 @@ export function phonePanel(app,row){
       }
     }else if(page===1){
       body+=button('app-0','Mira · Dispatch','Jobs','flag')+button('app-11','Velora Assist','Roadside','restart')+button('go-0','Sera Motors','Navigate','car')
-      if(c.active)body+=text('Messages')+a.log.map(text).join('')+(!a.found?text('Mira · Try climbing the middle loading platform at Porto Cargo.'): '')
+      if(c.active)body+=text('Messages')+a.log.map(text).join('')+(!a.found?text('Mira · Try climbing the middle pier on Lido Beach.'): '')
     }else if(page===2){
       body+=text('Bank balance · '+cash(a.bank))+button('deposit','Deposit',cash(Math.min(1000,d.cash)))+button('withdraw','Withdraw',cash(Math.min(1000,a.bank)))
       body+=a.business?button('collect','Collect freight income',cash(a.earned)):button('company','Buy Ponente Freight','€12,000')

@@ -202,16 +202,17 @@ test('Board shuttle, ride around Ponente, leave on clear ground and check all fo
   assert.equal(stops.size,5)
   assert.equal(w.x,bus.x);useStreet(app);assert.equal(w.ride,null)
 })
-test('Climb the cargo platform, find the cache once, then step off',()=>{
+test('Climb the middle pier, find the cache once, then step off',()=>{
   const {s,c,app,d}=session()
-  const w=s.walker={x:-814,z:283.8,step:0,view:0,yaw:0,y:0,pitch:.12}
+  const w=s.walker={x:-1016,z:-357.8,step:0,view:0,yaw:0,y:0,pitch:.12}
   assert.equal(streetAction(s).name,'Climb')
   useStreet(app)
   for(let i=0;i<145;i++)s.tick({})
-  assert.equal(w.deck.x,-814)
+  assert.equal(w.deck.x,-1016)
   assert.ok(w.y>=1)
   for(let i=0;i<10;i++)stepLife(c,s,.1,noop,noop)
   assert.equal(d.cash,6750)
+  w.view=Math.PI/2
   for(let i=0;i<240;i++)s.tick({moveZ:1})
   assert.equal(w.deck,null);assert.ok(w.y<.04)
 })

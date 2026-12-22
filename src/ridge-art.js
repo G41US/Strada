@@ -295,7 +295,7 @@ export class Ridge{
       for(let k=0;k<p.count;k++){
         if(p.getY(k)<4)continue
         this.root.worldToLocal(w.fromBufferAttribute(p,k).applyMatrix4(m.matrixWorld))
-        if(w.z<first-200||w.z>rows.at(-1).z+900)continue
+        if(w.z>rows.at(-1).z+900||w.z< -900)continue
         // Rows run north; the last kilometre swings east, so try all of it.
         let near=0,far=rows.length-1
         while(near<far){const mid=(near+far)>>1;rows[mid].z<w.z?near=mid+1:far=mid}
@@ -303,6 +303,9 @@ export class Ridge{
         const test=j=>{const r=rows[j];if(!r)return;const d=hypot(r.x-w.x,r.z-w.z);if(d<gap){gap=d;y=r.y}}
         for(let j=-60;j<=60;j+=6)test(near+j)
         for(let j=rows.length-160;j<rows.length;j+=5)test(j)
+        // Ponente island keeps the same clear view.
+        const isle=hypot(max(0,abs(w.x+1110)-500),max(0,abs(w.z)-420))
+        if(isle<gap){gap=isle;y=0}
         const top=y-160+max(0,gap-330)*.42
         if(w.y>top){p.setY(k,p.getY(k)-(w.y-top));cut=true}
       }
