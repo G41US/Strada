@@ -65,3 +65,21 @@ for(const v of venues.filter(v=>v.kind!=='fuel'))test(v.name+' has a physical do
   assert.ok(!insideVenue(v.area,w))
   assert.ok(venueShell(v).geometry.attributes.position.array.every(Number.isFinite))
 })
+
+for(const v of venues.filter(v=>v.price))test(v.name+' cannot be entered from any side while locked, and opens once owned',()=>{
+  const enter=(dx,dz,view)=>{
+    const s=state('city',{x:v.x+40,z:v.z+40,yaw:0}),w=s.walker={x:v.x+dx,z:v.z+dz,y:v.y,view,yaw:view,pitch:.1,step:0}
+    for(let i=0;i<900;i++){moveWalker(s,{moveZ:1},1/60,.15);if(insideVenue('city',w))return true}
+    return false
+  }
+  maps.city.locked=[v]
+  try{
+    for(let x=-12;x<=15;x+=.5){assert.ok(!enter(x,5,0),'front '+x);assert.ok(!enter(x,-15,Math.PI),'rear '+x)}
+    for(let z=-12;z<=4;z+=.5){assert.ok(!enter(-14,z,Math.PI/2),'left '+z);assert.ok(!enter(17,z,-Math.PI/2),'right '+z)}
+  }finally{delete maps.city.locked}
+  assert.ok(enter(0,3,0))
+})
+test('Every home for sale registers a lockable door',()=>{
+  const src=readFileSync(new URL('../src/venue-art.js',import.meta.url),'utf8')
+  assert.ok(src.indexOf('userData.gates.push')<src.indexOf('v.shell===false&&!v.sign'))
+})

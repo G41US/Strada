@@ -242,7 +242,12 @@ export function collide(city,x,z,r,out={}){
   const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;out.x=px;out.z=pz;out.nx=nx;out.nz=nz;out.depth=depth;out.ref=ref}}
   roomContacts('city',x,z,r,test)
   for(const door of city.locked??[]){
-    if(Math.abs(x-door.x)<1.4+r&&Math.abs(z-door.z)<r+.2)
+    // Homes have glass walls and side openings, so a locked one is solid all round.
+    if(door.foot){
+      const [x0,x1,z0]=door.foot,sides=[[1,0,door.x+x1+r-x],[-1,0,x-door.x-x0+r],[0,1,door.z+r+.2-z],[0,-1,z-door.z-z0+r]]
+      const [nx,nz,depth]=sides.reduce((a,b)=>b[2]<a[2]?b:a)
+      if(depth>0)test(x,z,nx,nz,depth)
+    }else if(Math.abs(x-door.x)<1.4+r&&Math.abs(z-door.z)<r+.2)
       test(x,door.z,0,1,r+.2+door.z-z)
   }
   const edge=HALF-1

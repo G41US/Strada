@@ -74,6 +74,11 @@ export function addVenues(root,area,displayCar,u){
       const geo=v.glass.map(g=>new T.BoxGeometry(g.w,g.h,g.d).translate(g.x,g.y,g.z))
       for(const g of geo)group.add(new T.Mesh(g,new T.MeshBasicMaterial({color:0xa9c9d8,transparent:true,opacity:.18,depthWrite:false})))
     }
+    if(v.price){
+      const door=new T.Mesh(new T.BoxGeometry(2.62,3,.14),new T.MeshBasicMaterial({color:0x664739}))
+      door.position.set(0,1.5,-.1);door.visible=false
+      group.add(door);root.userData.gates??=[];root.userData.gates.push({door,id:venues.indexOf(v)})
+    }
     if(v.shell===false&&!v.sign){root.add(group);continue}
     const cv=document.createElement('canvas')
     cv.width=1024;cv.height=128
@@ -93,11 +98,6 @@ export function addVenues(root,area,displayCar,u){
     if(v.inSign){inside.position.set(...v.inSign.slice(0,3));inside.scale.setScalar(v.inSign[3]/w)}
     else inside.position.set(0,2.63,v.depth+.23)
     if(!v.sign||v.inSign)group.add(inside)
-    if(v.price){
-      const door=new T.Mesh(new T.BoxGeometry(2.62,3,.14),new T.MeshBasicMaterial({color:0x664739}))
-      door.position.set(0,1.5,-.1);door.visible=false
-      group.add(door);root.userData.gates??=[];root.userData.gates.push({door,id:venues.indexOf(v)})
-    }
     root.add(group)
   }
 }
