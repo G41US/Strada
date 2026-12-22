@@ -288,7 +288,7 @@ export class Renderer {
       const hues=['#ff2e9e','#26e6ff','#ffd126','#6aff5a','#ff4a26','#b45aff']
       for(const n of D.neon){g.fillStyle=hues[n.color];g.fillRect(n.p[0]-1.5,n.p[2]-1.5,3,3)}
     }}
-    addVenues(city.root,'city',()=>new Motor(cityFleet[6]??cityFleet[0],this.u,common,1))
+    addVenues(city.root,'city',i=>new Motor(cityFleet[[6,10,8][i]]??cityFleet[0],this.u,common,[1,0,5][i]),this.u)
     addVenues(this.neon.root,'neon')
     this.zones=[this.cityZone,this.padZone,this.neonZone]
     const inside=(f,x,z,m)=>{const [a,b]=f.toLocal(x,z),[x0,x1,z0,z1]=f.bounds;return a>x0-m&&a<x1+m&&b>z0-m&&b<z1+m}

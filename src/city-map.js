@@ -1,4 +1,4 @@
-import {roomContacts} from './venues.js'
+import {roomContacts,nearRoom,venues} from './venues.js'
 import {roadGrade,roadHeading} from "./san-lupo.js"
 import {eastGate,approach,harbourContacts,placeName} from './san-lupo.js'
 // Porto Sera, an open grid city on the lake. Units are metres, +X east,
@@ -124,6 +124,8 @@ export function buildCity(seed=77){
     if(!posts.has(k))posts.set(k,[])
     posts.get(k).push({x,z,r})
   }
+  // Keep the plaza trees out of the walk-in rooms.
+  for(let i=trees.length;i--;)if(venues.some(v=>v.area==='city'&&nearRoom(v,trees[i],1.5)))trees.splice(i,1)
   for(const l of lamps)post(l.x,l.z,.17)
   for(const t of trees)post(t.x,t.z,.3*t.s*(t.park?1.15:1))
   for(const s of signals)for(const [cx,cz] of [[1,1],[-1,-1],[1,-1],[-1,1]])post(s.x+cx*(ROAD/2+.8),s.z+cz*(ROAD/2+.8),.12)

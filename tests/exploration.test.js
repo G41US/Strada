@@ -59,7 +59,7 @@ for(const v of venues.filter(v=>v.kind!=='fuel'))test(v.name+' has a physical do
   assert.equal(insideVenue(v.area,w),v)
   assert.ok(routeTo(s,door).arrived)
   assert.ok(s.city.collide(v.x,v.z,1.02))
-  assert.ok(s.city.collide(v.x-7.8*v.s,v.z-7.8*v.c,.32))
+  assert.ok(s.city.collide(v.x+(v.depth+.2)*v.s,v.z+(v.depth+.2)*v.c,.32))
   assert.ok(roomCamera(v.area,{...w,view:w.view+Math.PI},7)<7)
   walk(-1,180)
   assert.ok(!insideVenue(v.area,w))

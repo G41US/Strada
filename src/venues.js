@@ -1,10 +1,19 @@
 // Coordinates mark the centre of an open doorway. Local +Z faces the street.
 import {town,quay} from './san-lupo.js'
-const {cos,sin,abs,hypot,max,min}=Math
+import studio from './venue-grids/studio.json' with {type:'json'}
+import cafe from './venue-grids/cafe.json' with {type:'json'}
+import arcade from './venue-grids/arcade.json' with {type:'json'}
+const {cos,sin,abs,hypot,max,min,floor,round,ceil}=Math
+// Real interiors (public/venues/*.glb) block the walker through a 10 cm grid
+// baked from the same geometry by the venue build script.
+const grids={studio,cafe,arcade}
+for(const g of Object.values(grids))g.bits=Uint8Array.from(atob(g.bits),c=>c.charCodeAt(0))
+const blocked=(g,i,k)=>i>=0&&k>=0&&i<g.nx&&k<g.nz&&(g.bits[(k*g.nx+i)>>3]>>((k*g.nx+i)&7)&1)
 export const venues=[
-  {name:'Sera Motors',kind:'studio',area:'city',x:21,z:139,y:.15,yaw:0,accent:0xf8b541},
-  {name:'Caffè Molo',kind:'cafe',area:'city',...town(40,9),y:quay,yaw:Math.asin(.28),accent:0x64cbbc},
-  {name:'Pixel Pier',kind:'arcade',area:'neon',x:130,z:0,y:.15,yaw:Math.PI/2,accent:0xfa559c},
+  {name:'Sera Motors',kind:'studio',area:'city',x:21,z:139,y:.15,yaw:0,accent:0xf8b541,model:'studio',room:[18.4,18.4,5.6]},
+  {name:'Caffè Bernini',kind:'cafe',area:'city',...town(40,9),y:quay,yaw:Math.asin(.28),accent:0x64cbbc,model:'cafe',room:[[-2.6,5.2],-5.9],shell:false,
+    outline:[[-.8,0],[-2.6,-4.9],[3.8,-7.2],[5.2,-4.4],[2.5,0]]},
+  {name:'Pixel Pier',kind:'arcade',area:'neon',x:130,z:0,y:.15,yaw:Math.PI/2,accent:0xfa559c,model:'arcade'},
   {name:'Porto Fuel',kind:'fuel',area:'city',x:22,z:-170,y:.15,yaw:0,accent:0x67e0ce},
   {name:'Costa Service',kind:'fuel',area:'city',x:214,z:448,y:.15,yaw:0,accent:0xff923b},
   {name:'Casa Verde',kind:'house',area:'city',x:-184,z:-67,y:.15,yaw:0,accent:0x89c79b,price:18500},
@@ -13,13 +22,18 @@ export const venues=[
 for(const v of venues){
   v.c=cos(v.yaw);v.s=sin(v.yaw)
   v.parts=[]
+  v.grid=grids[v.model]
+  // Room interior in local metres: x span, rear wall z, wall height.
+  const [W,D,H]=v.room??[12,8,4]
+  v.span=Array.isArray(W)?W:[-W/2,W/2];v.depth=-abs(D)
+  if(v.shell===false)continue
   // Build render geometry and walkable footprints from a single floor plan.
   const box=(x,y,z,w,h,d,color,solid=false)=>v.parts.push({x,y,z,w,h,d,color,solid})
   const dark=0x202833,oak=0x955c39,ivory=0xf4dfb6,light=0xfff3c7
   const arcade=v.kind==='arcade',cafe=v.kind==='cafe',paint=arcade?0x322244:cafe?0xf1cc91:0x53606a
-  box(0,-.06,-4,12,.13,8,dark)
-  for(let i=0;i<16;i++)box(0,.012,-.25-i*.5,11.8,.016,.487,cafe?(i%2?oak:0xac784e):arcade?0x251f37:0x585e64)
-  box(0,2,-7.9,12,4,.2,paint,true)
+  box(0,-.06,-D/2,W,.13,D,dark)
+  for(let i=0;i<D*2;i++)box(0,.012,-.25-i*.5,W-.2,.016,.487,cafe?(i%2?oak:0xac784e):arcade?0x251f37:v.model?(i%2?0xb9bcbf:0xbfc2c4):0x585e64)
+  box(0,H/2,-D+.1,W,H,.2,paint,true)
   if(v.kind==='fuel'){
     for(const x of [-4,4]){
       box(x,1.95,-5,.38,3.9,.38,ivory,true)
@@ -35,20 +49,20 @@ for(const v of venues){
     continue
   }
   for(const side of [-1,1]){
-    box(side*5.9,2,-4,.2,4,8,paint,true)
-    box(side*3.65,1.95,-.1,4.7,3.9,.2,dark,true)
+    box(side*(W/2-.1),H/2,-D/2,.2,H,D,paint,true)
+    box(side*(W/2+1.3)/2,(H-.1)/2,-.1,W/2-1.3,H-.1,.2,dark,true)
     box(side*.91,.4,.36,.12,.8,.12,dark,true)
     box(side*.91,.8,.36,.14,.09,.14,v.accent)
     box(side*1.32,1.55,.04,.09,3.1,.1,v.accent)
-    for(let i=0;i<13;i++)box(side*(1.7+i*.33),1.45,.04,.15,2.83,.16,cafe?oak:0x39404d)
-    box(side*3.7,3.02,-4,.12,.07,6.9,light)
-    box(side*5.68,1.34,-4,.08,.09,7.4,v.accent)
+    for(let i=0;i<round((W/2-1.7)/.33);i++)box(side*(1.7+i*.33),1.45,.04,.15,2.83,.16,cafe?oak:0x39404d)
+    box(side*(W/2-2.3),H-.98,-D/2,.12,.07,D-1.1,light)
+    box(side*(W/2-.32),1.34,-D/2,.08,.09,D-.6,v.accent)
   }
-  box(0,3.46,-.05,12,1,.4,dark)
-  box(0,4,-4,12.4,.24,8.6,dark)
-  box(0,2.91,.45,12.35,.11,1.38,v.accent)
-  for(let j=0;j<4;j++)box(0,3.81,-1-j*1.78,9,.06,.11,light)
-  box(0,1.58,-7.74,10,.12,.08,v.accent)
+  box(0,H-.54,-.05,W,1,.4,dark)
+  box(0,H,-D/2,W+.4,.24,D+.6,dark)
+  box(0,H-1.09,.45,W+.35,.11,1.38,v.accent)
+  for(let j=0;j<ceil((D-1)/1.78);j++)box(0,H-.19,-1-j*1.78,W-3,.06,.11,light)
+  box(0,1.58,-D+.26,W-2,.12,.08,v.accent)
   if(v.price){
     // Ground-floor living room and bedroom. The flats rise above the lobby.
     if(v.kind==='flat'){
@@ -85,40 +99,40 @@ for(const v of venues){
     for(let i=0;i<6;i++)box(-2+i*.32,1.28,-6,.17,.21,.17,light)
     box(2,1.45,-6,1.1,.56,.64,dark)
   }else if(arcade){
-    for(const side of [-1,1])for(let i=0;i<4;i++){
-      const x=4.6*side,z=-1.4-1.54*i,glow=[v.accent,0x53fcdb,0xfcd254,0x8a83ff][i]
-      box(x,1,z,1.3,2,1.25,0x100d22,true)
-      box(x-.66*side,1.45,z,.06,.81,1,glow)
-      box(x-.7*side,1.42,z,.06,.66,.88,0x161b42)
-      for(let k=0;k<5;k++)box(x-.74*side,1.3+.19*Math.sin(k+i),z-.32+.15*k,.03,.09,.1,glow)
-      box(x,2.09,z,1.37,.17,1.29,glow)
-      box(x-.75*side,.94,z,.6,.14,1.2,0x534063,true)
-      box(x-.85*side,1.09,z,.11,.22,.11,glow)
-    }
-    for(let i=0;i<10;i++)box(0,.028,-.4-i*.76,5,.01,.042,i%2?v.accent:0x6bccff)
+    for(let i=0;i<8;i++)box(0,.028,-.4-i*.76,4.4,.01,.042,i%2?v.accent:0x6bccff)
   }else{
-    // Showroom plinth and wheel display. A real garage body sits on the plinth.
-    box(0,.09,-4.9,6,.15,3.2,0x222930,true)
-    box(0,.11,-3.29,5.95,.045,.03,v.accent)
-    for(const side of [-1,1])for(let i=0;i<5;i++)
-      box(side*5.73,1.78,-1.1-i*1.32,.08,3.2,.09,light)
+    // Turntable plinths for the display cars (venue-art.js places them).
+    v.cars=[[0,-5.4,.5],[-4.9,-14.2,-.42],[4.9,-14.2,.42]]
+    for(const [x,z,a] of v.cars){
+      box(x,.09,z,3,.15,3,0x222930,true)
+      box(x,.17,z,2.6,.02,2.6,v.accent)
+    }
   }
 }
 export function localRoom(v,x,z){
   const dx=x-v.x,dz=z-v.z
   return {x:v.c*dx-v.s*dz,z:v.s*dx+v.c*dz}
 }
+export function nearRoom(v,p,m){
+  const q=localRoom(v,p.x,p.z)
+  return q.x>v.span[0]-m&&q.x<v.span[1]+m&&q.z<m&&q.z>v.depth-m
+}
 export function insideVenue(area,p){
   return venues.find(v=>{
     if(area!==v.area)return false
     const q=localRoom(v,p.x,p.z)
-    return abs(q.x)<6&&q.z<0&&q.z>-8
+    if(v.outline)return v.outline.reduce((inside,[ax,az],i,o)=>{
+      const [bx,bz]=o[(i+1)%o.length]
+      return (az>q.z)!==(bz>q.z)&&q.x<ax+(q.z-az)*(bx-ax)/(bz-az)?!inside:inside
+    },false)
+    return q.x>v.span[0]&&q.x<v.span[1]&&q.z<0&&q.z>v.depth
   })
 }
 export function roomContacts(area,x,z,r,test){
   for(const v of venues){
-    if(v.area!==area||abs(v.x-x)>12||abs(v.z-z)>12)continue
+    if(v.area!==area||hypot(v.x-x,v.z-z)>reach(v)+r)continue
     const p=localRoom(v,x,z)
+    if(v.grid)gridContact(v,p,r,test)
     for(const b of v.parts){
       if(!b.solid)continue
       const u=p.x-b.x,w=p.z-b.z,a=b.w/2,h=b.d/2
@@ -133,8 +147,26 @@ export function roomContacts(area,x,z,r,test){
     }
   }
 }
+const reach=v=>v.outline?10:hypot(max(-v.span[0],v.span[1]),v.depth)+2
+// Deepest overlap of a circle with the blocked cells, pushed out along the
+// line from the nearest blocked point to the centre.
+function gridContact(v,p,r,test){
+  const g=v.grid,c=g.cell
+  let best=r,bx=0,bz=0
+  const i0=floor((p.x-r-g.x0)/c),i1=floor((p.x+r-g.x0)/c),k0=floor((p.z-r-g.z0)/c),k1=floor((p.z+r-g.z0)/c)
+  for(let k=k0;k<=k1;k++)for(let i=i0;i<=i1;i++){
+    if(!blocked(g,i,k))continue
+    const qx=max(g.x0+i*c,min(g.x0+i*c+c,p.x)),qz=max(g.z0+k*c,min(g.z0+k*c+c,p.z)),d=hypot(p.x-qx,p.z-qz)
+    if(d<best){best=d;bx=qx;bz=qz}
+  }
+  if(best>=r)return
+  let dx=p.x-bx,dz=p.z-bz
+  if(best<1e-6){dx=0;dz=1}else{dx/=best;dz/=best}
+  const nx=v.c*dx+v.s*dz,nz=-v.s*dx+v.c*dz,x=v.x+v.c*bx+v.s*bz,z=v.z-v.s*bx+v.c*bz
+  test(x,z,nx,nz,r-best)
+}
 export function roomCamera(area,w,distance){
-  if(!venues.some(v=>v.area===area&&hypot(w.x-v.x,w.z-v.z)<14))return distance
+  if(!venues.some(v=>v.area===area&&hypot(w.x-v.x,w.z-v.z)<reach(v)))return distance
   for(let d=.12;d<distance;d+=.12){
     let hit=false
     roomContacts(area,w.x-sin(w.view)*d,w.z+cos(w.view)*d,.16,()=>{hit=true})

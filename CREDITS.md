@@ -34,3 +34,14 @@ This work is based on "Porsche 911 Gt3 Rs" (https://sketchfab.com/3d-models/pors
 ## Dodge Challenger SRT Hellcat
 
 This work is based on "2018 Dodge Challenger SRT Hellcat" (https://sketchfab.com/3d-models/2018-dodge-challenger-srt-hellcat-e31b4430d9934f61b212f55f194c9ef7) by Emmanual Robinson, Jr. (https://sketchfab.com/3001105), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Body and cockpit simplified and fitted to the Falco R running gear (public/models/Hellcat*.bin). Dodge, Challenger, SRT and Hellcat are trademarks of FCA US LLC; no affiliation.
+
+## Walk-in venues (public/venues)
+
+- **Sera Motors** steel frame and skylights: a two-bay section of "Metallic Showroom Gallery" (https://sketchfab.com/3d-models/metallic-showroom-gallery-5dca77c363d449409d878782e3da369f) by jimbogies (https://sketchfab.com/jimbogies), CC-BY-4.0. Cropped, rescaled, textures reduced.
+- **Caffè Bernini**: "Caffè Bernini" (https://sketchfab.com/3d-models/caffe-bernini-30aec62d7c7f4c58acac204d2eeb49bd) by Jellepostma (https://sketchfab.com/Jellepostma), CC-BY-4.0. Street furniture removed, simplified, textures reduced.
+- **Pixel Pier** machines, CC-BY-4.0 unless noted:
+  - "Arcade Cabinet Heart Catch" (https://sketchfab.com/3d-models/arcade-cabinet-heart-catch-e2177689272b48089a22a455b820944a) by Al (https://sketchfab.com/lightningocelot), CC-BY-SA-4.0. Because it is included, public/venues/arcade.glb is shared under CC-BY-SA-4.0.
+  - "Arcade Cabinet" (https://sketchfab.com/3d-models/arcade-cabinet-b0cf90709d634eee9b104bd6cb13cb1d) by joshtmc (https://sketchfab.com/joshtmc).
+  - "Rusty Japanese Arcade" (https://sketchfab.com/3d-models/rusty-japanese-arcade-2938ae13a77c46e8afabb41eba18e699) by Toni García Vilche (https://sketchfab.com/zul_gv).
+  - "Claw Machine" (https://sketchfab.com/3d-models/claw-machine-1bb221027d914639907eb6ea7f1551af) by Victoria Reinhold (https://sketchfab.com/reinhold).
+  - "Basketball Arcade .Blend FREE Low Poly (v1.0)" (https://sketchfab.com/3d-models/basketball-arcade-blend-free-low-poly-v10-ed85ea4375724b21b0a696f7f5a8d0dc) by LordSamueliSolo (https://sketchfab.com/LadyLionStudios).

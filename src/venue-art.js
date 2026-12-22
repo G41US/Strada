@@ -1,5 +1,32 @@
 import * as T from 'three'
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
+import {asset} from './asset.js'
 import {venues} from './venues.js'
+
+// Real interiors draw unlit like the shells: baked (emissive) maps as they are,
+// the rest with soft face shading in the vertex colours.
+function venueModel(group,name,u){
+  new GLTFLoader().load(asset('./venues/'+name+'.glb'),g=>{
+    g.scene.traverse(o=>{
+      if(!o.isMesh)return
+      const m=o.material,blend=m.transparent&&(m.opacity<.99||/glass/i.test(m.name))
+      if(!m.userData.lit&&o.geometry.attributes.normal){
+        const n=o.geometry.attributes.normal,c=new Float32Array(n.count*3)
+        for(let i=0;i<n.count;i++)c.fill(.96+.16*n.getY(i)+.06*n.getZ(i)+.03*n.getX(i),i*3,i*3+3)
+        o.geometry.setAttribute('color',new T.BufferAttribute(c,3))
+      }
+      o.material=new T.MeshBasicMaterial({map:m.map,color:m.color,vertexColors:!m.userData.lit,transparent:blend,
+        opacity:blend?Math.min(m.opacity,.45):1,alphaTest:m.alphaTest,depthWrite:!blend,side:T.DoubleSide})
+      // Daylight is baked into the café's facade; dim it with the city's night.
+      if(m.name==='Outside'&&u?.night)o.material.onBeforeCompile=sh=>{
+        sh.uniforms.night=u.night
+        sh.fragmentShader='uniform float night;\n'+sh.fragmentShader.replace('#include <opaque_fragment>','outgoingLight*=1.-.62*night;\n#include <opaque_fragment>')
+      }
+      m.dispose()
+    })
+    group.add(g.scene)
+  })
+}
 
 // One static draw per building, with face shading and warm pools of light
 // baked into the vertices to avoid extra dynamic lights on phones.
@@ -22,11 +49,19 @@ export function venueShell(v){
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   return new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}))
 }
-export function addVenues(root,area,displayCar){
+export function addVenues(root,area,displayCar,u){
   for(const v of venues.filter(v=>v.area===area)){
     const group=new T.Group()
     group.name=v.name;group.position.set(v.x,v.y,v.z);group.rotation.y=v.yaw
-    group.add(venueShell(v))
+    if(v.parts.length)group.add(venueShell(v))
+    if(v.model)venueModel(group,v.model,u)
+    if(v.cars)v.cars.forEach(([x,z,a],i)=>{
+      const car=displayCar(i)
+      car.position.set(x,.19,z);car.rotation.y=a
+      car.setParked(true);car.pose(0,0,0,0,0,0,0)
+      group.add(car)
+    })
+    if(v.shell===false){root.add(group);continue}
     const cv=document.createElement('canvas')
     cv.width=1024;cv.height=128
     const ctx=cv.getContext('2d')
@@ -36,15 +71,9 @@ export function addVenues(root,area,displayCar){
     ctx.fillText(v.name.toUpperCase(),512,96,955)
     const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace
     const sign=new T.Mesh(new T.PlaneGeometry(7.4,.925),new T.MeshBasicMaterial({map}))
-    sign.position.set(0,3.5,.17);group.add(sign)
+    sign.position.set(0,(v.room?.[2]??4)-.5,.17);group.add(sign)
     const inside=sign.clone()
-    inside.position.set(0,2.63,-7.77);group.add(inside)
-    if(v.kind==='studio'){
-      const car=displayCar()
-      car.position.set(0,.17,-4.9);car.rotation.y=-1.42
-      car.setParked(true);car.pose(0,0,0,0,0,0,0)
-      group.add(car)
-    }
+    inside.position.set(0,2.63,v.depth+.23);group.add(inside)
     if(v.price){
       const door=new T.Mesh(new T.BoxGeometry(2.62,3,.14),new T.MeshBasicMaterial({color:0x664739}))
       door.position.set(0,1.5,-.1);door.visible=false
