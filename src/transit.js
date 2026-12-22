@@ -14,12 +14,12 @@ for(let i=0;i<4;i++){
   }
 }
 // Rolling radius in metres.
-export const tyre={Courier:.32,Freight:.36,Recovery:.36,Shuttle:.57}
+export const tyre={Courier:.32,Freight:.36,Recovery:.36,Shuttle:.514}
 export function fleet(){
   return ['Shuttle','Freight','Courier','Recovery'].map((kind,i)=>{
     const index=[9,21,30,11][i],p=points[index]
     return {kind,x:p[0],z:p[1],index,yaw:0,hold:i===0?12:0,speed:0,spin:0,
-      radius:[1.3,1.2,.42,1.05][i],probes:[[-4.85,-2.43,0,2.43,4.85],[-1.85,0,1.85],[-.6,0,.6],[-1.8,0,1.8]][i]}
+      radius:[1.25,1.2,.42,1.05][i],probes:[[-4.6,-2.3,0,2.3,4.6],[-1.85,0,1.85],[-.6,0,.6],[-1.8,0,1.8]][i]}
   })
 }
 export function updateFleet(list,s,dt){
@@ -54,7 +54,7 @@ const specs=[
   ['Courier','Motorcycle',34,6.4,1.34],
   ['Freight','Box truck',24,3.2,3.35],
   ['Recovery','Tow truck',23,3.6,3.16],
-  ['Shuttle','Bus',20,2.5,6.63]
+  ['Shuttle','Bus',20,2.5,5.38]
 ]
 export function loans(){
   const pool=fleet()

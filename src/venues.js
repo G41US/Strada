@@ -21,7 +21,7 @@ export const venues=[
   {name:'Pixel Pier',kind:'arcade',area:'neon',x:130,z:0,y:.15,yaw:Math.PI/2,accent:0xfa559c,model:'arcade'},
   {name:'Porto Fuel',kind:'fuel',area:'city',x:22,z:-198,y:.15,yaw:0,accent:0x67e0ce,...station},
   {name:'Costa Service',kind:'fuel',area:'city',x:214,z:420,y:.15,yaw:0,accent:0xff923b,...station},
-  {name:'Casa Verde',kind:'house',area:'city',x:-184,z:-67,y:.15,yaw:0,accent:0x89c79b,price:18500,model:'house',room:[[-2.8,10.6],-6.3,5.4],shell:false,foot:[-3.6,13.2,-7,3]},
+  {name:'Casa Verde',kind:'house',area:'city',x:-184,z:-67,y:.175,yaw:0,accent:0x89c79b,price:18500,model:'house',room:[[-2.8,10.6],-6.3,5.4],shell:false,foot:[-3.6,13.2,-7,3]},
   {name:'Aurora Flats',kind:'flat',area:'city',x:398,z:36,y:.15,yaw:0,accent:0xf9b35e,price:9500,model:'flats',room:[[-4.4,4.4],-7.8,5.5],shell:false,foot:[-9.6,9,-11.6,1.5]}
 ]
 for(const v of venues){
@@ -35,7 +35,7 @@ for(const v of venues){
   const box=(x,y,z,w,h,d,color,solid=false)=>v.parts.push({x,y,z,w,h,d,color,solid})
   // Entrance floor and a ceiling over the fitted duplex (its model is a cutaway).
   if(v.model==='flats'){box(0,.03,-.45,10,.05,1.4,0x8a8680);box(0,5.57,-4.3,9,.1,7.2,0xd8d4cc)}
-  if(v.model==='house'||v.model==='flats')for(const side of [-1,1])box(side*.95,.45,.3,.16,.9,.16,0x3a3530,true)
+  for(const x of {house:[-.55,.98,2.5],flats:[-.95,.95]}[v.model]??[])box(x,.45,.3,.16,.9,.16,0x3a3530,true)
   if(v.kind==='studio'){
     // Turntable plinths for the display cars (venue-art.js places them).
     v.cars=[[0,-6,.5],[-4.8,-10.4,-.42],[4.4,-10.4,.42]]

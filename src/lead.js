@@ -81,7 +81,7 @@ export const posts={
   Courier:{hips:[0,.94,-.24],lean:.37,neck:-.3,foot:[.2,.42,-.04],hand:[.33,1.09,.27]},
   Freight:{hips:[.54,1.05,1.5],lean:-.05,neck:.08,foot:[.13,.66,2.05,1],hand:[.17,1.5,1.93]},
   Recovery:{hips:[.38,.72,.42],lean:-.08,neck:.12,foot:[.12,.42,1.05,1],hand:[.15,1.15,.82]},
-  Shuttle:{hips:[.72,1.32,4.75],lean:-.04,neck:.06,foot:[.13,.92,5.25,1],hand:[.19,1.72,5.16]}
+  Shuttle:{hips:[.67,1.1,4.52],lean:-.02,neck:.06,foot:[.13,.68,5.06,1],hand:[.2,1.56,4.9]}
 }
 export class Avatar{
   constructor(u,{gltf,map},extra){

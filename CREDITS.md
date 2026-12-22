@@ -57,7 +57,7 @@ From Sketchfab, CC-BY-4.0. Resized, simplified and relit for the game; makers' b
 - Motorcycle: "Honda NXR Bros 2003" by andersonfo, https://sketchfab.com/3d-models/none-2e88ff65e98e4d0c802242bdeccaf28d
 - Box truck: "LCT 3000 '95 - Low poly model" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/none-663a0953c038434a918cb85725c88ffa
 - Tow truck: "Lightbody '90 MD Tow Truck - Low poly model" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/none-5cba208001c64e8ea164f89e4dde91e7
-- Bus: "City Bus - rigged | РоАЗ-5236" by Yo.Ri, https://sketchfab.com/3d-models/none-36646fcf41da498ca24a02f4b6fb1d95
+- Bus: "Generic Town Bus" by own.guest, https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd
 - Forest: "Low Poly Forest Tree Pack" by 99.Miles, https://sketchfab.com/3d-models/none-5ff5a51e74324845a4e4905f182dfb2b
 - Mossy rock: "Mossy rock in the park  video timelapse tutorial" by 3dhdscan, https://sketchfab.com/3d-models/none-f03856b8243a442d9193598121918883
 - Plane: "ATR - 72" by Maxtq3D, https://sketchfab.com/3d-models/none-521b60400c5a45949b62dc3ad2a22dcc

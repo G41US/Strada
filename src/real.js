@@ -131,8 +131,8 @@ export function realMaterial(options,uniforms){
     lamp:{value:0},emit:{value:0},opacity:{value:1},cut:{value:0},...uniforms}})
 }
 const cache={}
-// The road vehicles were matched to the game's darker car paint.
-const dense=new Set(['Courier','Freight','Recovery','Shuttle'])
+// The motorcycle was matched to the game's darker car paint.
+const dense=new Set(['Courier'])
 export function real(name){
   return cache[name]??=new GLTFLoader().loadAsync(asset('./real/'+name+'.glb')).then(({scene})=>{
     const parts={}

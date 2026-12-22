@@ -8,7 +8,7 @@ const axles={
   Courier:[[0,-.7],[0,.64]],
   Freight:[[-.95,-1.79],[.95,-1.79],[-.88,1.56],[.88,1.56]],
   Recovery:[[-.79,-1.93],[.79,-1.93],[-.77,1.23],[.77,1.23]],
-  Shuttle:[[-1.12,-4.12],[1.12,-4.12],[-.95,2.51],[.95,2.51]]
+  Shuttle:[[-1,-3.1],[.97,-3.1],[-.89,2.28],[.86,2.28]]
 }
 const ground=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
 const under=new T.ShaderMaterial({transparent:true,depthWrite:false,
