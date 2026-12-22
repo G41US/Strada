@@ -2,7 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Shared city lighting, one rigid shell and one wheel batch per vehicle.
-export function transport(kind,material){
+export function transport(kind,material,loan=false){
   const bus=kind==='Shuttle',bike=kind==='Courier',tow=kind==='Recovery'
   const root=new T.Group(),pieces=[],wheels=[]
   const charcoal=0x19232c,steel=0xb3bac0,glass=0x23455a,ivory=0xe1ddcc,amber=0xf9a22a
@@ -27,17 +27,20 @@ export function transport(kind,material){
     box(0,.85,.22,.4,.14,.71,charcoal)
     box(0,.49,.67,.15,.13,.74,steel,.41)
     box(0,.73,-.68,.14,1.02,.15,steel,.31)
-    box(0,1.14,-.48,.84,.09,.13,charcoal)
+    box(0,loan?1.21:1.14,loan?-.405:-.48,.84,.09,.13,charcoal)
+    if(loan)box(0,1.16,-.51,.075,.085,.32,steel,-.42)
     box(0,.97,-.79,.33,.23,.2,0xffeeaf)
     box(0,1.1,.61,.66,.5,.55,amber)
-    box(0,1.21,-.04,.47,.69,.35,charcoal,-.25)
-    add(new T.SphereGeometry(.224,12,9),0,1.71,-.17,ivory)
-    box(0,1.7,-.35,.33,.14,.1,glass)
-    for(const s of [-1,1]){
-      box(s*.245,1.28,-.34,.13,.15,.65,charcoal,-.48)
-      box(s*.216,.81,-.055,.15,.18,.64,0x344559)
-      box(s*.216,.58,-.23,.15,.51,.14,0x344559,-.37)
-      box(s*.216,.34,-.22,.16,.13,.31,charcoal)
+    if(!loan){
+      box(0,1.21,-.04,.47,.69,.35,charcoal,-.25)
+      add(new T.SphereGeometry(.224,12,9),0,1.71,-.17,ivory)
+      box(0,1.7,-.35,.33,.14,.1,glass)
+      for(const s of [-1,1]){
+        box(s*.245,1.28,-.34,.13,.15,.65,charcoal,-.48)
+        box(s*.216,.81,-.055,.15,.18,.64,0x344559)
+        box(s*.216,.58,-.23,.15,.51,.14,0x344559,-.37)
+        box(s*.216,.34,-.22,.16,.13,.31,charcoal)
+      }
     }
   }else{
     const len=bus?8.2:6.1,f=-len/2
@@ -87,7 +90,7 @@ export function displayFleet(models,list,focus){
     const {root,wheels}=models[i]
     root.visible=Math.hypot(focus.x-v.x,focus.z-v.z)<470
     if(!root.visible)return
-    root.position.set(v.x,0,v.z);root.rotation.y=-v.yaw
-    for(const w of wheels)w.rotation.x=-v.spin
+    root.position.set(v.x,0,v.z);root.rotation.set(0,-v.yaw,v.lean||0,"YXZ")
+    for(const w of wheels)w.rotation.set(-v.spin,w.position.z<0?-(v.steer||0):0,0,"YXZ")
   })
 }

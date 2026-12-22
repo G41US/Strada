@@ -24,6 +24,10 @@ export function island(material=new T.MeshBasicMaterial({vertexColors:true})){
     if(!dirt)for(let i=14;i<(dx||dz)-11;i+=13)
       box(a.x+(dx?i:0),.012,a.z+(dz?i*Math.sign(b.z):0),dx?6:.32,.02,dz?6:.32,0xe9e4c9)
   }
+  // Four loading bays, facing the village road.
+  box(-732,-.19,-282,26,.4,28,0x555e63)
+  for(let i=0;i<5;i++)box(-744+6*i,.025,-284,.14,.025,11,0xffca55)
+  box(-732,.025,-289.5,24,.025,.14,0xffca55)
   for(const z of crossings){
     for(const side of [-1,1])box(-541,.49,z+side*11,138,1,.28,0xa7b0a8)
     for(let x=-592;x<-480;x+=32)box(x,-39,z,3,78,18,0x8a8d83)

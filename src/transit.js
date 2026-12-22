@@ -22,6 +22,7 @@ export function fleet(){
 }
 export function updateFleet(list,s,dt){
   for(const v of list){
+    if(v.loan)continue
     const next=(v.index+1)%points.length,[x,z,stop]=points[next]
     const d=Math.hypot(x-v.x,z-v.z),yaw=Math.atan2(x-v.x,v.z-z)
     const fx=Math.sin(yaw),fz=-Math.cos(yaw)
@@ -42,4 +43,74 @@ export function updateFleet(list,s,dt){
       if(waiting){v.hold=9;v.speed=0}
     }
   }
+}
+
+// Parked loan vehicles stay where the player leaves them for this session.
+// The scheduled fleet keeps its own route and never gets commandeered.
+export const depot={name:'Marina motor pool',x:-732,z:-257.5}
+const specs=[
+  ['Courier','Motorcycle',34,6.4,1.6],
+  ['Freight','Box truck',24,3.2,3.78],
+  ['Recovery','Tow truck',23,3.6,3.78],
+  ['Shuttle','Bus',20,2.5,5.07]
+]
+export function loans(){
+  const pool=fleet()
+  return specs.map(([kind,label,limit,power,base],i)=>({
+    ...pool.find(v=>v.kind===kind),label,limit,power,base,loan:true,
+    x:depot.x+9-6*i,z:-284,yaw:Math.PI,hold:0,steer:0,lean:0
+  }))
+}
+const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x))
+const approach=(x,target,step)=>x+clamp(target-x,-step,step)
+export function nearLoan(w,v){
+  const dx=w.x-v.x,dz=w.z-v.z
+  return Math.abs(dx*Math.cos(v.yaw)+dz*Math.sin(v.yaw))<v.radius+1.65&&
+    Math.abs(dx*Math.sin(v.yaw)-dz*Math.cos(v.yaw))<v.probes.at(-1)+1.45
+}
+export function hitsOwner(s,x,z,r){
+  const dx=x-s.x,dz=z-s.z,fx=Math.sin(s.yaw),fz=-Math.cos(s.yaw)
+  const u=clamp(dx*fx+dz*fz,-1.4,1.4)
+  return Math.hypot(dx-fx*u,dz-fz*u)<r+(s.car?.edge??1)
+}
+const hit={}
+export function driveLoan(s,v,input,dt){
+  const gas=clamp(input.moveZ||0,-1,1),turn=clamp(input.moveX||0,-1,1)
+  const bike=v.kind==='Courier',braking=v.speed*gas<0
+  const goal=braking?0:gas*(gas<0?5:v.limit)
+  v.speed=approach(v.speed,goal,(braking?10:gas?v.power:3.8)*dt)
+  v.steer=approach(v.steer,turn*(bike?.52:.65)/(1+.009*v.speed*v.speed),dt*2.3)
+  const step=v.speed*dt,rate=v.speed*Math.tan(v.steer)/v.base
+  const yaw=v.yaw+rate*dt,x=v.x+Math.sin(yaw)*step,z=v.z-Math.cos(yaw)*step
+  v.warning=''
+  for(const n of v.probes){
+    const a=x+Math.sin(yaw)*n,b=z-Math.cos(yaw)*n
+    // Gradual speed limits on approaches to the rental area exits.
+    const margin=Math.min(-610-a,420-b,(a>-1320&&a< -880)?b+362:Infinity)-v.radius
+    if(margin<24&&((a> -640&&x>v.x)||(b>390&&z>v.z)||(b< -330&&z<v.z))){
+      v.warning='Ponente only · Turn back'
+      v.speed=Math.sign(v.speed)*Math.min(Math.abs(v.speed),Math.sqrt(16*Math.max(0,margin)))
+    }
+    if(margin<0||hitsOwner(s,a,b,v.radius)||s.city.collide(a,b,v.radius,hit,false,v)){
+      v.speed=0;v.lean=0;return
+    }
+  }
+  v.x=x;v.z=z;v.yaw=yaw;v.spin+=step/(bike?.32:.46)
+  v.lean=bike?approach(v.lean,-clamp(Math.atan(rate*v.speed/9.81),-.52,.52),dt*2):0
+}
+
+// Never move an occupied vehicle or place one on top of another road user.
+export function returnLoans(s){
+  if(s.frame?.name!=='city'||s.walker?.ride)return 'Leave the vehicle in Porto or Ponente first'
+  let moved=0,blocked=0
+  for(const bay of loans()){
+    const car=s.city.services?.find(v=>v.loan&&v.kind===bay.kind)
+    if(!car||Math.hypot(car.x-bay.x,car.z-bay.z)<.05)continue
+    if((s.walker&&nearLoan(s.walker,bay))||bay.probes.some(n=>
+      hitsOwner(s,bay.x,bay.z+n,bay.radius)||s.city.collide(bay.x,bay.z+n,bay.radius,hit,false,car))){
+      blocked++;continue
+    }
+    Object.assign(car,bay,{warning:''});moved++
+  }
+  return blocked?'Clear the marked bays and retry':moved?'Vehicles returned to Marina':'All vehicles at Marina'
 }

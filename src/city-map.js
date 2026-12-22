@@ -136,7 +136,7 @@ export function buildCity(seed=77){
   const city={blocks,buildings,trees,lamps,parked:parked.filter(p=>!repairs.reserved(p)),signals,
     drains:drains.filter(p=>!repairs.reserved(p)),posts,repairs}
   // The interface every free-roam zone offers to city-drive.js.
-  city.collide=(x,z,r,out,deck)=>collide(city,x,z,r,out,deck)
+  city.collide=(x,z,r,out,deck,ignore)=>collide(city,x,z,r,out,deck,ignore)
   // The expressway tunnel to Kabukichō-9, at the north end of the eastern avenue.
   city.tunnel={x:line(BLOCKS),wall:-HALF,f:1}
   // Back out through the gate onto the coast road, 1.5 m short of where
@@ -240,7 +240,7 @@ export function districtAt(x,z){
 
 // Circle against every solid within reach: buildings, parked cars and the
 // harbour wall around the grid. Returns the deepest contact or null.
-export function collide(city,x,z,r,out={},deck=false){
+export function collide(city,x,z,r,out={},deck=false,ignore=null){
   let best=0
   let ref=null
   const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;out.x=px;out.z=pz;out.nx=nx;out.nz=nz;out.depth=depth;out.ref=ref}}
@@ -291,7 +291,7 @@ export function collide(city,x,z,r,out={},deck=false){
       if(d<r+p.r&&d>1e-4)test(p.x+dx/d*p.r,p.z+dz/d*p.r,dx/d,dz/d,r+p.r-d)
     }
   }
-  for(const p of city.services??[])for(const o of p.probes){
+  for(const p of city.services??[])if(p!==ignore)for(const o of p.probes){
     const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o
     const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
     if(d<r+p.radius&&d>.0001)test(px+dx/d, pz+dz/d,dx/d,dz/d,r+p.radius-d)

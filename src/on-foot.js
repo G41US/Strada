@@ -1,3 +1,4 @@
+import {driveLoan} from './transit.js'
 import {beach} from './ponente.js'
 import {boardingTime,entryPose,localPoint,roomToOpen} from './boarding.js'
 // City coordinates are +X right, -Z forward at yaw zero. The camera
@@ -109,6 +110,7 @@ export function moveWalker(s,control,dt,curb){
     return
   }
   if(w.ride){
+    if(w.ride.loan)driveLoan(s,w.ride,control,dt)
     w.x=w.ride.x;w.z=w.ride.z;w.y=0;w.yaw=w.ride.yaw
     w.view=turn(w.view,w.yaw,1-exp(-8*dt))
     return

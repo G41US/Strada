@@ -1,3 +1,4 @@
+import {returnLoans} from './transit.js'
 import {requestHelp} from './responders.js'
 import {freshCoat} from './patina.js'
 import {jackets,streetAction,findDriver} from './street-life.js'
@@ -48,7 +49,7 @@ export function phonePanel(app,row){
       else{
         body+=text('Stop at each pickup and drop-off. For cup stages, stop at the start and drive through the checkpoints. Timers start after pickup.')
         runs.forEach(([name,path,pay,time,brief],id)=>{
-          const locked=race(id)?id-4>a.race:id>=7&&id-7>a.story
+          const locked=race(id)?id-4>a.race:id>=7&&id<=8&&id-7>a.story
           body+=locked?text(name+' · Finish the previous stage'):button('run-'+id,name,cash(pay)+(time?' · '+time+'s':''),'flag')+text(brief)
         })
         body+=row('career','More deliveries','flag')
@@ -103,7 +104,10 @@ export function phonePanel(app,row){
       body+=button('tow','Roadside repair',a.cover?'Covered':'€450')+button('deliver','Recover selected vehicle','€150')+button('go-3','Porto Fuel')+button('go-4','Costa Service')
     }else if(page===5){
       body+=row('gps','Open GPS map','pin')
-      sites.forEach((v,i)=>{body+=button('site-'+i,v.name)})
+      body+=button('site-'+(sites.length-1),'Marina motor pool','Drive a loan vehicle','car')
+      body+=text('Walk to the bays north of the road. Use the movement stick to drive. Loans stay on Ponente.')
+      if(s.frame?.name==='city'&&!s.walker?.ride)body+=button('returnLoans','Return parked loans','Marina')
+      sites.slice(0,-1).forEach((v,i)=>{body+=button('site-'+i,v.name)})
     }
   }
   return '<div class="stack">'+body+row('resume','Resume','resume')+'</div>'
@@ -119,8 +123,10 @@ export async function phoneAction(app,name){
     if(id===8)return menu.go('photo')
     menu.mobile=action==='home'?-1:id;refresh();return
   }
+  if(action==='returnLoans')return say(returnLoans(s))
   if(action==='site'){
     hud.setWaypoint(sitePin(id))
+    if(id===sites.length-1)return say('Motor pool · Walk 26 m north of the road to the marked bays')
     if(id===4)return say('Clothing · Walk to the east house, 45 m north of the road')
     menu.close();return
   }

@@ -247,6 +247,12 @@ export class Strada {
         return
       }
       const p=s.walker??s
+      if(p.ride?.loan){
+        const v=p.ride
+        set('place',v.label);set('next',v.warning||'Ponente · Loan')
+        set('remain',(v.speed<0?'R ':'')+Math.round(Math.abs(v.speed)*3.6)+' km/h')
+        return
+      }
       const venue=s.walker&&insideVenue(s.frame?.name,p)
       if(venue){
         const visited=this.visited??=new Set()

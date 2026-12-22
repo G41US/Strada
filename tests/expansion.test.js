@@ -55,7 +55,7 @@ test('Drive the two physical gates in both directions without crossing a barrier
 test('All nine contracts pay once, enforce progression and save the next checkpoint',()=>{
   const {s,c,a,d}=session()
   assert.equal(accept(c,5),false);assert.equal(accept(c,8),false)
-  for(const [i,[,path,pay]] of runs.entries()){
+  for(const [i,[,path,pay]] of runs.slice(0,9).entries()){
     const cash=d.cash
     assert.ok(accept(c,i))
     assert.equal(c.begin(0),false)
@@ -229,4 +229,96 @@ test('Recovery crew reaches a stopped car, charges once, and cancels when the ca
   await act('dispatch')
   s.z+=7;stepLife(c,s,.1,noop,noop)
   assert.equal(c.responder,null);assert.equal(d.cash,5650)
+})
+
+import {loans,driveLoan} from '../src/transit.js'
+import {CityTraffic} from '../src/city-traffic.js'
+test('Loan vehicles can park, reverse, steer and leave the original car behind',()=>{
+  for(const car of loans()){
+    const {s,app}=session()
+    s.city.services=loans().map(v=>v.kind===car.kind?car:v)
+    const w=s.walker={x:car.x+1.8,z:car.z,y:0,yaw:0,view:0,step:0,pitch:.12}
+    assert.equal(streetAction(s).name,'Drive '+car.label)
+    useStreet(app)
+    assert.equal(w.ride,car)
+    for(let i=0;i<160;i++)s.tick({moveZ:1})
+    assert.ok(car.speed>1&&car.z> -283,car.label)
+    useStreet(app);assert.equal(w.ride,car)
+    for(let i=0;i<30;i++)s.tick({moveX:.4,moveZ:1})
+    assert.ok(car.yaw>Math.PI)
+    for(let i=0;i<180;i++)s.tick({moveZ:-1})
+    assert.ok(car.speed<0)
+    for(let i=0;i<210;i++)s.tick({})
+    assert.equal(car.speed,0)
+    useStreet(app);assert.equal(w.ride,null)
+    const old=car.z
+    updateFleet(s.city.services,s,.1)
+    assert.equal(car.z,old)
+    assert.equal(s.x,51.5)
+  }
+})
+test('Loan brakes at the causeway limit and cannot drive through a parked vehicle',()=>{
+  const {s}=session(),v=loans()[0]
+  Object.assign(v,{x:-675,z:257.5,yaw:Math.PI/2})
+  for(let i=0;i<1200;i++)driveLoan(s,v,{moveZ:1},1/120)
+  assert.ok(v.x< -610&&v.x> -613)
+  assert.match(v.warning,/Ponente/)
+  for(let i=0;i<300;i++)driveLoan(s,v,{moveZ:-1},1/120)
+  assert.ok(v.x< -617)
+  Object.assign(s,{x:-700,z:257.5})
+  for(let i=0;i<3000;i++)driveLoan(s,v,{moveZ:-1},1/120)
+  assert.ok(v.x> -700&&v.x< -697)
+})
+test('Porto traffic yields to a pedestrian but does not brake for its own passenger',()=>{
+  const ai=new CityTraffic(0),car={x:0,z:0,yaw:0,vmax:12}
+  const p={x:90,z:90,walker:{x:0,z:-6}}
+  assert.equal(ai.gap(car,p),0)
+  p.walker.ride=car
+  assert.equal(ai.gap(car,p),12)
+})
+test('Marina routes require the matching vehicle at rest and never advance the story',()=>{
+  const {s,c,a,d}=session()
+  for(let i=9;i<runs.length;i++){
+    const [,path,pay,,,kind]=runs[i],before=d.cash
+    assert.ok(accept(c,i))
+    const v=loans().find(v=>v.kind===kind)
+    for(const index of path){
+      const {x,z}=sites[index],stage=a.run.stage
+      if(index!==11)Object.assign(v,{x,z})
+      s.walker={x,z,ride:{...v,kind:'other'}}
+      stepLife(c,s,.1,noop,noop)
+      assert.equal(a.run.stage,stage)
+      s.walker.ride=v;v.speed=4
+      stepLife(c,s,.1,noop,noop)
+      assert.equal(a.run.stage,stage)
+      v.speed=0
+      stepLife(c,s,.1,noop,noop)
+      assert.deepEqual(new Career(c.storage).data.life.run,a.run)
+    }
+    assert.equal(d.cash,before+pay);assert.equal(a.story,0);assert.equal(a.run,null)
+  }
+})
+test('Return parked loans respects a blocked bay and the active driver',async()=>{
+  const {s,act}=session()
+  const [bike,bus]=s.city.services=loans()
+  const {x,z}=bike
+  bike.x=-1000
+  s.walker={x,z}
+  await act('returnLoans')
+  assert.equal(bike.x,-1000)
+  s.walker={x:bus.x,z:bus.z,ride:bus}
+  await act('returnLoans')
+  assert.equal(bike.x,-1000)
+  s.walker=null
+  await act('returnLoans')
+  assert.equal(bike.x,x)
+})
+test('Cars yield on a zebra crossing and move again after it clears',()=>{
+  const traffic=new CityTraffic(0),actor={x:0,z:-6,lane:{signal:0},wait:false}
+  const s={x:80,z:70,city:{crowd:[actor]}},car={x:0,z:0,yaw:0,vmax:12}
+  traffic.update(.01,0,s)
+  assert.equal(traffic.gap(car,s),0)
+  actor.wait=true
+  traffic.update(.01,1,s)
+  assert.equal(traffic.gap(car,s),12)
 })

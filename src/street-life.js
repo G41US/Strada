@@ -1,3 +1,4 @@
+import {nearLoan,hitsOwner} from './transit.js'
 import {decks} from './ponente.js'
 import {waypoint} from './gps.js'
 
@@ -14,6 +15,10 @@ export function streetAction(s){
   }
   if(Math.hypot(w.x-boutique.x,w.z-boutique.z)<6)return {name:'Clothing'}
   for(const car of s.city.services??[]){
+    if(car.loan){
+      if(nearLoan(w,car))return {name:'Drive '+car.label,car}
+      continue
+    }
     if(car.kind==='Shuttle'&&car.speed<.2&&Math.hypot(w.x-car.x,w.z-car.z)<5.7)return {name:'Board shuttle',car}
   }
   let best=3.9,target
@@ -44,11 +49,13 @@ export function useStreet(app){
   }
   if(!car){app.menu.mobile=10;app.menu.show('phone');return}
   if(w.ride){
+    if(car.loan&&Math.abs(car.speed)>.45){app.hud.toast('Stop before getting out',1.5);return}
     car.hold=3
     car.speed=0
     for(const sign of [1,-1]){
       const x=car.x+sign*2.1*Math.cos(car.yaw),z=car.z+sign*2.1*Math.sin(car.yaw)
-      if(!s.city.collide(x,z,.4,{})){
+      if(!hitsOwner(s,x,z,.4)&&!s.city.collide(x,z,.4,{})){
+        if(car.loan)car.lean=car.steer=0
         w.x=x;w.z=z;w.ride=null;w.pitch=.12;return
       }
     }
@@ -59,7 +66,11 @@ export function useStreet(app){
     if(c.active){c.data.cash+=450;c.save();app.hud.toast('Roadside help · +€450',2)}
     return
   }
-  w.ride=car;w.pace=0;w.crouch=false;w.pitch=.29
+  if(car.loan){
+    app.hud.toast('Ponente only · Push forward to drive, pull back to brake or reverse',4)
+    w.view=car.yaw
+  }
+  w.phone=false;w.ride=car;w.pace=0;w.crouch=false;w.pitch=.29
 }
 export function roadside(c,s,notice){
   if(s.frame?.name!=='city'||!s.city.traffic?.cars)return

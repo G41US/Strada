@@ -1,5 +1,5 @@
 import {inspectPanel} from './access-panels.js'
-import {fleet} from './transit.js'
+import {fleet,loans} from './transit.js'
 import {displayFleet,transport} from './transit-art.js'
 import {ridgeWorld} from './ridge-art.js'
 import {onRidge} from './ridge.js'
@@ -256,9 +256,9 @@ export class Renderer {
     }`)
     land.side=T.DoubleSide
     city.root.add(island(land))
-    this.cityMap.services=fleet()
+    this.cityMap.services=fleet().concat(loans())
     const fleetMaterial=city.material(plain)
-    this.services=this.cityMap.services.map(v=>transport(v.kind,fleetMaterial))
+    this.services=this.cityMap.services.map(v=>transport(v.kind,fleetMaterial,v.loan))
     city.root.add(...this.services.map(m=>m.root))
     this.assistance=transport('Recovery',fleetMaterial)
     city.root.add(this.assistance.root)
@@ -666,13 +666,13 @@ export class Renderer {
       const w=s.walker,f=s.frame,[x,z]=f.toWorld(w.x,w.z),yaw=f.heading+w.view
       const t=this._av??=new T.Vector3()
       t.set(x,f.base+w.y+(w.lift||0)-(w.swim?(w.dive>0?1.85:1.31):0)+(f===cityFrame?height(w.x,w.z):0),z)
-      this.avatar.mesh.visible=!w.ride
+      this.avatar.mesh.visible=!w.ride||!!(w.ride.loan&&w.ride.kind==="Courier")
       this.avatar.jacket?.value.fromArray(outfits[s.jacket||0])
       // Baked model faces +z; the walker's yaw 0 heads along local -z.
       this.avatar.pose(t,Math.PI-f.heading-w.yaw,w.pace,this.peopleTime.value,w.bend,w.reach,w.pose,w)
-      const distance=w.ride?7:3.2+.44*(w.swing||0)
+      const distance=w.ride?(w.ride.kind==='Shuttle'?11:w.ride.kind==='Courier'?5:8):3.2+.44*(w.swing||0)
       const back=roomCamera(f.name,w,distance*Math.cos(w.pitch))
-      const up=Math.min(2,back*Math.tan(w.pitch))
+      const up=Math.min(w.ride?4:2,back*Math.tan(w.pitch))
       if(back<.68&&!w.phone)this.avatar.mesh.visible=false
       const focus=f.base+w.y+(f===cityFrame?height(w.x,w.z):0)+(w.swim?.36:1.12)-.22*(w.bend||0)
       cam.position.set(x-Math.sin(yaw)*back,focus+up,z+Math.cos(yaw)*back)

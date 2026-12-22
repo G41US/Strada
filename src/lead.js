@@ -164,7 +164,21 @@ export class Avatar{
       this.limb('armL','foreL','handL',wrist,new V(.5,-1,-.3))
     }
   }
-  pose(world,yaw,pace,time,bend=0,reach=0,pose=null,{phone,crouch,lift,swim,dive}={}){
+  // Contact targets in rider space, matching the saddle, pegs and bars.
+  motorcycle(v){
+    this.sample('drive',0,1)
+    this.rig.updateMatrixWorld(true)
+    this.bone.hips.position.copy(this.bone.hips.parent.worldToLocal(new V(0,1.01,-.105)))
+    this.rig.updateMatrixWorld(true)
+    for(const name of ['spine1','spine2','spine3'])this.tilt(name,.37)
+    this.tilt('neck',-.68)
+    for(const side of ['L','R']){
+      const k=side==='L'?1:-1
+      this.limb('thigh'+side,'calf'+side,'foot'+side,new V(k*.25,.39,.06),new V(k*.4,0,1))
+      this.limb('arm'+side,'fore'+side,'hand'+side,new V(k*.32,1.25,.37+k*.1*v.steer),new V(k*.6,-1,-.3))
+    }
+  }
+  pose(world,yaw,pace,time,bend=0,reach=0,pose=null,{phone,crouch,lift,swim,dive,ride}={}){
     const dt=min(.1,max(0,time-(this.time??time))),k=1-Math.exp(-10*dt);this.time=time
     this.go+=(ease(.1,1.1,pace)-this.go)*k
     this.fast+=(ease(1.9,3.7,pace)-this.fast)*k
@@ -184,13 +198,15 @@ export class Avatar{
     const call=ease(0,1,this.call)
     this.sample('phone',0,call,phoneArm)
     if(this.phone){this.phone.root.visible=call>.12;if(call>.12)this.phone.draw(time)}
-    if(pose||bend+reach>0)this.board(bend,reach,pose)
+    const bike=ride?.loan&&ride.kind==='Courier'
+    if(bike)this.motorcycle(ride)
+    else if(pose||bend+reach>0)this.board(bend,reach,pose)
     this.rig.updateMatrixWorld(true)
     this.phone?.root.matrix.copy(this.bone.phone.matrixWorld)
     mesh.position.copy(world)
     // Chin at the surface when treading water, back awash when he swims.
     if(this.wet>.001)mesh.position.y+=this.wet*(lerp(.86,1.27,dive>0?1:this.go)-this.bone.hips.matrixWorld.elements[13])
-    mesh.rotation.set(0,yaw,0)
+    mesh.rotation.set(0,yaw,bike?-ride.lean:0,'YXZ')
   }
   // Bring the camera round to his eyes and onto the screen.
   phoneView(cam){

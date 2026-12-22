@@ -51,6 +51,11 @@ export class CityTraffic{
     return c.dir>0?floor(t)+1:Math.ceil(t)-1
   }
   update(dt,time,player){
+    const crossing=this.crossing??=[]
+    crossing.length=0
+    for(const a of player?.city?.crowd??[]){
+      if(a.fall||a.lane?.signal!=null&&!a.wait)crossing.push(a)
+    }
     for(const c of this.cars){
       // Like the mountain road, traffic lives around the driver: a car
       // that falls far behind reappears on a street ahead of them.
@@ -192,7 +197,12 @@ export class CityTraffic{
       if(ahead>0&&ahead<40&&side<2.1)best=min(best,ahead)
     }
     for(const o of this.cars)if(o!==c)look(o.x,o.z)
-    if(player)look(player.x,player.z)
+    for(const a of this.crossing??[])look(a.x,a.z)
+    if(player){
+      look(player.x,player.z)
+      const w=player.walker
+      if(w&&!w.ride)look(w.x,w.z)
+    }
     return best>=1e3?c.vmax:max(0,(best-7.5)*.85)
   }
   // Light-touch road rules for the player: right-hand lanes and signals.

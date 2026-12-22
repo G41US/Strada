@@ -127,3 +127,18 @@ test('He stands, walks and runs on the ground, and standing still never drifts',
     assert(Math.abs(floor)<.05,pace+' '+floor)
   }
 })
+
+test('Motorcycle rider follows the bars and pegs through left and right lean',async()=>{
+  const av=await lead()
+  for(const steer of [-.4,0,.4]){
+    const ride={kind:'Courier',loan:true,lean:-steer,steer}
+    av.pose(new T.Vector3(),0,0,2,0,0,null,{ride})
+    const [lo,hi]=extent(av)
+    assert.ok(lo>0&&hi<2.4,[lo,hi].join())
+    for(const side of ['L','R']){
+      const k=side==='L'?1:-1
+      assert.ok(av.at('foot'+side).distanceTo(new T.Vector3(k*.25,.39,.06))<.06)
+      assert.ok(av.at('hand'+side).distanceTo(new T.Vector3(k*.32,1.25,.37+k*.1*steer))<.09)
+    }
+  }
+})
