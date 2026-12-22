@@ -132,6 +132,12 @@ export function zoneCompass(canvas,chart){
     c.translate(100,114);c.rotate(-a);c.scale(scale,scale);c.translate(-p.x,-p.z)
     drawWorld(c,chart.game,scale,p,310,chart)
     drawRoute(c,gps,scale,{pos:p,angle:a,offset:14})
+    if(s.patrol){
+      const [x,z]=s.frame.toWorld(s.patrol.x,s.patrol.z)
+      c.fillStyle=s.patrol.lit?'#ff575f':'#569eff'
+      c.beginPath();c.arc(x,z,4/scale,0,TAU);c.fill()
+      c.strokeStyle='#fff';c.lineWidth=1.1/scale;c.stroke()
+    }
     for(const t of s.city.movers??[]){
       if(!t.vmax&&!s.drift)continue
       const [x,z]=s.frame.toWorld(t.x,t.z)

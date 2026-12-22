@@ -204,6 +204,7 @@ export class NeonWorld extends CityWorld{
       car.setParked(true)
       car.pose(0,0,0,0,0,0,0)
       car.traverse(o=>o.layers.set(5))
+      car.userData.p=p
       root.add(car);this.parkedCars.push(car)
     }
   }

@@ -1,3 +1,4 @@
+import {showPatrol} from './patrol.js'
 import {addVenues} from './venue-art.js'
 import {roomCamera} from './venues.js'
 import {expressway} from './expressway.js'
@@ -865,6 +866,7 @@ export class Renderer {
     this.stream(s.frame===padFrame?Math.max(d,0):d)
     this.barriers.apply(s.rails,this.chunks,this.index)
     this.rig.update(d,time)
+    showPatrol(this,s)
     const focus=s.walker??s,gate=s.city?.tunnel
     const progress=gate?station(gate,focus.z):0
     const inside=gate&&inBore(gate,focus.x,focus.z)

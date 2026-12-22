@@ -45,6 +45,11 @@ export function addVenues(root,area,displayCar){
       car.setParked(true);car.pose(0,0,0,0,0,0,0)
       group.add(car)
     }
+    if(v.price){
+      const door=new T.Mesh(new T.BoxGeometry(2.62,3,.14),new T.MeshBasicMaterial({color:0x664739}))
+      door.position.set(0,1.5,-.1);door.visible=false
+      group.add(door);root.userData.gates??=[];root.userData.gates.push({door,id:venues.indexOf(v)})
+    }
     root.add(group)
   }
 }

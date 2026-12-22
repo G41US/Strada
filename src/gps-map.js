@@ -34,7 +34,7 @@ export function openGPS(menu){
   function describe(){
     clear.hidden=!hud.target
     status.textContent=route?route.target.name+'  ·  '+lengthLabel(route.meters,app.prefs.imperial)+
-      (route.arrived?'  ·  Arrived':route.target.venue?'  ·  Enter on foot':route.walk?'  ·  Walk stairs':''):'Tap a destination to set a waypoint'
+      (route.arrived?'  ·  Arrived':route.target.venue?.kind==='fuel'?'  ·  Stop by pumps':route.target.venue?'  ·  Enter on foot':route.walk?'  ·  Walk stairs':''):'Tap a destination to set a waypoint'
   }
   function reset(id,locate=false){
     area=id

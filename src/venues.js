@@ -4,7 +4,11 @@ const {cos,sin,abs,hypot,max,min}=Math
 export const venues=[
   {name:'Sera Motors',kind:'studio',area:'city',x:21,z:139,y:.15,yaw:0,accent:0xf8b541},
   {name:'Caffè Molo',kind:'cafe',area:'city',...town(40,9),y:quay,yaw:Math.asin(.28),accent:0x64cbbc},
-  {name:'Pixel Pier',kind:'arcade',area:'neon',x:130,z:0,y:.15,yaw:Math.PI/2,accent:0xfa559c}
+  {name:'Pixel Pier',kind:'arcade',area:'neon',x:130,z:0,y:.15,yaw:Math.PI/2,accent:0xfa559c},
+  {name:'Porto Fuel',kind:'fuel',area:'city',x:22,z:-170,y:.15,yaw:0,accent:0x67e0ce},
+  {name:'Costa Service',kind:'fuel',area:'city',x:214,z:448,y:.15,yaw:0,accent:0xff923b},
+  {name:'Casa Verde',kind:'house',area:'city',x:-184,z:-67,y:.15,yaw:0,accent:0x89c79b,price:18500},
+  {name:'Aurora Flats',kind:'flat',area:'city',x:398,z:36,y:.15,yaw:0,accent:0xf9b35e,price:9500}
 ]
 for(const v of venues){
   v.c=cos(v.yaw);v.s=sin(v.yaw)
@@ -16,6 +20,20 @@ for(const v of venues){
   box(0,-.06,-4,12,.13,8,dark)
   for(let i=0;i<16;i++)box(0,.012,-.25-i*.5,11.8,.016,.487,cafe?(i%2?oak:0xac784e):arcade?0x251f37:0x585e64)
   box(0,2,-7.9,12,4,.2,paint,true)
+  if(v.kind==='fuel'){
+    for(const x of [-4,4]){
+      box(x,1.95,-5,.38,3.9,.38,ivory,true)
+      box(x,.9,-2,1.32,1.8,.88,dark,true)
+      box(x,1.31,-1.53,1,.54,.1,v.accent)
+      box(x,.49,-1.53,1,.58,.1,ivory)
+      box(x,1.92,-2,1.48,.25,1,v.accent)
+    }
+    box(0,4,-4,13,.24,9,dark)
+    box(0,3.48,.03,13,1,.32,dark)
+    box(0,2.94,.03,13,.1,.38,v.accent)
+    for(const x of [-3,3])box(x,3.84,-4,.31,.09,6,light)
+    continue
+  }
   for(const side of [-1,1]){
     box(side*5.9,2,-4,.2,4,8,paint,true)
     box(side*3.65,1.95,-.1,4.7,3.9,.2,dark,true)
@@ -31,7 +49,26 @@ for(const v of venues){
   box(0,2.91,.45,12.35,.11,1.38,v.accent)
   for(let j=0;j<4;j++)box(0,3.81,-1-j*1.78,9,.06,.11,light)
   box(0,1.58,-7.74,10,.12,.08,v.accent)
-  if(cafe){
+  if(v.price){
+    // Ground-floor living room and bedroom. The flats rise above the lobby.
+    if(v.kind==='flat'){
+      box(0,10,-4,12,12,8,0x71665f)
+      for(let j=0;j<4;j++)for(const x of [-4,-1.35,1.35,4]){
+        box(x,5.6+j*3,.04,1.79,1.6,.12,(j+x)%2?0x36546b:ivory)
+        box(x,4.7+j*3,.22,2.03,.13,.6,dark)
+      }
+    }else{
+      for(let i=0;i<9;i++)box(0,4.22+.2*i,-4,12.9-i*1.34,.23,8.9-i*.49,0xa14e39)
+    }
+    box(-3,.28,-5.8,3.3,.55,3.4,oak,true)
+    box(-3,.65,-5.8,3.23,.22,3.3,ivory)
+    box(-3,.8,-6.95,2.7,.18,.56,light)
+    box(-3,.79,-5.1,3.28,.13,1.96,v.accent)
+    box(3.6,.34,-5.7,3.55,.67,1.35,v.accent,true)
+    box(3.6,.99,-6.32,3.55,.67,.23,v.accent)
+    box(3.6,.31,-3.4,2.44,.61,1.1,oak,true)
+    box(0,.035,-4,2.8,.02,5.9,0x803e3c)
+  }else if(cafe){
     box(0,.53,-6,8,1.06,1.15,oak,true)
     box(0,1.11,-6,8.3,.12,1.32,ivory)
     for(const x of [-3,3]){

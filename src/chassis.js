@@ -72,7 +72,7 @@ function powertrain(s,cfg,dt){
   const coupled=s.setRatio(s.wrecked)
   const back=s.gear<0
   const rev=cfg.redline
-  const throttle=back?(s.reverseHold>.39?s.brake:0):s.throttle
+  const throttle=s.emptyTank?0:back?(s.reverseHold>.39?s.brake:0):s.throttle
   const brake=s.wrecked ? .845:back?(s.reverseHold<.39?max(.22,s.throttle):0):s.brake
   s.brakeLight=s.wrecked?1:back?(s.throttle>.18?s.throttle:0):s.brake
   s.reverseLight=back&&!s.wrecked?1:0
@@ -168,7 +168,7 @@ export function stepChassis(s,input,dt){
   const pilot=auto||tour
   const hand=s.wrecked?0:clamp(+input.hand||0,0,1)
   const turn=s.wrecked?0:clamp(+input.turn||0,-1,1)
-  const gas=s.wrecked?0:clamp(+input.throttle||0,0,1)
+  const gas=s.wrecked||s.emptyTank?0:clamp(+input.throttle||0,0,1)
   const stop=s.wrecked ? .83:clamp(+input.brake||0,0,1)
   s.throttle=damp(s.throttle,gas,gas>s.throttle?19:31,dt)
   s.hand=damp(s.hand,hand,hand>s.hand?13:8,dt)

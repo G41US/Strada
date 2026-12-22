@@ -1,3 +1,4 @@
+import {careerPanel,careerAction} from './career-menu.js'
 import {openGPS} from './gps-map.js'
 import {groups,preferenceRows,touchLabels,adjustVolume,lockReason} from './settings.js'
 import {qualityNames} from './fidelity.js'
@@ -190,7 +191,7 @@ export class Menu {
     }
     const {state:s,prefs:p}=this.app
     const event=s.racing||s.competing
-    const labelsMap={lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
+    const labelsMap={career:'Career',lobby:'Private drive',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
     const km=km=>(km*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
     const spec=coachFor(s.carId,p.body),base=lineup[s.carId]
     const car=spec?{...base,...spec.car,name:spec.kind}:p.concept&&s.carId===1?{...lineup[1],name:'Concetto',year:'Concept',type:lineup[1].type+' · Model by Eric Chadwick, CC BY 4.0'}:lineup[s.carId]
@@ -200,12 +201,18 @@ export class Menu {
     const normalHints=hints(['resume','Drive','W'],['select','Select','Enter'],['back','Back','Esc'])
     const backHint=hints(['select','Select','Enter'],['back','Back','Esc'])
     let body='',footer=normalHints
+    if(this.page==='career')body=careerPanel(this.app,row)
     if(this.page==='pause'){
       const challenge=s.competing?row('standings','Standings','chequers',s.race.place+' / '+s.race.total)+row('endRace','Leave race','road'):
         (s.racing?'':row('race','Road race','chequers'))+row('trial',s.racing?'Leave time trial':'Time trial','timer')
       body='<nav>'+row('resume','Resume','resume')+(event&&s.started?'':row('garage','Change car','car'))+
         (!event&&this.app.duo.online?row('lobby','Private drive','duo'):'')+bookmark+row('route','Route map','pin')+challenge+times+
         row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+row('restart','Restart','restart')+'</nav>'
+      if(s.openRoad&&this.app.career){
+        const life=row('career','Career','flag',this.app.career.active?'Jobs & services':'Start / Resume')
+        if(this.app.career.active)body='<nav>'+row('resume','Resume','resume')+life+row('gps','GPS map','pin')+row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+'</nav>'
+        else body=body.replace('</button>','</button>'+life)
+      }
       if(s.pair){
         const t=s.pair.peer
         body='<nav>'+row('resume','Resume','resume')+
@@ -406,6 +413,15 @@ export class Menu {
     const app=this.app,p=app.prefs,s=app.state
     const event=s.racing||s.competing
     if(this.busy||this.page==='photo'&&app.saving&&name!=='back'&&name!=='resume')return
+    if(name==='career'&&s.openRoad){this.go('career');return}
+    if(name==='gps'&&s.openRoad){this.go('gps');return}
+    if(name.startsWith('life-')&&this.page==='career'){
+      this.busy=true
+      try{await careerAction(app,name.slice(5))}
+      catch(e){console.error(e);this.close();app.hud.toast('Career action failed. Please retry.',2)}
+      finally{this.busy=false}
+      return
+    }
     if(this.page==='settings'&&name==='nextTab')name='tab-'+((this.group+1)%groups.length)
     if(this.page==='settings'&&name.startsWith('tab-')){
       const index=Number(name.slice(4))

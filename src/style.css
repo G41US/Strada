@@ -455,3 +455,14 @@ kbd{font:450 1em/1 Bahnschrift,"Segoe UI",sans-serif;display:inline-flex;align-i
  .atlas footer svg{display:none}
 }
 #hud.compact .navigator.available{display:block}
+#hud #wallet{
+ position:absolute;top:calc(env(safe-area-inset-top,0px) + 4.8em);left:var(--edge);
+ padding:.64em 1em;border-radius:2em;background:#101b24df;border:1px solid #ffeabc54;
+ color:#ffe1a0;font:600 clamp(11px,1.05vw,17px) system-ui;font-variant-numeric:tabular-nums;
+ box-shadow:0 2px 10px #0003;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+#hud #wallet.wanted{color:#fff;background:#8c2034ed;border-color:#ff99a7}
+.careerBalance{display:flex;gap:1.2em;align-items:center;padding:.7em 0 1em;font-variant-numeric:tabular-nums}
+.careerBalance b{color:var(--gold);font-size:1.45em}
+.career .stack .detail{margin:.75em 0;line-height:1.5;flex-shrink:0}
+.career .row{flex-shrink:0}

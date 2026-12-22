@@ -48,7 +48,7 @@ test('The five former dead ends and lantern alley connect to the waterfront loop
   const route=routeTo(state('neon',{x:RING,z:67}),waypoint('neon',{x:RING,z:-67}))
   assert.equal(route.meters,134)
 })
-for(const v of venues)test(v.name+' has a physical door, a solid rear wall and an on-foot GPS arrival',()=>{
+for(const v of venues.filter(v=>v.kind!=='fuel'))test(v.name+' has a physical door, a solid rear wall and an on-foot GPS arrival',()=>{
   const door=waypoint(v.area,v)
   door.venue=v
   const s=state(v.area,{x:v.x+10*v.s,z:v.z+10*v.c,yaw:-v.yaw})

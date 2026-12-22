@@ -239,6 +239,10 @@ export function collide(city,x,z,r,out={}){
   let ref=null
   const test=(px,pz,nx,nz,depth)=>{if(depth>best){best=depth;out.x=px;out.z=pz;out.nx=nx;out.nz=nz;out.depth=depth;out.ref=ref}}
   roomContacts('city',x,z,r,test)
+  for(const door of city.locked??[]){
+    if(Math.abs(x-door.x)<1.4+r&&Math.abs(z-door.z)<r+.2)
+      test(x,door.z,0,1,r+.2+door.z-z)
+  }
   const edge=HALF-1
   if(z>=-edge&&x<-edge+r)test(-edge,z,1,0,-edge+r-x)
   if(z>=-edge&&x>edge-r)test(edge,z,-1,0,x-edge+r)
@@ -273,7 +277,7 @@ export function collide(city,x,z,r,out={}){
     }
   }
   // Parked cars near the player, then the moving traffic.
-  for(const list of [city.parkedNear??[],city.movers??[]])for(const p of list){
+  for(const list of [city.parkedNear??[],city.movers??[],city.units??[]])for(const p of list){
     ref=p
     for(const o of [-1.3,1.3]){
       const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o

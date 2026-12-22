@@ -1,3 +1,5 @@
+import {Career,carFor} from './career.js'
+import {careerDisplay,guide} from './career-menu.js'
 import {insideVenue,venues} from './venues.js'
 import {padPlan} from './gps.js'
 import {approach,gate,placeName} from "./san-lupo.js"
@@ -75,6 +77,13 @@ export class Strada {
     this.pacer=new FramePacer()
     this.hud=new HUD(name=>this.action(name))
     this.state=new Drive((type,data)=>this.event(type,data))
+    let storage
+    try{if(!staging)storage=localStorage}catch{}
+    this.career=new Career(storage)
+    this.wallet=document.createElement('button')
+    this.wallet.id='wallet';this.wallet.hidden=true
+    this.wallet.onclick=()=>{if(this.ready&&!this.menu.page)this.menu.show('career')}
+    this.hud.root.append(this.wallet)
     this.trial=new Trial()
     this.sectors=new SectorBook(staging)
     this.journey=new Journey(staging)
@@ -143,7 +152,7 @@ export class Strada {
       if(staging)this.installStudio()
     }
     if(!staging)requestAnimationFrame(this.frame)
-    const checkpoint=()=>this.state.pair?this.duo.checkpoint():this.journey.checkpoint(this.state,true)
+    const checkpoint=()=>{if(this.career.active)this.career.save();return this.state.pair?this.duo.checkpoint():this.journey.checkpoint(this.state,true)}
     addEventListener('pagehide',checkpoint)
     addEventListener('resize',()=>{this.plan=null;this.quality();game.resize();this.invalidate()})
     document.addEventListener('fullscreenchange',()=>{
@@ -244,7 +253,9 @@ export class Strada {
     window.show()
   }
   save(){
-    if(!staging)try{localStorage.setItem(saveKey,JSON.stringify(this.prefs))}catch{}
+    const original=this.career?.active&&carFor(this.career.freeBody)
+    const prefs=original?{...this.prefs,body:original.id,car:original.chassis,concept:original.id===7}:this.prefs
+    if(!staging)try{localStorage.setItem(saveKey,JSON.stringify(prefs))}catch{}
   }
   invalidate(){this.dirty=true}
   clearInput(){this.pacer.reset();this.input.clear();this.state.request=0;this.step=0;this.last=0;this.resetStats()}
@@ -401,7 +412,10 @@ export class Strada {
       this.hud.root.hidden=this.hideHud
       this.hud.nextMap=0
     }
-    if(name==='recover'&&!s.walker)s.recover()
+    if(name==='recover'&&!s.walker){
+      if(this.career.active)this.menu.show('career')
+      else s.recover()
+    }
     if(name==='walk'&&s.city&&!s.walker?.transfer){
       s.doorMount=this.game.car?.data?.door
       if(toggleWalk(s)){
@@ -451,6 +465,7 @@ export class Strada {
       return
     }
     this.audio.cue(type,data)
+    if(type==='impact'&&this.career.active&&data.other===s.patrol&&s.patrol)this.career.report(1)
     if(type==='impact'&&s.drift&&data.deltaV>3)this.drift.crash()
     if(type==='blowout')this.input.feedback.blowout()
     if(type==='impact'){
@@ -547,11 +562,15 @@ export class Strada {
       if(traffic&&g.nearCity!==false){
         // One clock for the signals drawn by the renderer and the traffic.
         traffic.update(clamp(seconds,0,.1),now/1000,s.city?s:null)
-        if(s.frame?.name==='city')traffic.rules(s,now/1000,m=>this.hud.toast(m,1.6))
+        if(s.frame?.name==='city'&&!s.walker)traffic.rules(s,now/1000,m=>{
+          if(m==='Red light')this.career.report(1)
+          this.hud.toast(m,1.6)
+        })
       }
       if(g.nearPad!==false)g.drifters?.update(clamp(seconds,0,.1))
       if(s.drift)this.drift.update(s,clamp(seconds,0,.1))
-      this.journey.checkpoint(s)
+      this.career.step(s,clamp(seconds,0,.1),m=>this.hud.toast(m,2.5),i=>guide(this,i))
+      if(!this.career.active)this.journey.checkpoint(s)
       this.input.feedback.flush(now)
       if(s.racing&&!s.finished)this.trial.show(s,this.prefs.rival)
       const active=!!s.pair||!!s.city||s.wrecked||s.autopilot||Math.abs(s.vel)>.12||s.idle<1.6||(s.racing||s.competing)&&s.started
@@ -575,6 +594,7 @@ export class Strada {
         return
       }
     }
+    careerDisplay(this)
     if(s.walker?.transfer||canvas.style.opacity){
       canvas.style.opacity=s.walker?.fade&&!this.menu.page?String(1-s.walker.fade):''
     }

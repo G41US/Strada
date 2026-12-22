@@ -178,11 +178,13 @@ export function routeTo(s,target){
     const direct=legs.length===1&&s.walker&&distance(p,door)<19
     if(direct){last.points=[p,door];last.meters=distance(p,door)}
     else{last.points.push(door);last.meters+=distance(target,door)}
-    last.walk=true;last.door=true
+    last.walk=door.kind!=='fuel';last.door=last.walk
   }
   const meters=legs.reduce((sum,l)=>sum+l.meters,0)
   const walk=legs.some(l=>l.walk)
-  const arrived=target.venue?!!s.walker&&insideVenue(areaOf(s),s.walker)===target.venue:legs.length===1&&meters<=(s.walker?4:10)&&
+  const arrived=target.venue?areaOf(s)===target.area&&(target.venue.kind==='fuel'?
+    !s.walker&&distance(s,target.venue)<24&&Math.abs(s.vel)<.6:
+    !!s.walker&&(insideVenue(areaOf(s),s.walker)===target.venue||!!target.venue.price&&distance(s.walker,target.venue)<4)):legs.length===1&&meters<=(s.walker?4:10)&&
     (area==='road'||distance(position(s),target)<=(s.walker?6:13))&&(!target.edge?.walk||!!s.walker)
   return {target,legs,meters,walk,arrived}
 }

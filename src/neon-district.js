@@ -276,7 +276,7 @@ export function neonMap(D){
       const nx=d?dx/d:1,nz=d?dz/d:0
       test(p.x+.2*nx,p.z+.2*nz,nx,nz,reach-d)
     }
-    for(const p of map.movers??[])for(const o of [-1.3,1.3]){
+    for(const group of [map.movers??[],map.units??[]])for(const p of group)for(const o of [-1.3,1.3]){
       const px=p.x+Math.sin(p.yaw)*o,pz=p.z-Math.cos(p.yaw)*o,dx=x-px,dz=z-pz,d=Math.hypot(dx,dz)
       if(d<r+1&&d>1e-4)test(px+dx/d,pz+dz/d,dx/d,dz/d,r+1-d,p.vmax?p:null)
     }
