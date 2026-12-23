@@ -15,7 +15,7 @@ import {repairedStrip} from './city-repairs.js'
 import {loadCityKit} from './city-kit.js'
 import {carShadows,coneShadows} from './city-light.js'
 import {Motor} from './motor.js'
-import {loadProps,propVertex,signalBatches} from './neon-props.js'
+import {loadProps,propVertex,signalBatches,signalDetail} from './neon-props.js'
 import {BLOCKS,BLOCK,ROAD,LANE_WIDTH,WALK,CURB,PITCH,HALF,SPAN,line,blockMin} from './city-map.js'
 
 const V=T.Vector3
@@ -187,7 +187,7 @@ export class CityWorld{
     this.touch=touch
     this.city=city
     this.build(city)
-    this.kit=await loadCityKit(this.u,images,city,renderer,top)
+    this.kit=await loadCityKit(this.u,images,city,renderer,top,touch)
     this.root.add(this.kit.root)
     if(city.repairs?.cones.length)this.roadCones(city).catch(e=>console.warn('road cones',e))
     this.signalHeads(city).catch(e=>console.warn('signals',e))
@@ -242,13 +242,14 @@ export class CityWorld{
   // The double mast is rooted at the collision post. Its arm projects along
   // +X and both heads face -Z, towards approaching right-hand traffic.
   async signalHeads(city){
-    const parts=await loadProps(['porto_signal'])
+    const parts=await loadProps(['porto_signal','porto_signal_far'])
     const place=[]
     // [corner x, corner z, signal group, driver's right x, z]; the arm reaches left over the lane.
     for(const s of city.signals)for(const [cx,cz,axis,rx,rz] of [[-1,1,0,-1,0],[1,-1,0,1,0],[1,1,1,0,1],[-1,-1,1,0,-1]])
       place.push({name:'porto_signal',x:s.x+cx*(ROAD/2+.8),y:CURB,z:s.z+cz*(ROAD/2+.8),yaw:Math.atan2(rz,-rx),group:axis})
     const material=new T.ShaderMaterial({uniforms:this.u,vertexShader:propVertex,fragmentShader:common+grid+shade+propFrag})
-    for(const mesh of signalBatches(parts,place,material,2*PITCH))this.root.add(mesh)
+    this.signals=signalBatches(parts,place,material,2*PITCH)
+    this.root.add(...this.signals)
   }
   material(body){
     return new T.ShaderMaterial({uniforms:this.u,vertexShader:vertex,fragmentShader:common+grid+shade+body})
@@ -458,6 +459,7 @@ export class CityWorld{
     this.updateCones()
     this.parked(city,s)
     this.kit.update(s.x,s.z)
+    if(this.signals)signalDetail(this.signals,s.x,s.z)
     this.traffic(city)
     this.updateShadows(s)
   }

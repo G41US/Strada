@@ -69,3 +69,11 @@ test('First-run speed units are imperial, with a saved metric choice restored se
   assert.match(main,/imperial:true/)
   assert.match(main,/typeof value==='boolean'&&typeof p\[key\]==='boolean'/)
 })
+test('Distant traffic lights use the light model and close ones the full one',async()=>{
+  const {signalBatches,signalDetail}=await import('../src/neon-props.js')
+  const T=await import('three'),part=n=>[{geo:new T.BoxGeometry(1,1,1,n,n,n).toNonIndexed(),kind:0,rgb:[1,1,1],lens:0}]
+  const [mesh]=signalBatches({s:part(4),s_far:part(1)},[{name:'s',x:0,y:0,z:0,yaw:0,group:0}],new T.MeshBasicMaterial(),96)
+  const count=()=>mesh.geometry.attributes.position.count
+  const light=count();signalDetail([mesh],5,5);const full=count();signalDetail([mesh],80,0)
+  assert(full>light*8);assert.equal(count(),light)
+})

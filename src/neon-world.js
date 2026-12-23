@@ -230,14 +230,15 @@ export class NeonWorld extends CityWorld{
   }
   // Kaido's street furniture, loaded on the first visit.
   async dress(){
-    const names=[...new Set(this.D.props.map(p=>p.name))]
+    const names=[...new Set(this.D.props.map(p=>p.name)),'traffic_signal_far','ped_signal_far']
     const parts=await loadProps(names)
     const signals=[],other=[]
     for(const p of this.D.props){
       if(p.name==='traffic_signal'||p.name==='ped_signal')signals.push(p)
       else other.push(p)
     }
-    for(const batch of signalBatches(parts,signals,this.material))this.root.add(batch)
+    this.signals=signalBatches(parts,signals,this.material,96)
+    this.root.add(...this.signals)
     const mesh=new T.Mesh(propGeometry(parts,other),this.material)
     mesh.frustumCulled=false
     this.root.add(mesh)

@@ -11,6 +11,7 @@ import {island,dressIsland} from './ponente-art.js'
 import {drawWest,lampPosts} from './ponente.js'
 import {showPatrol} from './patrol.js'
 import {addVenues,streamVenues} from './venue-art.js'
+import {signalDetail} from './neon-props.js'
 import {roomCamera} from './venues.js'
 import {expressway} from './expressway.js'
 import {boreLength,inBore,station} from './zone-tunnel.js'
@@ -864,7 +865,7 @@ export class Renderer {
     c.position.copy(cam.position).addScaledVector(normal,-2*h)
     c.up.set(0,1,0).applyQuaternion(cam.quaternion).reflect(normal)
     c.lookAt(cam.getWorldDirection(new V()).reflect(normal).add(c.position))
-    c.fov=cam.fov+4;c.aspect=cam.aspect;c.near=cam.near;c.far=cam.far
+    c.fov=cam.fov+4;c.aspect=cam.aspect;c.near=cam.near;c.far=this.handheld&&this.activeFrame?260:cam.far
     c.view=cam.view
     c.updateProjectionMatrix();c.updateMatrixWorld()
     u.mirrorVP.value.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
@@ -1041,7 +1042,7 @@ export class Renderer {
       if(nearNeon&&!this.people)this.people=(this.peopleData??=loadPeople()).then(data=>{
         const extra={neonLight:this.neon.uniforms.neonLight,neonXform:this.neon.uniforms.neonXform,neonRect:this.neon.uniforms.neonRect,
           peopleGlow:{value:1},peopleTime:this.peopleTime}
-        this.crowd=new Crowd(this.u,data,extra,this.neonDistrict.lanes,this.handheld?110:180)
+        this.crowd=new Crowd(this.u,data,extra,this.neonDistrict.lanes,this.handheld?60:180)
         this.neon.root.add(this.crowd.root)
         this.force=true
       }).catch(e=>console.warn('people',e))
@@ -1054,6 +1055,7 @@ export class Renderer {
       this.neon.uniforms.signalTime.value=clock%(44*1000)
       const [nx,nz]=neonFrame.toLocal(...s.frame.toWorld(focus.x,focus.z))
       streamVenues('neon',{x:nx,z:nz})
+      if(this.neon.signals)signalDetail(this.neon.signals,nx,nz)
       this.neonZone.map.crowd=this.crowd?.agents
       this.neonTraffic.update(step,clock%(44*1000),{x:nx,z:nz,crowd:this.crowd?.agents})
       this.neon.traffic(this.neonTraffic.cars,{x:nx,z:nz})
@@ -1088,7 +1090,7 @@ export class Renderer {
         lane(-1300,-335,-900,-335);lanes.at(-1).y=0
         const dark=new T.DataTexture(new Uint8Array(4),1,1);dark.needsUpdate=true
         const extra={neonLight:{value:dark},neonXform:{value:new T.Vector4(0,0,1,0)},neonRect:{value:new T.Vector4(0,0,1,1)},peopleGlow:{value:0},peopleTime:this.peopleTime}
-        this.cityCrowd=new Crowd(this.u,data,extra,lanes,this.handheld?90:150)
+        this.cityCrowd=new Crowd(this.u,data,extra,lanes,this.handheld?45:150)
         this.city.root.add(this.cityCrowd.root)
       }).catch(e=>console.warn('people',e))
       if(nearCity&&this.cityCrowd){

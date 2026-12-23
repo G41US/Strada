@@ -78,6 +78,13 @@ void main(){
 
 // One copy of each model, split into spatial batches for frustum culling.
 // Each instance carries its traffic axis in the red channel (0 or 1).
+// Swap whole batches to the light model once their nearest signal is small on screen.
+export function signalDetail(batches,x,z,reach=30){
+  for(const mesh of batches){
+    const {near,far}=mesh.userData
+    if(far)mesh.geometry=mesh.userData.at.some(p=>(p.x-x)**2+(p.z-z)**2<reach*reach)?near:far
+  }
+}
 export function signalBatches(parts,placements,material,cellSize=Infinity,bind){
   const cells=new Map(),models=new Map()
   for(const p of placements){
@@ -91,6 +98,12 @@ export function signalBatches(parts,placements,material,cellSize=Infinity,bind){
     if(!models.has(name))models.set(name,propGeometry(parts,[{name,x:0,y:0,z:0,yaw:0,group:0}]))
     const mesh=new T.InstancedMesh(models.get(name),material,cell.length)
     mesh.name=name
+    const light=name+'_far'
+    if(parts[light]){
+      if(!models.has(light))models.set(light,propGeometry(parts,[{name:light,x:0,y:0,z:0,yaw:0,group:0}]))
+      mesh.userData={near:mesh.geometry,far:models.get(light),at:cell}
+      mesh.geometry=mesh.userData.far
+    }
     cell.forEach((p,i)=>{
       mesh.setMatrixAt(i,m.makeRotationY(p.yaw).setPosition(p.x,p.y,p.z))
       mesh.setColorAt(i,axis.setRGB(p.group,0,0))

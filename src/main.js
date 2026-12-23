@@ -593,7 +593,8 @@ export class Strada {
     // Auto resolution holds still inside a zone and for a few seconds after a
     // zone edge: a resolution change reallocates buffers (a visible hitch),
     // and the pad's wide wet surface must not pull the road's quality down.
-    const calm=!this.state.frame&&now-(this.zoneAt??-1e9)>6000
+    // Phones do adapt there: a brief hitch beats a slow city.
+    const calm=(!this.state.frame||this.game.handheld)&&now-(this.zoneAt??-1e9)>6000
     if(calm&&this.prefs.dynamic&&now>this.cooldown&&f.seconds>.59){
       const next=nextScale(this.autoScale,this.plan,f,target,this.workTimer.cost())
       if(next!==this.autoScale){

@@ -77,13 +77,13 @@ test('Kabukicho keeps horizontal heads and walk signs on their assigned crossing
   await NeonWorld.prototype.dress.call({D,root,material:new T.ShaderMaterial()})
   assert.equal(root.children.filter(o=>!o.isInstancedMesh).length,1)
   for(const name of ['traffic_signal','ped_signal']){
-    const mesh=root.getObjectByName(name)
+    const batches=root.children.filter(o=>o.name===name),mesh=batches[0]
     const places=D.props.filter(p=>p.name===name)
-    assert.equal(mesh.count,places.length)
+    assert.equal(batches.reduce((n,b)=>n+b.count,0),places.length)
     const m=new T.Matrix4(),c=new T.Color()
-    places.forEach((p,i)=>{
-      mesh.getMatrixAt(i,m)
-      mesh.getColorAt(i,c)
+    batches.flatMap(b=>b.userData.at.map((p,i)=>[p,b,i])).forEach(([p,b,i])=>{
+      b.getMatrixAt(i,m)
+      b.getColorAt(i,c)
       assert.equal(c.r,p.group)
       const expected=new T.Matrix4().makeRotationY(p.yaw).setPosition(p.x,p.y,p.z)
       assert.ok(m.elements.every((v,k)=>Math.abs(v-expected.elements[k])<.001))

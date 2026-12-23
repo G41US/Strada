@@ -363,7 +363,7 @@ async function loadHotel(){
   if(!kit.has('HotelStella0')||!kit.has('HotelStella0.far'))throw new Error('Incomplete hotel')
   return kit
 }
-export async function loadCityKit(u,images,city,renderer,top=null){
+export async function loadCityKit(u,images,city,renderer,top=null,touch=false){
   // Stella faces south and east. Only substitute its matching corner lot.
   const block=city.blocks.find(b=>b.i===3&&b.j===2&&b.kind==='mid')
   const lot=block?.items.find(o=>o.x1===block.x1-WALK&&o.z1===block.z1-WALK&&
@@ -392,12 +392,13 @@ export async function loadCityKit(u,images,city,renderer,top=null){
   root.name='Porto Sera'
   for(const b of blocks)b.activate(kit,material,b.source.kind==='edge',root)
   // Upgrade the blocks around the car to full detail, one at a time.
+  const [enter,leave]=touch?[75,105]:[130,170]
   function update(x,z){
     let next=null,best=Infinity
     for(const b of blocks){
       if(b.source.kind==='edge')continue
       const dist=Math.hypot(b.center.x-x,b.center.z-z)
-      const near=dist<130||(b.near&&dist<170)
+      const near=dist<enter||(b.near&&dist<leave)
       if(b.near!==near){
         if(!near){b.activate(kit,material,false,root);continue}
         if(dist<best){best=dist;next=b}
