@@ -100,3 +100,13 @@ test('Furnished buildings load within reach, unload behind the player and surviv
   streamVenues('city',near,load);streamVenues('city',null,load);await 0;await 0
   assert.equal(held(),0)
 })
+test('Only the junction itself lends a car the mountain road height',async()=>{
+  const {roadBlend,cityFrame:f}=await import('../src/city-link.js')
+  const at=f.fromRoad(f.edge,0,0),middle=roadBlend(f,at.x,at.z)
+  assert(middle.w>.99&&Math.abs(middle.l)<.1)
+  const near=f.fromRoad(f.edge,7,0);assert(roadBlend(f,near.x,near.z).w>.9)
+  for(let x=-1700;x<420;x+=2)for(let z=-1300;z<300;z+=3){
+    const {w,l}=roadBlend(f,x,z)
+    if(w)assert(Math.abs(l)<=20&&Math.hypot(x-at.x,z-at.z)<40,'height jump at '+x+','+z)
+  }
+})

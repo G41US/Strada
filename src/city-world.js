@@ -319,7 +319,7 @@ export class CityWorld{
     g.setAttribute('tone',new T.Float32BufferAttribute(new Array(pos.length).fill(0).map((_,i)=>i%3===1?-1:0),3))
     const mesh=new T.Mesh(g,new T.ShaderMaterial({vertexShader:worldVertex,fragmentShader:common+varying+glint+roadFrag,uniforms:this.u,
       defines:{CITY:1,CITY_BLOCK:BLOCK.toFixed(2)}}))
-    mesh.name='Porto Sera gate apron';mesh.frustumCulled=false
+    mesh.name='Porto Sera gate apron';mesh.frustumCulled=false;mesh.layers.set(1)
     return mesh
   }
   streets(){

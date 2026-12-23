@@ -81,7 +81,7 @@ import {buildCity,HALF,CURB} from './city-map.js'
 import {citySun,CityLightTravel} from './city-light.js'
 import {CityWorld} from './city-world.js'
 import {CityTraffic} from './city-traffic.js'
-import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame} from './city-link.js'
+import {BASE,placeCity,toLocal,inCity,terrainAbove,cityFrame,roadBlend} from './city-link.js'
 import {padFrame,padMap,Drifters} from './drift-pad.js'
 import {PadWorld} from './drift-world.js'
 import {neonFrame,buildDistrict,neonMap} from './neon-district.js'
@@ -533,7 +533,7 @@ export class Renderer {
       const [x,z]=f.toWorld(s.x,s.z)
       // Within 14 m of where a zone meets the road, the body eases into the
       // road's height, slope and camber, so crossing over shows no step.
-      const r=f.toRoad(s.x,s.z,0),w=f.edge==null?0:1-smooth(0,14,Math.abs(r.d-f.edge)),l=r.l
+      const {w,l}=roadBlend(f,s.x,s.z)
       const roadY=w?roadPoint(f.edge,l,-.00117*l*l+.009).y:0
       this.car.position.set(x,mix(f.base+s.y+.009,roadY,w),z)
       this.car.rotation.set(w&&Math.atan(grade(f.edge))*w,-a,w&&Math.atan(bank(f.edge))*w,'YXZ')

@@ -1,7 +1,7 @@
 // Where Porto Sera joins the mountain road. Beyond the Punta Stella
 // belvedere the coast road runs straight into the city's eastern avenue;
 // at GATE the car leaves the road coordinates for the city plane.
-import {roadPoint,heading,terrainHeight} from './route.js'
+import {roadPoint,heading,terrainHeight,smooth} from './route.js'
 import {HALF,BLOCKS,line} from './city-map.js'
 
 // A chunk boundary (80 m) so the road mesh can stop cleanly at the gate.
@@ -62,6 +62,14 @@ export function fromRoad(d,l,yaw){
   const p=roadPoint(d,l)
   const [x,z]=toLocal(p.x,p.z)
   return {x,z,yaw:yaw+heading(d)-HEADING}
+}
+
+// How much of the mountain road's height and camber a car takes on where a
+// zone meets it. Far to the side the road projection is meaningless, and can
+// land on the junction from anywhere, so only the carriageway itself counts.
+export function roadBlend(f,x,z){
+  const r=f.toRoad(x,z,0)
+  return {l:r.l,w:f.edge==null||Math.abs(r.l)>20?0:(1-smooth(0,14,Math.abs(r.d-f.edge)))*(1-smooth(12,20,Math.abs(r.l)))}
 }
 
 // The city as a free-roam zone, in the shape drift-pad.js also follows.

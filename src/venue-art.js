@@ -107,6 +107,8 @@ export function addVenues(root,area,displayCar,u,lite,redraw){
       const car=displayCar(i)
       car.position.set(x,.19,z);car.rotation.y=a
       car.setParked(true);car.pose(0,0,0,0,0,0,0)
+      // Painted cars sample the reflection probe, so they cannot be drawn into it.
+      car.traverse(o=>o.layers.set(5))
       group.add(car)
     })
     if(v.glass){
